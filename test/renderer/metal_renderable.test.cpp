@@ -39,11 +39,14 @@ TEST(MetalRenderable, BindKeepsThePendingCommandBuffer) {
 }
 
 // 133: a swap that waited for the GPU held the main thread once per terrain drape.
+// 207: drapes draw offscreen; the headless default renderable waits by design.
 TEST(MetalRenderable, SwapLeavesTheWaitToTheRead) {
     auto backend = gfx::HeadlessBackend::Create({256, 256});
     gfx::BackendScope scope{*backend->getRendererBackend()};
     auto& renderer = static_cast<mtl::RendererBackend&>(*backend->getRendererBackend());
-    auto& resource = renderer.getDefaultRenderable().getResource<mtl::RenderableResource>();
+    auto offscreen = renderer.getContext<mtl::Context>().createOffscreenTexture(
+        {256, 256}, gfx::TextureChannelDataType::UnsignedByte, false, false);
+    auto& resource = offscreen->getResource<mtl::RenderableResource>();
 
     // Enqueued and not yet committed, it keeps the queue's later buffers from completing.
     auto blocker = NS::RetainPtr(renderer.getCommandQueue()->commandBuffer());
@@ -56,7 +59,7 @@ TEST(MetalRenderable, SwapLeavesTheWaitToTheRead) {
     swapped.get();
     EXPECT_TRUE(returned);
 
-    EXPECT_EQ(backend->readStillImage().size, mln::Size(256, 256));
+    EXPECT_EQ(offscreen->readStillImage().size, mln::Size(256, 256));
 }
 
 // An offscreen pass must be committed without waiting for the GPU. Hold the queue on an event that only
