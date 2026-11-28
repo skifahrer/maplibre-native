@@ -58,6 +58,11 @@ class JudgingTests(unittest.TestCase):
         named = "Co-Authored-By: Claude <noreply@anthropic.com>"
         self.assertEqual(len(ready.commit_faults([(merge, "Someone <a@b.c>", named)])), 1)
 
+    # 207 a merge pushed with words of its own still passes, known by its parents
+    def test_a_merge_with_any_subject_passes(self):
+        self.assertEqual(ready.commit_faults([("chore: merge a branch in", BY, "", True)]), [])
+        self.assertEqual(len(ready.commit_faults([("chore: merge a branch in", BY, "", False)])), 1)
+
     # 3829 git revert writes Revert "<subject>", and a pushed one stays
     def test_a_revert_passes_as_the_commit_it_reverts_would(self):
         twice = 'Revert "Revert "fix: 3199 The store opens""'
