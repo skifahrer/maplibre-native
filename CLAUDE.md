@@ -40,7 +40,7 @@ separators; English. Directives, shebangs and licence headers are exempt.
 
 `tools/ready.py` and `tools/test-ready.py` are the same in all nine repos: change them in all,
 then their sha256 here:
-sha256 `54319e15be9069c8c1141df59a4084e5fe6a8000de50ecf87d7f9cefcf3efa73`.
+sha256 `06806593c7a2da8c125af66b80357a3b0c0a7ffdc94a0889fdce080f998c4761`.
 
 # MapLibre Native
 
