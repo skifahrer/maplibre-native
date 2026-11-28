@@ -31,6 +31,10 @@ class CoreTests(unittest.TestCase):
         self.assertIn("--gtest_filter=-Map.StyleNetworkErrorRetry:", command)
         self.assertTrue(command.endswith("Map.Offline"))
 
+    def test_a_hung_core_run_ends_within_the_hour(self):
+        core = next(check for check in ready_repo.CHECKS if check.name == "unit tests, core")
+        self.assertLessEqual(core.limit, 60 * 60)
+
     def test_linux_keeps_opengl_under_xvfb(self):
         command, needs = ready_repo.core_tests("linux")
         self.assertIn("xvfb-run -a build-linux-opengl/mbgl-test-runner", command)
