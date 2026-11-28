@@ -34,6 +34,8 @@ def core_tests(platform=sys.platform):
 
 
 CORE_TESTS, CORE_NEEDS = core_tests()
+# a clean build takes about 15 minutes and the tests 2; mbgl-test-runner ends a test past 120 s
+CORE_LIMIT = 40 * 60
 
 # a fork of upstream: a file is held to its format once the branch touches it
 CHECKS = [
@@ -60,7 +62,7 @@ CHECKS = [
         tool="actionlint-py==1.7.12.24",
         on_paths=True,
     ),
-    Check("unit tests, core", ["sh", "-c", CORE_TESTS], covers=CORE, needs=CORE_NEEDS, waits=True, limit=120 * 60),
+    Check("unit tests, core", ["sh", "-c", CORE_TESTS], covers=CORE, needs=CORE_NEEDS, waits=True, limit=CORE_LIMIT),
     Check(
         "unit tests, Riki",
         ["bazel", "test", "--//:renderer=metal", "//platform/ios/riki-test:riki_test"],
