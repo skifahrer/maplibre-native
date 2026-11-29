@@ -48,10 +48,15 @@ TEST(RenderingStats, TerrainCountersAddUp) {
     frame.numDrapeTargetsFreed = 2;
     frame.numHillshadePrepares = 5;
     frame.numTerrainVertices = int64_t{1} << 31;
+    // 209 6CA1
+    frame.numDrapeTargetsResized = 1;
+    frame.drapeTexelsRendered = int64_t{4096} * 4096 * 100;
     total += frame;
     total += frame;
     EXPECT_EQ(total.numDrapeTargetsMade, 6);
     EXPECT_EQ(total.numDrapeTargetsFreed, 4);
     EXPECT_EQ(total.numHillshadePrepares, 10);
     EXPECT_EQ(total.numTerrainVertices, int64_t{1} << 32);
+    EXPECT_EQ(total.numDrapeTargetsResized, 2);
+    EXPECT_EQ(total.drapeTexelsRendered, int64_t{4096} * 4096 * 200) << "past 2^31, so 64 bits";
 }

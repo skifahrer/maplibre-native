@@ -94,3 +94,24 @@ TEST_F(DrapePool, AKeptTargetsSideCounts) {
     EXPECT_EQ(pool.sideOf(a), 64u);
     EXPECT_EQ(pool.sideOf(b), 0u);
 }
+
+// 209 6CA1 a target remade because its tile's size changed counts as resized; a new tile's does not
+TEST_F(DrapePool, ASizeChangeCountsAsResized) {
+    const auto before = context.renderingStats().numDrapeTargetsResized;
+    pool.createRenderTarget(context, a, Color::white(), 64);
+    pool.createRenderTarget(context, b, Color::white(), 64);
+    EXPECT_EQ(context.renderingStats().numDrapeTargetsResized, before) << "new tiles are not resizes";
+    pool.createRenderTarget(context, a, Color::white(), 64);
+    EXPECT_EQ(context.renderingStats().numDrapeTargetsResized, before) << "the same size keeps its target";
+    pool.createRenderTarget(context, a, Color::white(), 128);
+    EXPECT_EQ(context.renderingStats().numDrapeTargetsResized, before + 1);
+}
+
+// 209 6CA1 a kept target taken back at another size counts as resized too
+TEST_F(DrapePool, AKeptTargetTakenBackAtAnotherSizeCountsAsResized) {
+    show({a, b}, 4 * tile);
+    show({b}, 4 * tile);
+    const auto before = context.renderingStats().numDrapeTargetsResized;
+    pool.createRenderTarget(context, a, Color::white(), 128);
+    EXPECT_EQ(context.renderingStats().numDrapeTargetsResized, before + 1);
+}
