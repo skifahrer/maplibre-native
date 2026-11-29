@@ -345,6 +345,12 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
                         return false;
                     }
 
+                    // Uploaded and its bucket's geometry unchanged since: rebuilding its attributes
+                    // would only remake its vertex arrays, every frame for every tile of every layer
+                    if (drawable.getAttributeUpdateTime() &&
+                        !bucket.sharedVertices->isModifiedAfter(drawable.createTime)) {
+                        return true;
+                    }
                     gfx::UniqueDrawableBuilder none;
                     if (!geometryChanged && !buildVertexData(none, &drawable, bucket)) {
                         // Masking changed, need to rebuild this tile

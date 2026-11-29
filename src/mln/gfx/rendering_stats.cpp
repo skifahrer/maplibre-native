@@ -71,6 +71,7 @@ RenderingStats& RenderingStats::operator+=(const RenderingStats& r) {
     numDrapeTargetsFreed += r.numDrapeTargetsFreed;
     numDrapeTargetsResized += r.numDrapeTargetsResized;
     drapeTexelsRendered += r.drapeTexelsRendered;
+    numAttributeBuilds += r.numAttributeBuilds;
     numHillshadePrepares += r.numHillshadePrepares;
     numTerrainVertices += r.numTerrainVertices;
     numDrapeCoverageScans += r.numDrapeCoverageScans;
@@ -144,6 +145,7 @@ std::string RenderingStats::toString(std::string_view sep) const {
     optionalStatLine(ss, numDrapeTargetsFreed, "numDrapeTargetsFreed", sep);
     optionalStatLine(ss, numDrapeTargetsResized, "numDrapeTargetsResized", sep);
     optionalStatLine(ss, drapeTexelsRendered, "drapeTexelsRendered", sep);
+    optionalStatLine(ss, numAttributeBuilds, "numAttributeBuilds", sep);
     optionalStatLine(ss, numHillshadePrepares, "numHillshadePrepares", sep);
     optionalStatLine(ss, numTerrainVertices, "numTerrainVertices", sep);
     optionalStatLine(ss, numDrapeCoverageScans, "numDrapeCoverageScans", sep);
