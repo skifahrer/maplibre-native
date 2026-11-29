@@ -1,17 +1,46 @@
 """MapLibre Native's checks for `tools/ready.py`: format and workflow lint, then the core's tests."""
 
+import sys
+
 from ready import Check
 
 CORE = ("src/*", "include/*", "test/*", "CMakeLists.txt", "cmake/*")
 IOS = ("platform/ios/*", "platform/darwin/*", "src/*", "include/*", "BUILD.bazel", "MODULE.bazel")
-CORE_TESTS = (
+LINUX_CORE_TESTS = (
     "cmake --preset linux-opengl > /dev/null && cmake --build build-linux-opengl --target mbgl-test-runner"
     " && xvfb-run -a build-linux-opengl/mbgl-test-runner"
 )
+# upstream's macOS CI skips these: they need fonts or a network a Mac runner lacks
+MAC_SKIPPED = (
+    "Map.StyleNetworkErrorRetry",
+    "LocalGlyphRasterizer.PingFang",
+    "LocalGlyphRasterizer.PingFangWithBoldInStyle",
+    "LocalGlyphRasterizer.PingFangSemibold",
+    "Map.Offline",
+)
+# ccache is optional and GLFW only builds the demo app; express serves the storage tests
+MAC_CORE_TESTS = (
+    "(test -d node_modules/express || npm ci --ignore-scripts --no-audit --no-fund > /dev/null)"
+    " && cmake --preset macos-metal -DCMAKE_CXX_COMPILER_LAUNCHER= -DMLN_WITH_GLFW=OFF > /dev/null"
+    " && cmake --build build-macos-metal --target mbgl-test-runner"
+    " && node test/storage/with-server.js test/storage/server.js"
+    " build-macos-metal/mbgl-test-runner --gtest_filter=-" + ":".join(MAC_SKIPPED)
+)
+
+
+def core_tests(platform=sys.platform):
+    """The core's test command and what it needs: Metal on a Mac, OpenGL under xvfb elsewhere."""
+    return (MAC_CORE_TESTS, "npm") if platform == "darwin" else (LINUX_CORE_TESTS, "xvfb-run")
+
+
+CORE_TESTS, CORE_NEEDS = core_tests()
+# a clean build takes about 15 minutes and the tests 2; mbgl-test-runner ends a test past 120 s
+CORE_LIMIT = 40 * 60
 
 # a fork of upstream: a file is held to its format once the branch touches it
 CHECKS = [
     Check("ready's tests", ["python3", "tools/test-ready.py"], covers=("tools/*ready*",)),
+    Check("ready_repo's tests", ["python3", "tools/test-ready-repo.py"], covers=("tools/*ready*repo*",)),
     Check(
         "format, C++",
         ["clang-format", "--dry-run", "--Werror"],
@@ -33,7 +62,7 @@ CHECKS = [
         tool="actionlint-py==1.7.12.24",
         on_paths=True,
     ),
-    Check("unit tests, core", ["sh", "-c", CORE_TESTS], covers=CORE, needs="xvfb-run", waits=True, limit=120 * 60),
+    Check("unit tests, core", ["sh", "-c", CORE_TESTS], covers=CORE, needs=CORE_NEEDS, waits=True, limit=CORE_LIMIT),
     Check(
         "unit tests, Riki",
         ["bazel", "test", "--//:renderer=metal", "//platform/ios/riki-test:riki_test"],

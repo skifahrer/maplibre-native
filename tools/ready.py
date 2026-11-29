@@ -36,6 +36,7 @@ KINDS = ("feature", "bug", "hang", "perf", "plan", "docs", "dependency", "chore"
 AUTHOR = "skifahrer <generator@mydevelops.com>"
 SUBJECT = re.compile(r"^[a-z]+: (\d+) \S")
 BOOKING = "chore: book ticket"
+REVERT = re.compile(r'^Revert "(.*)"$')
 NAMES_CLAUDE = re.compile(
     r"co-authored-by:\s*claude|claude-session:|claude\.ai/code|generated (?:with|by) \[?claude", re.IGNORECASE
 )
@@ -75,23 +76,33 @@ def branch_fault(branch, default="master"):
     return None
 
 
+def reverted(subject):
+    """The subject a `git revert` commit's subject names, unwrapped as often as it was reverted."""
+    while match := REVERT.match(subject):
+        subject = match.group(1)
+    return subject
+
+
 def commit_faults(commits):
-    """`commits` are (subject, author, body). A merge, by anyone, and the booking commit pass.
+    """`commits` are (subject, author, body[, merge]). A merge, by anyone, and the booking commit pass.
 
     3629: another ticket's commit is the pull request this one is stacked on, merged in.
     """
     faults = []
-    for subject, author, body in commits:
+    for subject, author, body, *merge in commits:
         short = subject[:60]
         if NAMES_CLAUDE.search(subject + "\n" + body):
             faults.append(f"`{short}` names Claude")
-        if subject.startswith("Merge "):
+        # 3829 git revert names a commit so, and a pushed one is never renamed
+        named = reverted(subject)
+        # 207 a merge is known by its parents: a pushed one keeps whatever words it was given
+        if named.startswith("Merge ") or any(merge):
             continue
         if author != AUTHOR:
             faults.append(f"`{short}` is by {author}, not {AUTHOR}")
-        if subject == BOOKING:
+        if named == BOOKING:
             continue
-        if not SUBJECT.match(subject):
+        if not SUBJECT.match(named):
             faults.append(f"`{short}` is not `<type>: <ticket> <sentence>`")
     return faults
 
@@ -309,13 +320,10 @@ def changed_paths(base):
 
 
 def commits_on_branch(base):
-    raw = git("log", "--format=%s%x1f%an <%ae>%x1f%b%x1e", f"origin/{base}..HEAD")
+    raw = git("log", "--format=%s%x1f%an <%ae>%x1f%b%x1f%P%x1e", f"origin/{base}..HEAD")
     # Python's strip takes the separators for space, so an empty body loses its field.
-    return [
-        tuple(([part.strip() for part in entry.split("\x1f")] + ["", ""])[:3])
-        for entry in raw.split("\x1e")
-        if entry.strip()
-    ]
+    entries = [([part.strip() for part in entry.split("\x1f")] + ["", "", ""])[:4] for entry in raw.split("\x1e")]
+    return [(subject, author, body, len(parents.split()) > 1) for subject, author, body, parents in entries if subject]
 
 
 def pull_request(given=None):

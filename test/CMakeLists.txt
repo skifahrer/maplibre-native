@@ -60,6 +60,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_cache_policy.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/drape_budget.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_mesh_cover.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/texture_pool.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_line_edges.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_polygon_clip_edges.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_source_cover.test.cpp
@@ -74,6 +75,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/src/mln/test/stub_file_source.cpp
     ${PROJECT_SOURCE_DIR}/test/src/mln/test/test.cpp
     ${PROJECT_SOURCE_DIR}/test/src/mln/test/util.cpp
+    ${PROJECT_SOURCE_DIR}/test/src/mln/test/watchdog.cpp
     ${PROJECT_SOURCE_DIR}/test/storage/asset_file_source.test.cpp
     ${PROJECT_SOURCE_DIR}/test/storage/database_file_source.test.cpp
     ${PROJECT_SOURCE_DIR}/test/storage/headers.test.cpp
@@ -162,6 +164,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/util/string.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/string_indexer.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/text_conversions.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/util/test_watchdog.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/thread.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/thread_local.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/tile_cover.test.cpp

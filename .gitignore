@@ -67,3 +67,6 @@ out.png
 
 # 188: ready.py imports ready_repo.py, whose bytecode would fail its own commit check
 __pycache__/
+# SQLite leaves these beside the offline fixture while the core tests run
+test/fixtures/offline_database/*.db-shm
+test/fixtures/offline_database/*.db-wal
