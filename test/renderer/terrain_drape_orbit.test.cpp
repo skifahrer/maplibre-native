@@ -156,3 +156,12 @@ TEST(TerrainDrapeOrbit, NoDrapeIsWiderThanTheScreen) {
     EXPECT_LE(round.texels, int64_t{round.rendered} * 1024 * 1024) << "a drape painted off-screen texels";
     EXPECT_EQ(round.resized, 0) << "drapes the screen caps do not change size as the camera turns";
 }
+
+// 212 6CA3 an orbit re-paints the drapes of ground it brings into view and no others: an ancestor
+// tile coming and going under drapes whose own tile is drawn re-painted them all
+TEST(TerrainDrapeOrbit, AnOrbitRePaintsOnlyNewGround) {
+    const auto round = orbit(14.5, 60.0, 36);
+    ASSERT_GT(round.rendered, 0);
+    // before, every frame re-painted several drapes; the new ground's few paints fit under one a frame
+    EXPECT_LE(round.rendered, round.frames) << "drapes re-painted though their ground stayed in view";
+}
