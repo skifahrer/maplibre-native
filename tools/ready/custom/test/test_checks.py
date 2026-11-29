@@ -45,7 +45,7 @@ class CoreTests(unittest.TestCase):
 
 
 class PartTests(unittest.TestCase):
-    """214: each check moved from ready_repo.py sits in the part that runs it."""
+    """214: each check sits in the part that runs it."""
 
     def test_format_and_workflows_are_lint(self):
         for name in ("format, C++", "format, Swift", "workflows"):
