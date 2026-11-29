@@ -147,3 +147,11 @@ TEST(TerrainDrapeOrbit, AnOrbitCountsItsDrapes) {
     EXPECT_GE(round.made, round.resized) << "a resize is counted among the targets made";
     EXPECT_GT(round.texels, int64_t{round.rendered} * 512 * 512 - 1) << "no drape is under 512 a side";
 }
+
+// 211 6CA2 a drape is no wider than the screen: in a view 1024 pixels wide, none over 1024 a side
+TEST(TerrainDrapeOrbit, NoDrapeIsWiderThanTheScreen) {
+    const auto round = orbit(14.5, 60.0, 36);
+    ASSERT_GT(round.rendered, 0);
+    EXPECT_LE(round.texels, int64_t{round.rendered} * 1024 * 1024) << "a drape painted off-screen texels";
+    EXPECT_EQ(round.resized, 0) << "drapes the screen caps do not change size as the camera turns";
+}
