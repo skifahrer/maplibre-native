@@ -113,13 +113,14 @@ OrbitCounts orbit(double zoom, double pitch, int steps) {
         return frontend.getBackend()->getContext().renderingStats();
     };
     look(0.0);
-    // settled once a few frames in a row paint no drape, as a device's still map does
+    // settled once drapes were painted and a few frames in a row paint none, as on a still map
     const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(20);
     for (int quiet = 0; quiet < 5 && std::chrono::steady_clock::now() < giveUp;) {
         const auto painted = totals().numDrapeTargetsRendered;
         frame();
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        quiet = totals().numDrapeTargetsRendered == painted ? quiet + 1 : 0;
+        const bool loaded = totals().numDrapeTargetsRendered > 0;
+        quiet = loaded && totals().numDrapeTargetsRendered == painted ? quiet + 1 : 0;
     }
     const auto before = totals();
     for (int step = 1; step <= steps; ++step) {
