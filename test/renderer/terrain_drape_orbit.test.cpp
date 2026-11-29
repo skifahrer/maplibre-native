@@ -113,13 +113,14 @@ OrbitCounts orbit(double zoom, double pitch, int steps) {
         return frontend.getBackend()->getContext().renderingStats();
     };
     look(0.0);
-    // settled once a few frames in a row paint no drape, as a device's still map does
+    // settled once drapes were painted and a few frames in a row paint none, as on a still map
     const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(20);
     for (int quiet = 0; quiet < 5 && std::chrono::steady_clock::now() < giveUp;) {
         const auto painted = totals().numDrapeTargetsRendered;
         frame();
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        quiet = totals().numDrapeTargetsRendered == painted ? quiet + 1 : 0;
+        const bool loaded = totals().numDrapeTargetsRendered > 0;
+        quiet = loaded && totals().numDrapeTargetsRendered == painted ? quiet + 1 : 0;
     }
     const auto before = totals();
     for (int step = 1; step <= steps; ++step) {
@@ -154,4 +155,13 @@ TEST(TerrainDrapeOrbit, NoDrapeIsWiderThanTheScreen) {
     ASSERT_GT(round.rendered, 0);
     EXPECT_LE(round.texels, int64_t{round.rendered} * 1024 * 1024) << "a drape painted off-screen texels";
     EXPECT_EQ(round.resized, 0) << "drapes the screen caps do not change size as the camera turns";
+}
+
+// 212 6CA3 an orbit re-paints the drapes of ground it brings into view and no others: an ancestor
+// tile coming and going under drapes whose own tile is drawn re-painted them all
+TEST(TerrainDrapeOrbit, AnOrbitRePaintsOnlyNewGround) {
+    const auto round = orbit(14.5, 60.0, 36);
+    ASSERT_GT(round.rendered, 0);
+    // before, every frame re-painted several drapes; the new ground's few paints fit under one a frame
+    EXPECT_LE(round.rendered, round.frames) << "drapes re-painted though their ground stayed in view";
 }
