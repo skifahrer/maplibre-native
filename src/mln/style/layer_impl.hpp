@@ -84,6 +84,7 @@ public:
     float maxZoom = std::numeric_limits<float>::infinity();
     VisibilityType visibility = VisibilityType::Visible;
     bool drawnOverTerrain = false;
+    bool hiddenByTerrain = false;
 
 protected:
     Impl(const Impl&) = default;

@@ -86,8 +86,10 @@ const std::array<AttributeInfo, 9> LineSDFShaderSource::attributes = {
     AttributeInfo{7, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineWidthVertexAttribute},
     AttributeInfo{8, gfx::AttributeDataType::Float2, lineUBOCount + 1, idLineFloorWidthVertexAttribute},
 };
-const std::array<TextureInfo, 1> LineSDFShaderSource::textures = {
+const std::array<TextureInfo, 3> LineSDFShaderSource::textures = {
     TextureInfo{0, idLineImageTexture},
+    TextureInfo{1, idLineDEMTexture},
+    TextureInfo{2, idLineDepthTexture},
 };
 
 //

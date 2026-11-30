@@ -37,7 +37,7 @@ struct alignas(16) LineDrawableUBO {
     /* 112 */ float dem_dim;
     /* 116 */ float dem_exaggeration;
     /* 120 */ float dem_encoding; // 0 none, 1 Mapbox, 2 Terrarium
-    /* 124 */ float depth_enabled;
+    /* 124 */ float hidden_eye_z; // 0 shows through the ground; else the eye's clip z
     /* 128 */
 };
 static_assert(sizeof(LineDrawableUBO) == 8 * 16, "wrong size");
@@ -45,6 +45,23 @@ static_assert(sizeof(LineDrawableUBO) == 8 * 16, "wrong size");
 // The unpack vector of DEMData::getUnpackVector for the encoding the drawable names
 inline float4 line_dem_unpack(float encoding) {
     return encoding == 2.0 ? float4(256.0, 1.0, 1.0 / 256.0, 32768.0) : float4(6553.6, 25.6, 0.1, 10000.0);
+}
+
+// Behind a ridge a line over terrain shows: a route stays in sight, fainter; a road is gone
+inline half line_visibility(float4 position, float encoding, float eye_z,
+                            texture2d<float, access::sample> depthTexture, sampler depthSampler) {
+    if (encoding == 0.0) {
+        return half(1.0);
+    }
+    return half(mix(eye_z != 0.0 ? 0.0 : 0.45, 1.0, depth_opacity(position, depthTexture, depthSampler, 1.0)));
+}
+
+// A road's depth slides towards the eye along its own ray, so the mesh under it never wins
+inline float4 line_pulled(float4 position, float eye_z) {
+    if (eye_z != 0.0) {
+        position.z += eye_z * LINE_TERRAIN_PULL / (1.0 - LINE_TERRAIN_PULL);
+    }
+    return position;
 }
 
 //
@@ -120,10 +137,17 @@ struct alignas(16) LineSDFDrawableUBO {
     /* 112 */ float width_t;
     /* 116 */ float floorwidth_t;
     /* 120 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
-    /* 124 */ float pad2;
-    /* 128 */
+
+    // Drawn over terrain, as LineDrawableUBO
+    /* 124 */ float dem_dim;
+    /* 128 */ float4 dem_coords;
+    /* 144 */ float dem_exaggeration;
+    /* 148 */ float dem_encoding;
+    /* 152 */ float hidden_eye_z;
+    /* 156 */ float pad2;
+    /* 160 */
 };
-static_assert(sizeof(LineSDFDrawableUBO) == 8 * 16, "wrong size");
+static_assert(sizeof(LineSDFDrawableUBO) == 10 * 16, "wrong size");
 
 struct alignas(16) LineSDFTilePropsUBO {
     /* 0 */ float sdfgamma;
@@ -311,11 +335,10 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                     drawable.dem_exaggeration, drawable.dem_encoding > 0.0 ? 1.0 : 0.0);
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
     float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, ele, 1.0) + projected_extrude;
-    const float4 position = apply_drape_transform(rawPosition, drawable.matrix, paintParams.drape_tile);
-    // Behind a ridge it stays in sight, fainter
-    const half visibility = drawable.depth_enabled == 0.0
-                                ? half(1.0)
-                                : half(mix(0.45, 1.0, depth_opacity(position, depthTexture, depthSampler, 1.0)));
+    const float4 drawn = apply_drape_transform(rawPosition, drawable.matrix, paintParams.drape_tile);
+    const half visibility = line_visibility(drawn, drawable.dem_encoding, drawable.hidden_eye_z, depthTexture,
+                                            depthSampler);
+    const float4 position = line_pulled(drawn, drawable.hidden_eye_z);
 
     // calculate how much the perspective view squishes or stretches the extrude.
     // A value of 1.0 is used when drawn into a terrain render-to-texture tile with an
@@ -817,7 +840,7 @@ struct ShaderSource<BuiltIn::LineSDFShader, gfx::Backend::Type::Metal> {
 
     static const std::array<AttributeInfo, 9> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
-    static const std::array<TextureInfo, 1> textures;
+    static const std::array<TextureInfo, 3> textures;
 
     static constexpr auto prelude = lineShadePrelude;
     static constexpr auto source = R"(
@@ -856,6 +879,7 @@ struct FragmentStage {
     float2 tex_a;
     float2 tex_b;
     half gamma_scale;
+    half visibility;
 
 #if !defined(HAS_UNIFORM_u_color)
     float4 color;
@@ -876,7 +900,11 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
                                 device const LineDrawableUnionUBO* drawableVector [[buffer(idLineDrawableUBO)]],
                                 device const LineEvaluatedPropsUBO& props [[buffer(idLineEvaluatedPropsUBO)]],
-                                device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]]) {
+                                device const LineExpressionUBO& expr [[buffer(idLineExpressionUBO)]],
+                                texture2d<float, access::sample> demTexture [[texture(1)]],
+                                sampler demSampler [[sampler(1)]],
+                                texture2d<float, access::sample> depthTexture [[texture(2)]],
+                                sampler depthSampler [[sampler(2)]]) {
 
     device const LineSDFDrawableUBO& drawable = drawableVector[uboIndex].lineSDFDrawableUBO;
 
@@ -939,9 +967,16 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float t = 1.0 - abs(u);
     const float2 offset2 = offset * a_extrude * LINE_NORMAL_SCALE * v_normal.y * float2x2(t, -u, u, t);
 
+    // A dashed line drawn over terrain stands on the ground as a plain one does
+    const float ele = get_elevation(pos, demTexture, demSampler, drawable.dem_coords,
+                                    line_dem_unpack(drawable.dem_encoding), drawable.dem_dim,
+                                    drawable.dem_exaggeration, drawable.dem_encoding > 0.0 ? 1.0 : 0.0);
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
-    float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, 0.0, 1.0) + projected_extrude;
-    const float4 position = apply_drape_transform(rawPosition, drawable.matrix, paintParams.drape_tile);
+    float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, ele, 1.0) + projected_extrude;
+    const float4 drawn = apply_drape_transform(rawPosition, drawable.matrix, paintParams.drape_tile);
+    const half visibility = line_visibility(drawn, drawable.dem_encoding, drawable.hidden_eye_z, depthTexture,
+                                            depthSampler);
+    const float4 position = line_pulled(drawn, drawable.hidden_eye_z);
 
     // calculate how much the perspective view squishes or stretches the extrude
     const float extrude_length_without_perspective = length(dist);
@@ -951,6 +986,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .position     = position,
         .width2       = float2(outset, inset),
         .normal       = v_normal,
+        .visibility   = visibility,
         // 1.0 when drawn into a terrain render-to-texture tile (see LineShader)
         .gamma_scale  = drawable.pad1 != 0.0
                             ? half(1.0)
@@ -1029,7 +1065,7 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     const float alpha = clamp(min(dist - (in.width2.y - blur2), in.width2.x - dist) / blur2, 0.0, 1.0) *
                         smoothstep(0.5 - tileProps.sdfgamma / floorwidth, 0.5 + tileProps.sdfgamma / floorwidth, sdfdist);
 
-    return half4(color * (alpha * opacity));
+    return half4(color * (alpha * opacity * in.visibility));
 }
 )";
 };

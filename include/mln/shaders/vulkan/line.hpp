@@ -70,6 +70,9 @@ struct LineDrawableUBO {
     float pad1;
     vec4 pad2;
     vec4 pad3;
+    // the C++ union is as large as LineSDFDrawableUBO
+    vec4 pad_union1;
+    vec4 pad_union2;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idLineDrawableUBO) readonly buffer LineDrawableUBOVector {
@@ -313,6 +316,9 @@ struct LineGradientDrawableUBO {
     float pad2;
     vec4 pad3;
     vec4 pad4;
+    // the C++ union is as large as LineSDFDrawableUBO
+    vec4 pad_union1;
+    vec4 pad_union2;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idLineDrawableUBO) readonly buffer LineGradientDrawableUBOVector {
@@ -558,6 +564,9 @@ struct LinePatternDrawableUBO {
     float pad2;
     float pad3;
     vec4 pad4;
+    // the C++ union is as large as LineSDFDrawableUBO
+    vec4 pad_union1;
+    vec4 pad_union2;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idLineDrawableUBO) readonly buffer LinePatternDrawableUBOVector {
@@ -897,6 +906,9 @@ struct LineSDFDrawableUBO {
     float floorwidth_t;
     float pad1;
     float pad2;
+    // the C++ union is as large as LineSDFDrawableUBO
+    vec4 pad_union1;
+    vec4 pad_union2;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idLineDrawableUBO) readonly buffer LineSDFDrawableUBOVector {
@@ -1205,6 +1217,9 @@ struct LineSDFDrawableUBO {
     float floorwidth_t;
     float pad1;
     float pad2;
+    // the C++ union is as large as LineSDFDrawableUBO
+    vec4 pad_union1;
+    vec4 pad_union2;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idLineDrawableUBO) readonly buffer LineSDFDrawableUBOVector {
