@@ -209,6 +209,10 @@ void runServer(std::unique_ptr<httplib::Server>& server) {
 
 HttpServer::HttpServer() {
     server = std::make_unique<httplib::Server>();
+    // a thread per kept-alive connection: the load test holds 50, a 4-core machine's default pool 8
+    server->new_task_queue = [] {
+        return new httplib::ThreadPool(64);
+    };
     serverThread = std::thread(runServer, std::ref(server));
 }
 

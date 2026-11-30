@@ -110,8 +110,7 @@ TEST(TerrainMeshCover, OverTheBudgetTheFarTilesMergeIntoTheirParents) {
     auto tiles = overscaled(wholeZ2());
     util::mergeFarthestTiles(tiles, 7, {{0.1, 0.1}}, 0);
     const std::set<OverscaledTileID> merged(tiles.begin(), tiles.end());
-    const std::set<OverscaledTileID> expected{
-        z2o(0, 0), z2o(1, 0), z2o(0, 1), z2o(1, 1), z1(1, 0), z1(0, 1), z1(1, 1)};
+    const std::set<OverscaledTileID> expected{z2o(0, 0), z2o(1, 0), z2o(0, 1), z2o(1, 1), z1(1, 0), z1(0, 1), z1(1, 1)};
     EXPECT_EQ(expected, merged);
 }
 
@@ -507,8 +506,8 @@ void mixedCover(const CanonicalTileID& tile,
                 std::mt19937& random,
                 std::set<UnwrappedTileID>& out) {
     const double side = 1.0 / (1 << tile.z);
-    const double gap = std::max(
-        0.0, std::hypot((tile.x + 0.5) * side - focus[0], (tile.y + 0.5) * side - focus[1]) - side);
+    const double gap = std::max(0.0,
+                                std::hypot((tile.x + 0.5) * side - focus[0], (tile.y + 0.5) * side - focus[1]) - side);
     const int wanted = std::max(2, static_cast<int>(deepest - std::log2(1 + gap * 64)));
     if (tile.z >= wanted) {
         if (random() % 7 != 0) out.emplace(0, tile);
@@ -746,7 +745,6 @@ TEST(TerrainMeshCover, ARidgeHidesOnlyTheWayItLies) {
     EXPECT_TRUE(hidden(cover, 1600, {{z14(1, 0), {2000, 2200}}, {z14(0, -3), {1000, 1500}}}).empty());
 }
 
-
 // 136 a tile spanning a valley and a ridge hides by its ridge, not by its valley floor
 TEST(TerrainMeshCover, ARidgeAcrossATilesFarSideHidesTheGroundBehindIt) {
     const std::set<UnwrappedTileID> cover{z14(0, -1), z14(0, -3)};
@@ -787,9 +785,8 @@ TEST(TerrainMeshCover, FineGroundNearbyLeavesRoomForTheFarSlopes) {
     const std::array<double, 2> origin{{0.5 / 4096, 0.5 / 4096}};
     util::mergeFarthestTiles(tiles, 24, origin, 0);
     EXPECT_LE(tiles.size(), 24u);
-    const bool farCovered = std::any_of(tiles.begin(), tiles.end(), [&](const OverscaledTileID& id) {
-        return id == far || far.isChildOf(id);
-    });
+    const bool farCovered = std::any_of(
+        tiles.begin(), tiles.end(), [&](const OverscaledTileID& id) { return id == far || far.isChildOf(id); });
     EXPECT_TRUE(farCovered) << "the far slopes were dropped";
     const OverscaledTileID atOrigin{12, 0, CanonicalTileID(12, 0, 0)};
     EXPECT_NE(std::find(tiles.begin(), tiles.end(), atOrigin), tiles.end()) << "the ground underfoot coarsened";
@@ -807,7 +804,8 @@ protected:
 struct TestTerrainIndexBuffer : gfx::IndexBufferBase {};
 } // namespace
 
-TEST_F(TerrainMeshBuffers, SurfaceAndDepthTilesShareTheSameTopology) {
+// 199 3CA1 each pass's tiles share one topology; the depth pass's is the coarser grid
+TEST_F(TerrainMeshBuffers, EachPassesTilesShareOneTopology) {
     const auto& mesh = terrain.getMesh(context);
     ASSERT_TRUE(mesh.indices);
     EXPECT_TRUE(mesh.indices->isReleased());
@@ -817,14 +815,18 @@ TEST_F(TerrainMeshBuffers, SurfaceAndDepthTilesShareTheSameTopology) {
     for (const auto index : mesh.indices->vector()) {
         EXPECT_LT(index, mesh.vertexCount);
     }
+    const auto& depth = terrain.getDepthMesh(context);
+    EXPECT_EQ(depth.indexCount, 6u * (32u * 32u + 4u * 32u));
+    EXPECT_NE(depth.indices, mesh.indices);
     for (int tile = 0; tile < 64; ++tile) {
         EXPECT_EQ(mesh.indices, terrain.getMesh(context).indices);
-        EXPECT_EQ(mesh.indices, terrain.getDepthMesh(context).indices);
+        EXPECT_EQ(depth.indices, terrain.getDepthMesh(context).indices);
     }
 }
 
+// 199 3CA1 later depth tiles reuse the depth mesh's one upload once its CPU copy is freed
 TEST_F(TerrainMeshBuffers, LaterTilesReuseTheUploadAfterTheCpuCopyIsFreed) {
-    const auto indexes = terrain.getMesh(context).indices;
+    const auto indexes = terrain.getDepthMesh(context).indices;
     const auto count = indexes->elements();
     // Simulate the backend's first upload, which stores the GPU resource on the vector.
     auto buffer = std::make_unique<TestTerrainIndexBuffer>();
@@ -838,6 +840,29 @@ TEST_F(TerrainMeshBuffers, LaterTilesReuseTheUploadAfterTheCpuCopyIsFreed) {
     EXPECT_EQ(depth.indices->getBuffer(), uploaded);
     EXPECT_FALSE(depth.indices->getDirty());
     EXPECT_EQ(depth.indexCount, count);
+}
+
+// 199 3CA1 the depth pass's tile is a sixteenth of the surface's grid, skirts included
+TEST(TerrainMeshBuild, TheDepthGridIsASixteenthOfTheSurface) {
+    const auto surface = RenderTerrain::buildMesh(128, TerrainSkirtLength::Auto);
+    const auto depth = RenderTerrain::buildMesh(RenderTerrain::DEPTH_MESH_SIZE, TerrainSkirtLength::Auto);
+    EXPECT_EQ(surface.vertexCount, 129u * 129u + 6u * 129u);
+    EXPECT_EQ(depth.vertexCount, 33u * 33u + 6u * 33u);
+    EXPECT_LT(depth.vertexCount * 13, surface.vertexCount);
+    EXPECT_EQ(depth.indexCount, 6u * (32u * 32u + 4u * 32u));
+}
+
+// 199 3CA1 without skirts both grids are bare, and every corner of a tile is still on the grid
+TEST(TerrainMeshBuild, WithoutSkirtsTheGridIsBareAndReachesTheTileEdges) {
+    const auto bare = RenderTerrain::buildMesh(32, TerrainSkirtLength::None);
+    EXPECT_EQ(bare.vertexCount, 33u * 33u);
+    EXPECT_EQ(bare.indexCount, 6u * 32u * 32u);
+    const auto& v = bare.vertices;
+    EXPECT_EQ(v[0], 0);
+    EXPECT_EQ(v[1], 0);
+    const size_t last = (bare.vertexCount - 1) * 4;
+    EXPECT_EQ(v[last], util::EXTENT);
+    EXPECT_EQ(v[last + 1], util::EXTENT);
 }
 
 // The cap is for the far tiles a steep pitch or a wide field of view pulls in. A view with one
@@ -858,12 +883,88 @@ TEST(TerrainMeshCover, AViewOfOneZoomThatEndsOnTheGroundMayHoldTwiceTheCap) {
 // 181 Riki Maps TestFlight 1150: merging the farthest tile made a parent that took the fine
 // ground nearest the camera with it, nine tiles under the cap, and a pan flipped it each frame
 TEST(TerrainMeshCover, AMergeNeverTakesGroundFinerThanItsChildren) {
-    const auto at = [](uint8_t z, uint32_t x, uint32_t y) { return OverscaledTileID{z, 0, CanonicalTileID(z, x, y)}; };
-    std::vector<OverscaledTileID> tiles{at(2, 1, 0), at(2, 0, 1), at(2, 1, 1), at(3, 1, 0), at(3, 0, 1),
-                                        at(3, 1, 1), at(4, 0, 0), at(4, 1, 0), at(4, 0, 1), at(4, 1, 1)};
+    const auto at = [](uint8_t z, uint32_t x, uint32_t y) {
+        return OverscaledTileID{z, 0, CanonicalTileID(z, x, y)};
+    };
+    std::vector<OverscaledTileID> tiles{at(2, 1, 0),
+                                        at(2, 0, 1),
+                                        at(2, 1, 1),
+                                        at(3, 1, 0),
+                                        at(3, 0, 1),
+                                        at(3, 1, 1),
+                                        at(4, 0, 0),
+                                        at(4, 1, 0),
+                                        at(4, 0, 1),
+                                        at(4, 1, 1)};
     util::mergeFarthestTiles(tiles, 9, {{-1.0, -1.0}}, 0);
     const std::set<OverscaledTileID> merged(tiles.begin(), tiles.end());
     const std::set<OverscaledTileID> expected{
         at(2, 1, 0), at(2, 0, 1), at(2, 1, 1), at(3, 0, 0), at(3, 1, 0), at(3, 0, 1), at(3, 1, 1)};
     EXPECT_EQ(expected, merged);
+}
+
+// 201 3CB1 a tile's grid follows its edge on screen: 128 cells from 128 points, 64 from 64, else 32
+TEST(TerrainMeshBuild, AGridFollowsTheTilesSizeOnScreen) {
+    EXPECT_EQ(RenderTerrain::meshGridFor(300.0, 0), 128u);
+    EXPECT_EQ(RenderTerrain::meshGridFor(100.0, 0), 64u);
+    EXPECT_EQ(RenderTerrain::meshGridFor(40.0, 0), 32u);
+    EXPECT_EQ(RenderTerrain::meshGridFor(300.0, 32), 128u) << "a tile that grew a lot goes straight to 128";
+    EXPECT_EQ(RenderTerrain::meshGridFor(40.0, 128), 32u) << "and one that shrank a lot to 32";
+}
+
+// 201 3CB1 a tile moves to another grid only a fifth past the step, so a pan does not flip it
+TEST(TerrainMeshBuild, AGridMovesOnlyAFifthPastTheStep) {
+    EXPECT_EQ(RenderTerrain::meshGridFor(140.0, 64), 64u);
+    EXPECT_EQ(RenderTerrain::meshGridFor(155.0, 64), 128u);
+    EXPECT_EQ(RenderTerrain::meshGridFor(120.0, 128), 128u);
+    EXPECT_EQ(RenderTerrain::meshGridFor(105.0, 128), 64u);
+    EXPECT_EQ(RenderTerrain::meshGridFor(60.0, 64), 64u);
+    EXPECT_EQ(RenderTerrain::meshGridFor(52.0, 64), 32u);
+    EXPECT_EQ(RenderTerrain::meshGridFor(70.0, 32), 32u);
+    EXPECT_EQ(RenderTerrain::meshGridFor(78.0, 32), 64u);
+}
+
+// 201 3CB1 each grid is built once and shared by every tile drawing it; 128 is the surface's own
+TEST_F(TerrainMeshBuffers, EachGridIsBuiltOnceAndShared) {
+    const auto& coarse = terrain.getMesh(context, 64);
+    EXPECT_EQ(coarse.vertexCount, 65u * 65u + 6u * 65u);
+    EXPECT_EQ(coarse.indices, terrain.getMesh(context, 64).indices);
+    EXPECT_NE(coarse.indices, terrain.getMesh(context, 32).indices);
+    EXPECT_EQ(terrain.getMesh(context, 128).indices, terrain.getMesh(context).indices);
+}
+
+namespace {
+// Tiles of each grid in the cover a `pitch`-tipped iPad-sized view at z14 meshes, as the terrain walks it.
+std::map<size_t, int> gridsOfATippedView(double pitch, TileLodMode lod) {
+    Transform transform;
+    transform.resize({1024, 768});
+    transform.jumpTo(CameraOptions().withCenter(LatLng{49.17, 20.11}).withZoom(14.0).withPitch(pitch));
+    util::TileCoverParameters walk{.transformState = transform.getState()};
+    walk.tileLodMode = lod;
+    walk.tileLodOrigin = RenderTerrain::meshTileCapOrigin(transform.getState());
+    const RenderTerrain terrain{makeMutable<style::Terrain::Impl>("dem", 1.0f)};
+    std::map<size_t, int> grids;
+    for (const auto& id : util::tileCover(walk, 14, {0, 16}, 14)) {
+        ++grids[RenderTerrain::meshGridFor(terrain.screenEdge(id.toUnwrapped(), transform.getState()), 0)];
+    }
+    return grids;
+}
+} // namespace
+
+// 201 3CB1 the cover's level of detail keeps every tile of a tipped iPad view over 128 points,
+// so at about two points a cell each keeps the full grid and draws as before
+TEST(TerrainMeshBuild, ATippedViewsTilesAllKeepTheFullGrid) {
+    for (const auto lod : {TileLodMode::Default, TileLodMode::Distance, TileLodMode::Adaptive}) {
+        const auto grids = gridsOfATippedView(60.0, lod);
+        EXPECT_EQ(grids.size(), 1u) << "lod " << static_cast<int>(lod);
+        EXPECT_TRUE(grids.contains(RenderTerrain::meshGridFor(1000.0, 0)));
+    }
+}
+
+// 201 3CB1 tiles on different grids count their own grid's vertices, not the full grid's
+TEST_F(TerrainMeshBuffers, TilesCountTheirOwnGridsVertices) {
+    const auto full = static_cast<int64_t>(terrain.getMesh(context).vertexCount);
+    const auto coarse = static_cast<int64_t>(terrain.getMesh(context, 64).vertexCount);
+    EXPECT_EQ(terrain.verticesOfGrids({128, 64, 64}), full + 2 * coarse);
+    EXPECT_LT(terrain.verticesOfGrids({64}), full) << "a coarser tile counted as a full one";
 }

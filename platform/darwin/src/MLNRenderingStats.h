@@ -107,6 +107,21 @@ MLN_EXPORT
 /// Number of stencil buffer updates
 @property (readonly, nonatomic) int stencilUpdates;
 
+/// Terrain drape targets re-rendered, total over all the frames
+@property (readonly, nonatomic) int numDrapeTargetsRendered;
+/// Terrain drape targets made, total over all the frames
+@property (readonly, nonatomic) int numDrapeTargetsMade;
+/// Terrain drape targets freed as their tile left the cover or changed size, a total
+@property (readonly, nonatomic) int numDrapeTargetsFreed;
+/// Terrain drape targets remade because their tile's size on screen changed, a total
+@property (readonly, nonatomic) int numDrapeTargetsResized;
+/// Texels of the terrain drape targets re-rendered, total over all the frames
+@property (readonly, nonatomic) int64_t drapeTexelsRendered;
+/// Hillshade prepare passes drawn, one DEM tile each, total over all the frames
+@property (readonly, nonatomic) int numHillshadePrepares;
+/// Terrain mesh vertices the surface and depth passes drew, total over all the frames
+@property (readonly, nonatomic) int64_t numTerrainVertices;
+
 /// Terrain drape targets whose re-render the per-frame load budget deferred, total over all
 /// the frames. Each deferral asks for a follow-up frame.
 @property (readonly, nonatomic) int numDrapeTargetsDeferred;

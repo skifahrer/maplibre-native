@@ -5,13 +5,21 @@ import XCTest
 final class RenderingStatsTimesTests: TerrainMapTestCase {
     /// 151 the map view hands one stats object over and over, so each frame's times are copied
     private var frames: [(wait: Double, gpu: Double)] = []
+    /// 197 the last frame's terrain counters, which are totals
+    private var counters: (made: Int32, freed: Int32, drapes: Int32, vertices: Int64) = (0, 0, 0, 0)
+    /// 209 6CA1 the resizes among the targets made, and the texels the drapes painted
+    private var drapeCost: (resized: Int32, texels: Int64) = (0, 0)
 
     func mapViewDidFinishRenderingFrame(_: MLNMapView, fullyRendered _: Bool,
-                                        renderingStats: MLNRenderingStats) {
+                                        renderingStats: MLNRenderingStats)
+    {
         frames.append((renderingStats.drawableWaitTime, renderingStats.gpuTime))
+        counters = (renderingStats.numDrapeTargetsMade, renderingStats.numDrapeTargetsFreed,
+                    renderingStats.numDrapeTargetsRendered, renderingStats.numTerrainVertices)
+        drapeCost = (renderingStats.numDrapeTargetsResized, renderingStats.drapeTexelsRendered)
     }
 
-    // 142 after a few frames the GPU has a time, and neither is a second or more
+    /// 142 after a few frames the GPU has a time, and neither is a second or more
     func testFramesReportTheirWaitAndGpuTime() throws {
         try loadMap(terrain: false)
         for step in 0 ..< 12 {
@@ -29,7 +37,7 @@ final class RenderingStatsTimesTests: TerrainMapTestCase {
         }
     }
 
-    // 151 frames drawn back to back each bring a GPU time, not one held over many frames
+    /// 151 frames drawn back to back each bring a GPU time, not one held over many frames
     func testGpuTimeFollowsFramesDrawnBackToBack() throws {
         try loadMap()
         tilt(70)
@@ -45,5 +53,20 @@ final class RenderingStatsTimesTests: TerrainMapTestCase {
         let changes = zip(times, times.dropFirst()).filter { $0.0 != $0.1 }.count
         XCTAssertGreaterThan(Double(changes), Double(times.count) / 2,
                              "the GPU time stayed one value over \(times.count - changes) frames")
+    }
+
+    /// 197 a tilted terrain map hands the app its drape targets, re-renders and vertices
+    func testTerrainCountersReachTheApp() throws {
+        try loadMap()
+        tilt(60)
+        waitUntilFullyRendered()
+        XCTAssertGreaterThan(counters.made, 0, "no drape target was counted")
+        XCTAssertGreaterThan(counters.drapes, 0, "no drape re-render was counted")
+        XCTAssertGreaterThan(counters.vertices, 0, "no terrain vertex was counted")
+        XCTAssertLessThanOrEqual(counters.freed, counters.made, "more targets freed than made")
+        // 209 6CA1
+        XCTAssertLessThanOrEqual(drapeCost.resized, counters.made, "more targets resized than made")
+        XCTAssertGreaterThanOrEqual(drapeCost.texels, Int64(counters.drapes) * 512 * 512,
+                                    "a painted drape counted fewer texels than the smallest target has")
     }
 }

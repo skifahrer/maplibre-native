@@ -134,6 +134,7 @@ RenderTarget::DrapeCoverage RenderTarget::computeDrapeCoverage(RenderOrchestrato
                                                                const PaintParameters& parameters) const {
     DrapeCoverage coverage;
     coverage.totalGroups = 0;
+    coverage.far = far;
     // Integer tile-zoom only, NOT the continuous zoom: a drape tile's rasterized content
     // is stable within a zoom level, so a pinch within one level must not invalidate it
     // every frame. Crossing an integer zoom changes the covering tiles (contentHash) and
@@ -201,6 +202,13 @@ RenderTarget::DrapeCoverage RenderTarget::computeDrapeCoverage(RenderOrchestrato
     return coverage;
 }
 
+void RenderTarget::setFar(const bool value) {
+    if (far != value) {
+        far = value;
+        bakedSignature.reset();
+    }
+}
+
 void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, PaintParameters& parameters) {
     // Following gl-js render_to_texture: every draped layer tile that overlaps this
     // target's tile is drawn into it; the vertex shader places overlapping tiles via
@@ -208,7 +216,8 @@ void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, Pai
     // for unloaded children renders into each child target it covers.
     const auto visitDrapedGroups = [&](auto&& visit, auto&& f) {
         visit([&](LayerGroupBase& layerGroup) {
-            if (layerGroup.getType() == LayerGroupBase::Type::TileLayerGroup && layerGroup.shouldRenderToTerrain()) {
+            if (layerGroup.getType() == LayerGroupBase::Type::TileLayerGroup && layerGroup.shouldRenderToTerrain() &&
+                (!far || layerGroup.isDrawnInFarDrapes())) {
                 f(layerGroup);
             }
         });
@@ -387,6 +396,8 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         // Committed to re-rendering this drape (a cache miss). Count it so the
         // measure-first overlay can show drape churn per frame.
         context.renderingStats().numDrapeTargetsRendered++;
+        const auto size = getTexture()->getSize();
+        context.renderingStats().drapeTexelsRendered += int64_t{size.width} * size.height;
     }
 
     // Drape targets carry a depth and stencil attachment, as maplibre-gl-js's
@@ -492,6 +503,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
     // Render-once (hillshade prepare) target baked; skip it on subsequent frames.
     if (renderOnce) {
         renderedOnce = true;
+        context.renderingStats().numHillshadePrepares++;
     }
 
     // This target now holds valid content, so it may be deferred by the drape budget later.

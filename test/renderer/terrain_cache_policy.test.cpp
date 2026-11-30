@@ -237,3 +237,39 @@ TEST(TerrainCachePolicy, ALayerThatDropsOutOfTheCoverHasNotChangedItsRevision) {
 TEST(TerrainCachePolicy, DifferentGroupSetsHaveChangedTheirRevisions) {
     EXPECT_TRUE(drapeRevisionChanged({7}, {7, 3}));
 }
+
+// 212 6CA3 an ancestor coming and going over a drape whose own tile is drawn is no new content:
+// the tile masks clip it away, and turning the camera re-painted every drape under it
+TEST(TerrainCachePolicy, AnAncestorUnderTheDrapesOwnTileIsNoContent) {
+    DrapeGroupCoverage alone(target, 0);
+    DrapeGroupCoverage withParent(target, 0);
+    alone.addDrawn(target, 1);
+    withParent.addDrawn(target, 1);
+    withParent.addDrawn(parent, 2);
+    EXPECT_EQ(withParent.contentHash(), alone.contentHash());
+}
+
+// 212 6CA3 without its own tile the ancestor is what the drape shows, so it still counts
+TEST(TerrainCachePolicy, AnAncestorStillCountsWhereItFillsTheDrape) {
+    DrapeGroupCoverage parentOnly(target, 0);
+    DrapeGroupCoverage otherParent(target, 0);
+    parentOnly.addDrawn(parent, 1);
+    otherParent.addDrawn(parent, 2);
+    EXPECT_NE(parentOnly.contentHash(), otherParent.contentHash());
+
+    // a child covers a quarter, the parent the rest: the parent coming and going is content
+    DrapeGroupCoverage childOnly(target, 0);
+    DrapeGroupCoverage childAndParent(target, 0);
+    childOnly.addDrawn(child, 1);
+    childAndParent.addDrawn(child, 1);
+    childAndParent.addDrawn(parent, 2);
+    EXPECT_NE(childAndParent.contentHash(), childOnly.contentHash());
+
+    // and an empty own tile clips nothing
+    DrapeGroupCoverage emptyOwn(target, 0);
+    DrapeGroupCoverage emptyOwnAndParent(target, 0);
+    emptyOwn.addEmpty(target);
+    emptyOwnAndParent.addEmpty(target);
+    emptyOwnAndParent.addDrawn(parent, 2);
+    EXPECT_NE(emptyOwnAndParent.contentHash(), emptyOwn.contentHash());
+}

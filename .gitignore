@@ -65,5 +65,8 @@ out.png
 **/*.rs.bk
 **/*.profraw
 
-# 188: ready.py imports ready_repo.py, whose bytecode would fail its own commit check
+# importing tools/ready/custom/checks.py leaves bytecode that would fail the commit check
 __pycache__/
+# SQLite leaves these beside the offline fixture while the core tests run
+test/fixtures/offline_database/*.db-shm
+test/fixtures/offline_database/*.db-wal
