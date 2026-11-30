@@ -211,9 +211,8 @@ void RenderRasterDEMSource::keepElevationRangesOfHeldTiles() {
 void RenderRasterDEMSource::keepCellRangesOfHeldTiles() {
     std::erase_if(cellElevationRanges, [&](const auto& entry) {
         const auto held = [&](const std::map<OverscaledTileID, std::unique_ptr<Tile>>& tiles) {
-            return std::any_of(tiles.begin(), tiles.end(), [&](const auto& tile) {
-                return tile.first.canonical == entry.first;
-            });
+            return std::any_of(
+                tiles.begin(), tiles.end(), [&](const auto& tile) { return tile.first.canonical == entry.first; });
         };
         return !held(tilePyramid.getTiles()) && !held(tilePyramid.getCache().getTiles());
     });
