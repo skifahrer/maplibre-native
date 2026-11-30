@@ -1,4 +1,5 @@
 #include <mln/renderer/layers/render_color_relief_layer.hpp>
+#include <mln/renderer/layers/hillshade_drawable_current.hpp>
 #include <mln/renderer/layers/color_relief_layer_tweaker.hpp>
 #include <mln/renderer/buckets/hillshade_bucket.hpp>
 #include <mln/renderer/render_tile.hpp>
@@ -377,12 +378,15 @@ void RenderColorReliefLayer::update(gfx::ShaderRegistry& shaders,
                 return false;
             }
 
-            drawable.updateVertexAttributes(buildVertexAttributes(),
-                                            vertices->elements(),
-                                            gfx::Triangles(),
-                                            std::move(indices),
-                                            segments->data(),
-                                            segments->size());
+            // as the hillshade's: rebuilt only when the bucket's geometry changed since the upload
+            if (!hillshadeDrawableIsCurrent(drawable.getAttributeUpdateTime(), bucket.vertices)) {
+                drawable.updateVertexAttributes(buildVertexAttributes(),
+                                                vertices->elements(),
+                                                gfx::Triangles(),
+                                                std::move(indices),
+                                                segments->data(),
+                                                segments->size());
+            }
 
             // Update textures
             auto demTexture = demTextureFor(bucket);

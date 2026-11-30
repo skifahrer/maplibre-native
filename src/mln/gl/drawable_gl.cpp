@@ -240,6 +240,7 @@ void DrawableGL::upload(gfx::UploadPass& uploadPass) {
         (vertexAttributes && (!attributeUpdateTime || vertexAttributes->isModifiedAfter(*attributeUpdateTime))) ||
         (instanceAttrs && (!attributeUpdateTime || instanceAttrs->isModifiedAfter(*attributeUpdateTime)))) {
         MLN_TRACE_ZONE(build attributes);
+        context.renderingStats().numAttributeBuilds++;
 
         // Apply drawable values to shader defaults
         const auto& defaults = shader->getVertexAttributes();

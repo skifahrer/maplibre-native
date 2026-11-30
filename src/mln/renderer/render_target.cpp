@@ -396,6 +396,8 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         // Committed to re-rendering this drape (a cache miss). Count it so the
         // measure-first overlay can show drape churn per frame.
         context.renderingStats().numDrapeTargetsRendered++;
+        const auto size = getTexture()->getSize();
+        context.renderingStats().drapeTexelsRendered += int64_t{size.width} * size.height;
     }
 
     // Drape targets carry a depth and stencil attachment, as maplibre-gl-js's

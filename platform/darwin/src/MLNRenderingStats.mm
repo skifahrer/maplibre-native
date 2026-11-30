@@ -90,6 +90,8 @@
   _numDrapeTargetsRendered = stats.numDrapeTargetsRendered;
   _numDrapeTargetsMade = stats.numDrapeTargetsMade;
   _numDrapeTargetsFreed = stats.numDrapeTargetsFreed;
+  _numDrapeTargetsResized = stats.numDrapeTargetsResized;
+  _drapeTexelsRendered = stats.drapeTexelsRendered;
   _numHillshadePrepares = stats.numHillshadePrepares;
   _numTerrainVertices = stats.numTerrainVertices;
   _numDrapeTargetsDeferred = stats.numDrapeTargetsDeferred;

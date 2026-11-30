@@ -948,7 +948,9 @@ std::map<UnwrappedTileID, uint32_t> Renderer::Impl::drapeSides(const RenderTerra
     wanted.reserve(tiles.size());
     std::size_t texels = 0;
     for (const auto& id : tiles) {
-        const double edge = terrain.screenEdge(id, state) * pixelRatio;
+        // a tile under a tipped camera reaches past the screen; texels beyond it are never seen
+        const double screen = std::max(state.getSize().width, state.getSize().height);
+        const double edge = std::min(terrain.screenEdge(id, state), screen) * pixelRatio;
         auto side = static_cast<uint32_t>(std::ceil(edge / drapeTileSize)) * drapeTileSize;
         side = std::clamp(side, drapeTileSize, maxDrapeSide);
         // A kept target counts as current, so a tile coming back keeps it rather than regrowing
