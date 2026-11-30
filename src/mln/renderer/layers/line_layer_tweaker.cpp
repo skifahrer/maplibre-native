@@ -137,6 +137,8 @@ OverTerrain overTerrainData(const LayerGroupBase& layerGroup,
                         idLineDEMTexture);
     drawable.setTexture(parameters.terrain->getDepthTexture(context), idLineDepthTexture);
     if (!terrainData) {
+        // Drawn without heights it lies at sea level, under the ground or off where it belongs
+        parameters.terrain->wantDEM(tileID);
         return over;
     }
     over.demCoords = terrainData->demCoords;
