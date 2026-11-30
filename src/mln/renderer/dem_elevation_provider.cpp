@@ -32,6 +32,12 @@ std::optional<Range<double>> DEMElevationProvider::lookUp(const CanonicalTileID&
     auto range = demSource->getElevationRange(id);
     if (!range) {
         range = demSource->getNearbyElevationRange(id);
+    } else if (const auto inside = demSource->getElevationRangeInside(id)) {
+        // A coarse DEM is averaged down: a z5 tile over the Tatras tops out at 1100 m while
+        // the tiles loaded inside it reach 2600. Looking up at such a face, the whole view is
+        // above the horizon, and a tile judged only as high as its own DEM falls below it and
+        // takes the whole cover with it.
+        range = Range<int32_t>{std::min(range->min, inside->min), std::max(range->max, inside->max)};
     }
     if (!range) {
         return std::nullopt;
