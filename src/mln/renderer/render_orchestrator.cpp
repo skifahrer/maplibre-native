@@ -604,8 +604,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                 layer.evaluatedProperties->collectEvaluatedGlobalStateRefs(refs);
                 return expression::globalStateRefsIntersect(&refs, changedGlobalStateKeys.get());
             }();
-            sourceNeedsRelayout = (sourceNeedsRelayout || hasImageDiff ||
-                                   constantsMaskChanged.contains(layerId) ||
+            sourceNeedsRelayout = (sourceNeedsRelayout || hasImageDiff || constantsMaskChanged.contains(layerId) ||
                                    hasLayoutDifference(layerDiff, layerId) || globalStateRequiresRelayout);
             if (layerIsVisible) {
                 filteredLayersForSource.push_back(layer.evaluatedProperties);
