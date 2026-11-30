@@ -131,9 +131,8 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
 
     const auto cover = [&](int32_t z, const std::optional<uint8_t>& overscaledZ) {
         const auto coverZ = static_cast<uint8_t>(z);
-        return parameters.coverCache
-                   ? parameters.coverCache->cover(tileCoverParameters, coverZ, zoomRange, overscaledZ)
-                   : util::tileCover(tileCoverParameters, coverZ, zoomRange, overscaledZ);
+        return parameters.coverCache ? parameters.coverCache->cover(tileCoverParameters, coverZ, zoomRange, overscaledZ)
+                                     : util::tileCover(tileCoverParameters, coverZ, zoomRange, overscaledZ);
     };
 
     std::vector<OverscaledTileID> alsoCovered;
