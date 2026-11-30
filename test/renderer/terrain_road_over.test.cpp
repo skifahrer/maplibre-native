@@ -24,8 +24,10 @@ std::string road(const std::string& fillDash, int maxzoom, int demMaxzoom) {
   "version": 8,
   "sources": {
     "dem": {"type": "raster-dem", "tiles": ["http://example.com/dem/{z}-{x}-{y}.png"],
-            "encoding": "mapbox", "maxzoom": )" + std::to_string(demMaxzoom) + R"(, "tileSize": 256},
-    "road": {"type": "geojson", "maxzoom": )" + std::to_string(maxzoom) + R"(,
+            "encoding": "mapbox", "maxzoom": )" +
+           std::to_string(demMaxzoom) + R"(, "tileSize": 256},
+    "road": {"type": "geojson", "maxzoom": )" +
+           std::to_string(maxzoom) + R"(,
              "data": {"type": "Feature", "properties": {"class": "secondary"},
                       "geometry": {"type": "LineString", "coordinates": [[9.99, 46.0], [10.01, 46.0]]}}}
   },
@@ -185,14 +187,13 @@ TEST(TerrainRoadOver, ARoadHighUpKeepsItsFill) {
     expectLikeDraped({.drawnOver = true, .hidden = true, .metres = 400.0, .zoom = 14.5});
 }
 
-
 // 220 ABkW the height model goes to z16 and the roads stop at z14: no DEM tile covered a
 // road tile, so it was drawn at sea level, under the ground
 TEST(TerrainRoadOver, ARoadFromCoarserTilesThanItsHeightsStandsOnTheGround) {
     METAL_ONLY();
-    expectLikeDraped({.drawnOver = true, .hidden = true, .metres = 400.0, .zoom = 14.5, .maxzoom = 12, .demMaxzoom = 16});
+    expectLikeDraped(
+        {.drawnOver = true, .hidden = true, .metres = 400.0, .zoom = 14.5, .maxzoom = 12, .demMaxzoom = 16});
 }
-
 
 // 220 ABkW on TuTuTu the tile masks, flat at sea level, cut every road on high ground away
 TEST(TerrainRoadOver, ARoadHighUpUnderManyTilesStaysInView) {
