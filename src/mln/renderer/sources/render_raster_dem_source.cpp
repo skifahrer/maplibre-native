@@ -165,6 +165,14 @@ std::optional<Range<int32_t>> RenderRasterDEMSource::getNearbyElevationRange(con
     return std::nullopt;
 }
 
+std::optional<Range<int32_t>> RenderRasterDEMSource::getElevationRangeInside(const CanonicalTileID& id) const {
+    const auto it = descendantElevationRanges.find(id);
+    if (it == descendantElevationRanges.end()) {
+        return std::nullopt;
+    }
+    return it->second;
+}
+
 void RenderRasterDEMSource::addElevationRange(const CanonicalTileID& id, const Range<int32_t> range) {
     ++elevationGeneration;
     elevationRanges.insert_or_assign(id, range);
