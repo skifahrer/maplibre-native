@@ -29,7 +29,7 @@ struct alignas(16) LineDrawableUBO {
     /* 112 */ float dem_dim;
     /* 116 */ float dem_exaggeration;
     /* 120 */ float dem_encoding; // 0 none, 1 Mapbox, 2 Terrarium
-    /* 124 */ float depth_enabled;
+    /* 124 */ float hidden_eye_z; // 0 shows through the ground; else the eye's clip z
     /* 128 */
 };
 static_assert(sizeof(LineDrawableUBO) == 8 * 16);

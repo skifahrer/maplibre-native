@@ -7,12 +7,28 @@ import XCTest
 final class RouteOverTerrainTests: XCTestCase, MLNMapSnapshotterDelegate {
     private static let center = CLLocationCoordinate2D(latitude: 46.0, longitude: 10.0)
     private var drawnOver = false
+    private var hidden = false
 
     func testTheLayerKeepsTheSwitch() throws {
         let layer = MLNLineStyleLayer(identifier: "route", source: MLNShapeSource(identifier: "s", shape: nil))
         XCTAssertFalse(layer.isDrawnOverTerrain)
         layer.isDrawnOverTerrain = true
         XCTAssertTrue(layer.isDrawnOverTerrain)
+    }
+
+    func testTheLayerKeepsHiddenByTerrain() throws {
+        let layer = MLNLineStyleLayer(identifier: "road", source: MLNShapeSource(identifier: "s", shape: nil))
+        XCTAssertFalse(layer.isHiddenByTerrain)
+        layer.isHiddenByTerrain = true
+        XCTAssertTrue(layer.isHiddenByTerrain)
+    }
+
+    // 215 ABkW a road over terrain goes under the house in front of it
+    func testARoadOverTerrainHidesUnderABuilding() throws {
+        drawnOver = true
+        hidden = true
+        defer { hidden = false }
+        XCTAssertLessThan(try redArea(in: snapshot()), 100, "the road drew over the building")
     }
 
     // 170 AI8x on a 3D map the route hid under the buildings and ridges it passed
@@ -27,6 +43,7 @@ final class RouteOverTerrainTests: XCTestCase, MLNMapSnapshotterDelegate {
 
     func mapSnapshotter(_: MLNMapSnapshotter, didFinishLoading style: MLNStyle) {
         style.layer(withIdentifier: "route")?.isDrawnOverTerrain = drawnOver
+        style.layer(withIdentifier: "route")?.isHiddenByTerrain = hidden
     }
 
     private func snapshot() throws -> MLNMapSnapshot {

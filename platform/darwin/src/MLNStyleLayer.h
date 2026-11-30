@@ -83,6 +83,12 @@ MLN_EXPORT
  */
 @property (nonatomic, assign, getter=isDrawnOverTerrain) BOOL drawnOverTerrain;
 
+/**
+ Whether a line drawn over the terrain is gone behind the ground and the buildings in
+ front of it, as a road is, instead of showing through them fainter. The default is `NO`.
+ */
+@property (nonatomic, assign, getter=isHiddenByTerrain) BOOL hiddenByTerrain;
+
 @end
 
 NS_ASSUME_NONNULL_END

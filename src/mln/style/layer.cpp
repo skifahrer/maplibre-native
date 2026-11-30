@@ -164,6 +164,18 @@ void Layer::setDrawnOverTerrain(bool over) {
     observer->onLayerChanged(*this);
 }
 
+bool Layer::isHiddenByTerrain() const {
+    return baseImpl->hiddenByTerrain;
+}
+
+void Layer::setHiddenByTerrain(bool hidden) {
+    if (isHiddenByTerrain() == hidden) return;
+    auto impl_ = mutableBaseImpl();
+    impl_->hiddenByTerrain = hidden;
+    baseImpl = std::move(impl_);
+    observer->onLayerChanged(*this);
+}
+
 Value Layer::serialize() const {
     mapbox::base::ValueObject result;
     result.emplace(std::make_pair("id", getID()));
