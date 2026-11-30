@@ -8,6 +8,7 @@ final class RouteOverTerrainTests: XCTestCase, MLNMapSnapshotterDelegate {
     private static let center = CLLocationCoordinate2D(latitude: 46.0, longitude: 10.0)
     private var drawnOver = false
     private var hidden = false
+    private var dashed = false
 
     func testTheLayerKeepsTheSwitch() {
         let layer = MLNLineStyleLayer(identifier: "route", source: MLNShapeSource(identifier: "s", shape: nil))
@@ -31,6 +32,14 @@ final class RouteOverTerrainTests: XCTestCase, MLNMapSnapshotterDelegate {
         XCTAssertLessThan(try redArea(in: snapshot()), 100, "the road drew over the building")
     }
 
+    /// 217 ABkW a dashed line, as a path is drawn, stands over the terrain too
+    func testADashedRouteDrawnOverTerrainShowsOverABuilding() throws {
+        dashed = true
+        defer { dashed = false }
+        drawnOver = true
+        XCTAssertGreaterThan(try redArea(in: snapshot()), 500, "the dashed route stayed draped")
+    }
+
     /// 170 AI8x on a 3D map the route hid under the buildings and ridges it passed
     func testARouteDrawnOverTerrainShowsOverABuilding() throws {
         drawnOver = false
@@ -44,6 +53,10 @@ final class RouteOverTerrainTests: XCTestCase, MLNMapSnapshotterDelegate {
     func mapSnapshotter(_: MLNMapSnapshotter, didFinishLoading style: MLNStyle) {
         style.layer(withIdentifier: "route")?.isDrawnOverTerrain = drawnOver
         style.layer(withIdentifier: "route")?.isHiddenByTerrain = hidden
+        if dashed {
+            (style.layer(withIdentifier: "route") as? MLNLineStyleLayer)?.lineDashPattern =
+                NSExpression(forConstantValue: [2, 1])
+        }
     }
 
     private func snapshot() throws -> MLNMapSnapshot {

@@ -102,9 +102,10 @@ OverTerrain overTerrainData(const LayerGroupBase& layerGroup,
     if (layerGroup.shouldRenderToTerrain()) {
         return over;
     }
+    const auto type = static_cast<LineLayerTweaker::LineType>(drawable.getType());
     const bool standsOnTerrain = parameters.terrain && parameters.terrain->isEnabled() &&
-                                 static_cast<LineLayerTweaker::LineType>(drawable.getType()) ==
-                                     LineLayerTweaker::LineType::Simple;
+                                 (type == LineLayerTweaker::LineType::Simple ||
+                                  type == LineLayerTweaker::LineType::SDF);
     const bool hidden = standsOnTerrain && hiddenByTerrain;
     // Without terrain it is an ordinary line again, depth and all. Each setter drops the
     // drawable's depth state, so only a change calls one.
@@ -471,6 +472,11 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                         .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom)),
                         .floorwidth_t = std::get<0>(binders->get<LineFloorWidth>()->interpolationFactor(zoom)),
                         .pad1 = renderingToTerrain ? 1.0f : 0.0f,
+                        .dem_dim = overTerrain.demDim,
+                        .dem_coords = overTerrain.demCoords,
+                        .dem_exaggeration = overTerrain.exaggeration,
+                        .dem_encoding = overTerrain.encoding,
+                        .hidden_eye_z = overTerrain.hiddenEyeZ,
                         .pad2 = 0
                     };
 

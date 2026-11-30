@@ -41,6 +41,7 @@ std::string routeUnderABuilding(const std::string& linePaint, bool lineFirst = f
     "line": {
       "type": "geojson",
       "maxzoom": 16,
+      "lineMetrics": true,
       "data": {"type": "LineString", "coordinates": [[9.9995, 45.99], [9.9995, 46.01]]}
     },
     "building": {
@@ -133,12 +134,38 @@ TEST(TerrainLineOver, ARouteDrawnOverTerrainShowsOverBuildings) {
     EXPECT_GT(redOverTheBuilding(true), 500);
 }
 
-// 170 only the plain line shader reads the height model; a dashed line stays draped
-TEST(TerrainLineOver, ADashedLineStaysDraped) {
+const std::string dashed = R"(, "line-dasharray": [2, 1])";
+
+// 217 ABkW a dashed line, as a path is drawn, stands over the terrain too
+TEST(TerrainLineOver, ADashedLineStandsOverTerrain) {
 #if !MLN_RENDER_BACKEND_METAL
-    GTEST_SKIP() << "only Metal's line shader reads the height model";
+    GTEST_SKIP() << "only Metal's line shaders read the height model";
 #endif
-    EXPECT_LT(redOverTheBuilding(true, R"(, "line-dasharray": [2, 1])"), 50);
+    EXPECT_LT(redOverTheBuilding(false, dashed), 50) << "the building no longer covers a draped line";
+    EXPECT_GT(redOverTheBuilding(true, dashed), 250) << "two thirds of the line are dashes";
+}
+
+// 170 217 only the plain and dashed line shaders read the height model; a gradient stays draped
+TEST(TerrainLineOver, AGradientLineStaysDraped) {
+#if !MLN_RENDER_BACKEND_METAL
+    GTEST_SKIP() << "only Metal's line shaders read the height model";
+#endif
+    const std::string gradient =
+        R"(, "line-gradient": ["interpolate", ["linear"], ["line-progress"], 0, "red", 1, "red"])";
+    EXPECT_LT(redOverTheBuilding(true, gradient), 50);
+}
+
+// 217 ABkW a dashed path over terrain goes under the house and shows on open ground
+TEST(TerrainLineOver, ADashedPathHidesUnderABuildingAndShowsOnOpenGround) {
+#if !MLN_RENDER_BACKEND_METAL
+    GTEST_SKIP() << "only Metal's line shaders read the height model";
+#endif
+    const auto draped = render({.height = 20}, dashed);
+    const auto path = render({.drawnOver = true, .hidden = true, .height = 20}, dashed);
+    EXPECT_LT(redIn(path, 100, 156), 50);
+    const int open = redIn(draped, 10, 66) + redIn(draped, 190, 246);
+    EXPECT_GT(open, 500);
+    EXPECT_GE(redIn(path, 10, 66) + redIn(path, 190, 246), open * 9 / 10);
 }
 
 // 215 ABkW a road over terrain goes under the house in front of it

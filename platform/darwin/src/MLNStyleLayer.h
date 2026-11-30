@@ -78,7 +78,7 @@ MLN_EXPORT
 
 /**
  Whether a plain line layer stands on the terrain over every other layer, buildings and
- ridges too, instead of being draped. Dashed, patterned and gradient lines stay draped, and
+ ridges too, instead of being draped. Patterned and gradient lines stay draped, and
  other layer types ignore it. The default is `NO`.
  */
 @property (nonatomic, assign, getter=isDrawnOverTerrain) BOOL drawnOverTerrain;
