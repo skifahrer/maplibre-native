@@ -35,6 +35,7 @@ void TexturePool::createRenderTarget(gfx::Context& context,
         }
         retired.add(std::move(target));
         context.renderingStats().numDrapeTargetsFreed++;
+        context.renderingStats().numDrapeTargetsResized++;
     }
     // Keep an existing render target; recreating it every frame churns GL
     // texture memory and invalidates the texture bound to the terrain drawable
@@ -45,6 +46,7 @@ void TexturePool::createRenderTarget(gfx::Context& context,
         }
         retired.add(std::move(it->second));
         context.renderingStats().numDrapeTargetsFreed++;
+        context.renderingStats().numDrapeTargetsResized++;
     }
     // Drape targets render several overlapping draped tiles (a parent standing in for missing
     // children beside already-loaded children); the stencil clips them against each other,

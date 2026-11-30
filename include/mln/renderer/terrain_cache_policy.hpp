@@ -181,7 +181,8 @@ public:
     /// A tile the group's layer covers but has no data on
     void addEmpty(const UnwrappedTileID& tile) { add(tile, /*drawn=*/false, 0); }
 
-    std::size_t contentHash() const { return hash; }
+    /// Ancestors count only while the target's own tile is not drawn: the tile masks clip them away.
+    std::size_t contentHash() const { return exactDrawn ? hash : hash + ancestorHash; }
 
     DrapeGroupFallback fallback() const {
         // Only the coarsest standalone fallback counts as lost detail; when an exact or deeper
@@ -197,9 +198,12 @@ public:
 
 private:
     void add(const UnwrappedTileID& tile, bool drawn, std::size_t dataID) {
+        bool ancestor = false;
         if (tile == target || tile.isChildOf(target)) {
             exactOrDescendant = true;
+            exactDrawn = exactDrawn || (drawn && tile == target);
         } else if (target.isChildOf(tile)) {
+            ancestor = true;
             if (!bestAncestorZoom || tile.canonical.z > *bestAncestorZoom) {
                 bestAncestorZoom = tile.canonical.z;
             }
@@ -213,14 +217,16 @@ private:
         util::hash_combine(tileHash, tile.canonical.y);
         util::hash_combine(tileHash, drawn);
         util::hash_combine(tileHash, dataID);
-        hash += tileHash;
+        (ancestor ? ancestorHash : hash) += tileHash;
     }
 
     UnwrappedTileID target;
     int32_t layerIndex;
     bool exactOrDescendant = false;
+    bool exactDrawn = false;
     std::optional<uint8_t> bestAncestorZoom;
     std::size_t hash = 0;
+    std::size_t ancestorHash = 0;
 };
 
 } // namespace terrain

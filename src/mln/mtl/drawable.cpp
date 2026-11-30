@@ -583,6 +583,7 @@ void Drawable::upload(gfx::UploadPass& uploadPass_) {
                                     vertexAttributes->isModifiedAfter(*attributeUpdateTime);
 
     if (buildVertexAttribs) {
+        context.renderingStats().numAttributeBuilds++;
 #if !defined(NDEBUG)
         const auto debugGroup = uploadPass.createDebugGroup(debugLabel(*this));
 #endif

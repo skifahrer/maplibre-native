@@ -29,7 +29,7 @@ struct alignas(16) LineDrawableUBO {
     /* 112 */ float dem_dim;
     /* 116 */ float dem_exaggeration;
     /* 120 */ float dem_encoding; // 0 none, 1 Mapbox, 2 Terrarium
-    /* 124 */ float depth_enabled;
+    /* 124 */ float hidden_eye_z; // 0 shows through the ground; else the eye's clip z
     /* 128 */
 };
 static_assert(sizeof(LineDrawableUBO) == 8 * 16);
@@ -107,10 +107,17 @@ struct alignas(16) LineSDFDrawableUBO {
     /* 112 */ float width_t;
     /* 116 */ float floorwidth_t;
     /* 120 */ float pad1; // Reused padding slot to flag terrain render-to-texture tiles
-    /* 124 */ float pad2;
-    /* 128 */
+
+    // Drawn over terrain, as LineDrawableUBO
+    /* 124 */ float dem_dim;
+    /* 128 */ std::array<float, 4> dem_coords;
+    /* 144 */ float dem_exaggeration;
+    /* 148 */ float dem_encoding;
+    /* 152 */ float hidden_eye_z;
+    /* 156 */ float pad2;
+    /* 160 */
 };
-static_assert(sizeof(LineSDFDrawableUBO) == 8 * 16);
+static_assert(sizeof(LineSDFDrawableUBO) == 10 * 16);
 
 struct alignas(16) LineSDFTilePropsUBO {
     /*  0 */ float sdfgamma;

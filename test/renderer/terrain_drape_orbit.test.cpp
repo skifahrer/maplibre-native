@@ -1,0 +1,170 @@
+#include <mln/test/util.hpp>
+#include <mln/test/stub_file_source.hpp>
+#include <mln/test/map_adapter.hpp>
+
+#include <mln/gfx/context.hpp>
+#include <mln/gfx/headless_frontend.hpp>
+#include <mln/gfx/backend_scope.hpp>
+#include <mln/gfx/renderer_backend.hpp>
+#include <mln/map/camera.hpp>
+#include <mln/map/map_options.hpp>
+#include <mln/math/angles.hpp>
+#include <mln/style/style.hpp>
+#include <mln/util/image.hpp>
+#include <mln/util/run_loop.hpp>
+
+#include <chrono>
+#include <cmath>
+#include <string>
+#include <thread>
+
+using namespace mln;
+
+namespace {
+
+constexpr double peakLat = 49.18;
+constexpr double peakLon = 20.12;
+
+const char* orbitStyle = R"STYLE({
+  "version": 8,
+  "sources": {
+    "dem": {"type": "raster-dem", "tiles": ["http://example.com/dem/{z}-{x}-{y}.png"], "encoding": "mapbox",
+            "maxzoom": 13, "tileSize": 256},
+    "ground": {"type": "raster", "tiles": ["http://example.com/ground/{z}-{x}-{y}.png"], "maxzoom": 18,
+               "tileSize": 256}
+  },
+  "terrain": {"source": "dem", "exaggeration": 1.0},
+  "layers": [{"id": "ground", "type": "raster", "source": "ground", "paint": {"raster-fade-duration": 0}}]
+})STYLE";
+
+// A cone 2500 m high and about 10 km across at the peak, in Terrain-RGB.
+std::string demTile(uint32_t z, uint32_t tx, uint32_t ty) {
+    PremultipliedImage image({256, 256});
+    const double tiles = std::exp2(z);
+    for (uint32_t y = 0; y < 256; ++y) {
+        for (uint32_t x = 0; x < 256; ++x) {
+            const double lon = (tx + (x + 0.5) / 256.0) / tiles * 360.0 - 180.0;
+            const double merc = M_PI - 2.0 * M_PI * (ty + (y + 0.5) / 256.0) / tiles;
+            const double lat = std::atan(std::sinh(merc)) * 180.0 / M_PI;
+            const double km = std::hypot((lon - peakLon) * 72.8, (lat - peakLat) * 111.2);
+            const double metres = std::max(0.0, 2500.0 * (1.0 - km / 5.0)) + 800.0;
+            const auto v = static_cast<uint32_t>((metres + 10000.0) / 0.1);
+            uint8_t* px = image.data.get() + (y * 256 + x) * 4;
+            px[0] = static_cast<uint8_t>(v >> 16);
+            px[1] = static_cast<uint8_t>(v >> 8);
+            px[2] = static_cast<uint8_t>(v);
+            px[3] = 255;
+        }
+    }
+    return encodePNG(image);
+}
+
+std::string groundTile() {
+    PremultipliedImage image({256, 256});
+    for (uint32_t i = 0; i < 256 * 256; ++i) {
+        image.data[i * 4 + 0] = static_cast<uint8_t>((i % 256) ^ (i / 256));
+        image.data[i * 4 + 1] = 160;
+        image.data[i * 4 + 2] = 90;
+        image.data[i * 4 + 3] = 255;
+    }
+    return encodePNG(image);
+}
+
+struct OrbitCounts {
+    int made = 0;
+    int resized = 0;
+    int rendered = 0;
+    int64_t texels = 0;
+    int frames = 0;
+};
+
+// Round the peak at `pitch` in `steps` frames, an iPad's view at pixel ratio 2, after it has settled.
+OrbitCounts orbit(double zoom, double pitch, int steps) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    const std::string ground = groundTile();
+    fileSource->tileResponse = [&](const Resource& resource) {
+        Response res;
+        if (resource.url.find("/dem/") != std::string::npos) {
+            res.data = std::make_shared<std::string>(
+                demTile(resource.tileData->z, resource.tileData->x, resource.tileData->y));
+        } else {
+            res.data = std::make_shared<std::string>(ground);
+        }
+        return res;
+    };
+    HeadlessFrontend frontend{{512, 384}, 2};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(orbitStyle);
+    const auto look = [&](double bearing) {
+        map.jumpTo(
+            CameraOptions().withCenter(LatLng{peakLat, peakLon}).withZoom(zoom).withPitch(pitch).withBearing(bearing));
+    };
+    // a frame drawn now, as the device draws one a display tick after the camera moved
+    const auto frame = [&] {
+        for (int i = 0; i < 3; ++i) {
+            loop.runOnce();
+        }
+        frontend.renderFrame();
+    };
+    const auto totals = [&] {
+        // 216 the context is only there in its backend's scope; Metal asserts outside it
+        gfx::BackendScope scope{*frontend.getBackend()};
+        return frontend.getBackend()->getContext().renderingStats();
+    };
+    look(0.0);
+    // settled once drapes were painted and a few frames in a row paint none, as on a still map
+    const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    for (int quiet = 0; quiet < 5 && std::chrono::steady_clock::now() < giveUp;) {
+        const auto painted = totals().numDrapeTargetsRendered;
+        frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        const bool loaded = totals().numDrapeTargetsRendered > 0;
+        quiet = loaded && totals().numDrapeTargetsRendered == painted ? quiet + 1 : 0;
+    }
+    const auto before = totals();
+    for (int step = 1; step <= steps; ++step) {
+        look(steps == 1 ? 0.0 : 360.0 * step / steps);
+        frame();
+    }
+    const auto after = totals();
+    return {.made = after.numDrapeTargetsMade - before.numDrapeTargetsMade,
+            .resized = after.numDrapeTargetsResized - before.numDrapeTargetsResized,
+            .rendered = after.numDrapeTargetsRendered - before.numDrapeTargetsRendered,
+            .texels = after.drapeTexelsRendered - before.drapeTexelsRendered,
+            .frames = steps};
+}
+
+} // namespace
+
+// 209 6CA1 an orbit round a peak counts what the drapes cost: made, remade at another size, painted
+TEST(TerrainDrapeOrbit, AnOrbitCountsItsDrapes) {
+    const auto still = orbit(14.5, 60.0, 1);
+    EXPECT_EQ(still.made, 0) << "a settled map makes no drape";
+    EXPECT_EQ(still.rendered, 0) << "and paints none";
+
+    const auto round = orbit(14.5, 60.0, 36);
+    EXPECT_GT(round.rendered, 0) << "an orbit brings new ground into view";
+    EXPECT_GE(round.made, round.resized) << "a resize is counted among the targets made";
+    EXPECT_GT(round.texels, int64_t{round.rendered} * 512 * 512 - 1) << "no drape is under 512 a side";
+}
+
+// 211 6CA2 a drape is no wider than the screen: in a view 1024 pixels wide, none over 1024 a side
+TEST(TerrainDrapeOrbit, NoDrapeIsWiderThanTheScreen) {
+    const auto round = orbit(14.5, 60.0, 36);
+    ASSERT_GT(round.rendered, 0);
+    EXPECT_LE(round.texels, int64_t{round.rendered} * 1024 * 1024) << "a drape painted off-screen texels";
+    EXPECT_EQ(round.resized, 0) << "drapes the screen caps do not change size as the camera turns";
+}
+
+// 212 6CA3 an orbit re-paints the drapes of ground it brings into view and no others: an ancestor
+// tile coming and going under drapes whose own tile is drawn re-painted them all
+TEST(TerrainDrapeOrbit, AnOrbitRePaintsOnlyNewGround) {
+    const auto round = orbit(14.5, 60.0, 36);
+    ASSERT_GT(round.rendered, 0);
+    // before, every frame re-painted several drapes; the new ground's few paints fit under one a frame
+    EXPECT_LE(round.rendered, round.frames) << "drapes re-painted though their ground stayed in view";
+}

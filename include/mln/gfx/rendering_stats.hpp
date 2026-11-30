@@ -103,6 +103,12 @@ struct RenderingStats {
     /// 197 Drape targets made, and freed as their tile left the cover or resized; totals
     int numDrapeTargetsMade = 0;
     int numDrapeTargetsFreed = 0;
+    /// 209 Drape targets remade because their tile's size on screen changed; a total
+    int numDrapeTargetsResized = 0;
+    /// 209 Texels of the drape targets re-rendered, a measure of their fill; a total
+    int64_t drapeTexelsRendered = 0;
+    /// 213 Drawables whose vertex attributes and bindings an upload rebuilt; a total
+    int numAttributeBuilds = 0;
     /// 197 Hillshade prepare passes drawn, one DEM tile's slopes each; a total
     int numHillshadePrepares = 0;
     /// 197 Terrain mesh vertices the surface and depth passes drew; a total

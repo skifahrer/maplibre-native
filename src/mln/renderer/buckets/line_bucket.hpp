@@ -37,6 +37,13 @@ public:
 
     bool hasData() const override;
 
+    /// A line drawn over terrain stands on the ground at its points only, so a long segment
+    /// is cut into pieces no longer than `step`, which then follow the mesh between them.
+    static GeometryCoordinates followingTheGround(const GeometryCoordinates&, double step);
+
+    /// The step for a tile: one cell of the terrain mesh, 128 to a tile, at its own zoom
+    static double groundStep(uint32_t overscaling);
+
     void upload(gfx::UploadPass&) override;
 
     float getQueryRadius(const RenderLayer&) const override;
@@ -106,6 +113,8 @@ private:
 
     const float zoom;
     const uint32_t overscaling;
+    // Some layer of the bucket is drawn over terrain, so its segments follow the ground
+    bool overTerrain = false;
 };
 
 } // namespace mln

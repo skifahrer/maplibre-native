@@ -113,6 +113,10 @@ MLN_EXPORT
 @property (readonly, nonatomic) int numDrapeTargetsMade;
 /// Terrain drape targets freed as their tile left the cover or changed size, a total
 @property (readonly, nonatomic) int numDrapeTargetsFreed;
+/// Terrain drape targets remade because their tile's size on screen changed, a total
+@property (readonly, nonatomic) int numDrapeTargetsResized;
+/// Texels of the terrain drape targets re-rendered, total over all the frames
+@property (readonly, nonatomic) int64_t drapeTexelsRendered;
 /// Hillshade prepare passes drawn, one DEM tile each, total over all the frames
 @property (readonly, nonatomic) int numHillshadePrepares;
 /// Terrain mesh vertices the surface and depth passes drew, total over all the frames
