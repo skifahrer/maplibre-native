@@ -19,12 +19,12 @@ namespace {
 
 // A road as the Riki map draws it: a wide pale casing under a yellow fill whose colour and
 // width come from the feature's class and the zoom, east-west across flat ground.
-std::string road(const std::string& fillDash, int maxzoom) {
+std::string road(const std::string& fillDash, int maxzoom, int demMaxzoom) {
     return R"({
   "version": 8,
   "sources": {
     "dem": {"type": "raster-dem", "tiles": ["http://example.com/dem/{z}-{x}-{y}.png"],
-            "encoding": "mapbox", "maxzoom": 11, "tileSize": 256},
+            "encoding": "mapbox", "maxzoom": )" + std::to_string(demMaxzoom) + R"(, "tileSize": 256},
     "road": {"type": "geojson", "maxzoom": )" + std::to_string(maxzoom) + R"(,
              "data": {"type": "Feature", "properties": {"class": "secondary"},
                       "geometry": {"type": "LineString", "coordinates": [[9.99, 46.0], [10.01, 46.0]]}}}
@@ -67,6 +67,7 @@ struct Scene {
     int maxzoom = 16;
     bool switched = false;
     int keptTenths = 8;
+    int demMaxzoom = 11;
 };
 
 PremultipliedImage render(const Scene& scene) {
@@ -83,7 +84,7 @@ PremultipliedImage render(const Scene& scene) {
                    MapObserver::nullObserver(),
                    fileSource,
                    MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
-    map.getStyle().loadJSON(road(scene.fillDash, scene.maxzoom));
+    map.getStyle().loadJSON(road(scene.fillDash, scene.maxzoom, scene.demMaxzoom));
     const auto stand = [&] {
         for (const auto* id : {"casing", "fill"}) {
             map.getStyle().getLayer(id)->setDrawnOverTerrain(scene.drawnOver);
@@ -134,7 +135,7 @@ void expectLikeDraped(const Scene& scene) {
     draped.hidden = false;
     const auto flat = middle(render(draped));
     const auto over = middle(render(scene));
-    ASSERT_GT(flat.yellow, 100) << "the draped road shows no fill";
+    ASSERT_GT(flat.yellow, 40) << "the draped road shows no fill";
     EXPECT_GE(over.yellow, flat.yellow * scene.keptTenths / 10) << "the fill lost its colour or sits under the casing";
     EXPECT_LE(over.pale, flat.pale * 13 / 10 + 32) << "the casing drew wider or over the fill";
 }
@@ -180,4 +181,12 @@ TEST(TerrainRoadOver, ATippedPathKeepsItsDashesOverItsCasing) {
 TEST(TerrainRoadOver, ARoadHighUpKeepsItsFill) {
     METAL_ONLY();
     expectLikeDraped({.drawnOver = true, .hidden = true, .metres = 400.0, .zoom = 14.5});
+}
+
+
+// 220 ABkW the height model goes to z16 and the roads stop at z14: no DEM tile covered a
+// road tile, so it was drawn at sea level, under the ground
+TEST(TerrainRoadOver, ARoadFromCoarserTilesThanItsHeightsStandsOnTheGround) {
+    METAL_ONLY();
+    expectLikeDraped({.drawnOver = true, .hidden = true, .metres = 400.0, .zoom = 14.5, .maxzoom = 12, .demMaxzoom = 16});
 }

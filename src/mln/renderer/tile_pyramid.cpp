@@ -212,6 +212,16 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         for (const auto& extra : alsoCovered) {
             addUnlessCovered(extra);
         }
+        for (const auto& id : parameters.alsoLoad) {
+            if (id.canonical.z < zoomRange.min) {
+                continue;
+            }
+            const auto z = std::min(id.canonical.z, zoomRange.max);
+            const OverscaledTileID wanted(z, id.wrap, id.canonical.scaledTo(z));
+            if (std::find(idealTiles.begin(), idealTiles.end(), wanted) == idealTiles.end()) {
+                idealTiles.push_back(wanted);
+            }
+        }
     }
 
     // Stores a list of all the tiles that we're definitely going to retain.
