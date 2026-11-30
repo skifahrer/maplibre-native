@@ -106,10 +106,17 @@ OverTerrain overTerrainData(const LayerGroupBase& layerGroup,
                                  static_cast<LineLayerTweaker::LineType>(drawable.getType()) ==
                                      LineLayerTweaker::LineType::Simple;
     const bool hidden = standsOnTerrain && hiddenByTerrain;
-    // Without terrain it is an ordinary line again, depth and all
-    drawable.setEnableDepth(!standsOnTerrain || hidden);
+    // Without terrain it is an ordinary line again, depth and all. Each setter drops the
+    // drawable's depth state, so only a change calls one.
+    const bool depth = !standsOnTerrain || hidden;
+    const auto mask = hidden ? gfx::DepthMaskType::ReadWrite : gfx::DepthMaskType::ReadOnly;
+    if (drawable.getEnableDepth() != depth) {
+        drawable.setEnableDepth(depth);
+    }
     drawable.setDepthAbove3D(hidden);
-    drawable.setDepthType(hidden ? gfx::DepthMaskType::ReadWrite : gfx::DepthMaskType::ReadOnly);
+    if (drawable.getDepthType() != mask) {
+        drawable.setDepthType(mask);
+    }
     if (!standsOnTerrain) {
         return over;
     }
