@@ -26,7 +26,6 @@ std::optional<Range<double>> DEMElevationProvider::getTileElevationRange(const C
 }
 
 std::optional<Range<double>> DEMElevationProvider::lookUp(const CanonicalTileID& id) const {
-
     // The tile's own DEM, or failing that the deepest loaded ancestor's, or failing that the
     // range of the loaded DEM nearest the tile (see the header).
     auto range = demSource->getElevationRange(id);
