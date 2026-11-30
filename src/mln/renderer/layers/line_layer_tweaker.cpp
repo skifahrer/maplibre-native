@@ -301,15 +301,15 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
         constexpr bool inViewportPixelUnits = false; // from RenderTile::translatedMatrix
         bool renderingToTerrain = false;
         auto matrix = getTileMatrix(tileID,
-                                          parameters,
-                                          translation,
-                                          anchor,
-                                          nearClipped,
-                                          inViewportPixelUnits,
-                                          drawable,
-                                          /*aligned=*/false,
-                                          layerGroup.shouldRenderToTerrain(),
-                                          &renderingToTerrain);
+                                    parameters,
+                                    translation,
+                                    anchor,
+                                    nearClipped,
+                                    inViewportPixelUnits,
+                                    drawable,
+                                    /*aligned=*/false,
+                                    layerGroup.shouldRenderToTerrain(),
+                                    &renderingToTerrain);
         const auto overTerrain = overTerrainData(layerGroup, tileID, parameters, drawable, hiddenByTerrain, matrix);
 
 #if !MLN_UBO_CONSOLIDATION

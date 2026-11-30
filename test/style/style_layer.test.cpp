@@ -500,7 +500,9 @@ TEST(Layer, DrawnOverTerrain) {
     StubLayerObserver observer;
     layer->setObserver(&observer);
     int changes = 0;
-    observer.layerChanged = [&](Layer&) { ++changes; };
+    observer.layerChanged = [&](Layer&) {
+        ++changes;
+    };
 
     EXPECT_FALSE(layer->isDrawnOverTerrain());
     layer->setDrawnOverTerrain(true);
@@ -518,7 +520,9 @@ TEST(Layer, HiddenByTerrain) {
     StubLayerObserver observer;
     layer->setObserver(&observer);
     int changes = 0;
-    observer.layerChanged = [&](Layer&) { ++changes; };
+    observer.layerChanged = [&](Layer&) {
+        ++changes;
+    };
 
     EXPECT_FALSE(layer->isHiddenByTerrain());
     layer->setHiddenByTerrain(true);

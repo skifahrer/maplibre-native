@@ -9,21 +9,21 @@ final class RouteOverTerrainTests: XCTestCase, MLNMapSnapshotterDelegate {
     private var drawnOver = false
     private var hidden = false
 
-    func testTheLayerKeepsTheSwitch() throws {
+    func testTheLayerKeepsTheSwitch() {
         let layer = MLNLineStyleLayer(identifier: "route", source: MLNShapeSource(identifier: "s", shape: nil))
         XCTAssertFalse(layer.isDrawnOverTerrain)
         layer.isDrawnOverTerrain = true
         XCTAssertTrue(layer.isDrawnOverTerrain)
     }
 
-    func testTheLayerKeepsHiddenByTerrain() throws {
+    func testTheLayerKeepsHiddenByTerrain() {
         let layer = MLNLineStyleLayer(identifier: "road", source: MLNShapeSource(identifier: "s", shape: nil))
         XCTAssertFalse(layer.isHiddenByTerrain)
         layer.isHiddenByTerrain = true
         XCTAssertTrue(layer.isHiddenByTerrain)
     }
 
-    // 215 ABkW a road over terrain goes under the house in front of it
+    /// 215 ABkW a road over terrain goes under the house in front of it
     func testARoadOverTerrainHidesUnderABuilding() throws {
         drawnOver = true
         hidden = true
@@ -31,7 +31,7 @@ final class RouteOverTerrainTests: XCTestCase, MLNMapSnapshotterDelegate {
         XCTAssertLessThan(try redArea(in: snapshot()), 100, "the road drew over the building")
     }
 
-    // 170 AI8x on a 3D map the route hid under the buildings and ridges it passed
+    /// 170 AI8x on a 3D map the route hid under the buildings and ridges it passed
     func testARouteDrawnOverTerrainShowsOverABuilding() throws {
         drawnOver = false
         let draped = try redArea(in: snapshot())
@@ -86,7 +86,9 @@ final class RouteOverTerrainTests: XCTestCase, MLNMapSnapshotterDelegate {
         for y in Int(square.minY) ..< Int(square.maxY) {
             for x in Int(square.minX) ..< Int(square.maxX) {
                 let i = (y * width + x) * 4
-                if rgba[i] > 150, rgba[i + 2] < 90 { red += 1 }
+                if rgba[i] > 150, rgba[i + 2] < 90 {
+                    red += 1
+                }
             }
         }
         return red
@@ -97,14 +99,14 @@ final class RouteOverTerrainTests: XCTestCase, MLNMapSnapshotterDelegate {
         let route: [String: Any] = ["type": "LineString", "coordinates": [[lon, lat - 0.01], [lon, lat + 0.01]]]
         let building: [String: Any] = ["type": "Polygon", "coordinates": [[
             [lon - 0.001, lat - 0.0007], [lon + 0.001, lat - 0.0007], [lon + 0.001, lat + 0.0007],
-            [lon - 0.001, lat + 0.0007], [lon - 0.001, lat - 0.0007]
+            [lon - 0.001, lat + 0.0007], [lon - 0.001, lat - 0.0007],
         ]]]
         let style: [String: Any] = [
             "version": 8,
             "sources": [
                 "dem": ["type": "raster-dem", "tiles": [dem.absoluteString], "tileSize": 256, "maxzoom": 12],
                 "route": ["type": "geojson", "data": route],
-                "building": ["type": "geojson", "data": building]
+                "building": ["type": "geojson", "data": building],
             ],
             "terrain": ["source": "dem", "exaggeration": 1],
             "layers": [
@@ -112,18 +114,20 @@ final class RouteOverTerrainTests: XCTestCase, MLNMapSnapshotterDelegate {
                 ["id": "building", "type": "fill-extrusion", "source": "building",
                  "paint": ["fill-extrusion-color": "blue", "fill-extrusion-height": 200]],
                 ["id": "route", "type": "line", "source": "route",
-                 "paint": ["line-color": "red", "line-width": 16]]
-            ]
+                 "paint": ["line-color": "red", "line-width": 16]],
+            ],
         ]
         return try JSONSerialization.data(withJSONObject: style)
     }
 
-    // mapbox terrain-rgb at sea level: (0 + 10000) * 10
+    /// mapbox terrain-rgb at sea level: (0 + 10000) * 10
     private static func writeFlatHeightModel(to url: URL) throws {
         let side = 256, value = 100_000
         let pixel: [UInt8] = [UInt8(value >> 16), UInt8((value >> 8) & 255), UInt8(value & 255), 255]
         var bytes = [UInt8]()
-        for _ in 0 ..< side * side { bytes += pixel }
+        for _ in 0 ..< side * side {
+            bytes += pixel
+        }
         let image = bytes.withUnsafeMutableBytes { buffer -> CGImage? in
             CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
                       bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
