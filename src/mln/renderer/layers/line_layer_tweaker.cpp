@@ -116,6 +116,10 @@ OverTerrain overTerrainData(const LayerGroupBase& layerGroup,
         drawable.setEnableDepth(depth);
     }
     drawable.setDepthAbove3D(hidden);
+    // 220 the tile masks lie flat at sea level, so on high ground they cut a road away
+    if (drawable.getEnableStencil() == standsOnTerrain) {
+        drawable.setEnableStencil(!standsOnTerrain);
+    }
     if (drawable.getDepthType() != mask) {
         drawable.setDepthType(mask);
     }

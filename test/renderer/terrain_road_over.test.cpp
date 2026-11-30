@@ -68,6 +68,8 @@ struct Scene {
     bool switched = false;
     int keptTenths = 8;
     int demMaxzoom = 11;
+    double longitude = 10.0;
+    uint32_t size = 256;
 };
 
 PremultipliedImage render(const Scene& scene) {
@@ -79,7 +81,7 @@ PremultipliedImage render(const Scene& scene) {
         res.data = std::make_shared<std::string>(dem);
         return res;
     };
-    HeadlessFrontend frontend{{256, 256}, 1};
+    HeadlessFrontend frontend{{scene.size, scene.size}, 1};
     MapAdapter map(frontend,
                    MapObserver::nullObserver(),
                    fileSource,
@@ -94,7 +96,7 @@ PremultipliedImage render(const Scene& scene) {
     if (!scene.switched) {
         stand();
     }
-    map.jumpTo(CameraOptions().withCenter(LatLng{46.0, 10.0}).withZoom(scene.zoom).withPitch(scene.pitch));
+    map.jumpTo(CameraOptions().withCenter(LatLng{46.0, scene.longitude}).withZoom(scene.zoom).withPitch(scene.pitch));
 
     PremultipliedImage image;
     for (int i = 0; i < 4; ++i) {
@@ -120,7 +122,7 @@ struct Count {
 Count middle(const PremultipliedImage& image) {
     Count count;
     for (uint32_t y = 0; y < image.size.height; ++y) {
-        for (uint32_t x = 120; x < 136; ++x) {
+        for (uint32_t x = image.size.width / 2 - 8; x < image.size.width / 2 + 8; ++x) {
             const uint8_t* px = image.data.get() + (y * image.size.width + x) * 4;
             count.yellow += px[0] > 200 && px[1] > 160 && px[2] < 80 ? 1 : 0;
             count.pale += px[0] > 220 && px[1] > 220 && px[2] > 220 ? 1 : 0;
@@ -189,4 +191,11 @@ TEST(TerrainRoadOver, ARoadHighUpKeepsItsFill) {
 TEST(TerrainRoadOver, ARoadFromCoarserTilesThanItsHeightsStandsOnTheGround) {
     METAL_ONLY();
     expectLikeDraped({.drawnOver = true, .hidden = true, .metres = 400.0, .zoom = 14.5, .maxzoom = 12, .demMaxzoom = 16});
+}
+
+
+// 220 ABkW on TuTuTu the tile masks, flat at sea level, cut every road on high ground away
+TEST(TerrainRoadOver, ARoadHighUpUnderManyTilesStaysInView) {
+    METAL_ONLY();
+    expectLikeDraped({.drawnOver = true, .pitch = 60.0, .metres = 400.0, .zoom = 15.5, .demMaxzoom = 14, .size = 1024});
 }
