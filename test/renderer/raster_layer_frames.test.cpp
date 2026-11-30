@@ -4,6 +4,7 @@
 
 #include <mln/gfx/context.hpp>
 #include <mln/gfx/headless_frontend.hpp>
+#include <mln/gfx/backend_scope.hpp>
 #include <mln/gfx/renderer_backend.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
@@ -76,6 +77,8 @@ TEST(RasterLayerFrames, ASettledMapRebuildsNoDrawable) {
         frontend.renderFrame();
     };
     const auto builds = [&] {
+        // 216 the context is only there in its backend's scope; Metal asserts outside it
+        gfx::BackendScope scope{*frontend.getBackend()};
         return frontend.getBackend()->getContext().renderingStats().numAttributeBuilds;
     };
 
