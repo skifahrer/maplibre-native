@@ -153,6 +153,11 @@ public:
     bool isDrawnOverTerrain() const;
     void setDrawnOverTerrain(bool);
 
+    /// Drawn over terrain, a line is gone behind the ground and the buildings in front of
+    /// it, as a road is, instead of showing through them fainter.
+    bool isHiddenByTerrain() const;
+    void setHiddenByTerrain(bool);
+
     // Dynamic properties
     enum class PropertyScope {
         Paint,

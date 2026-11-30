@@ -13,6 +13,7 @@
 #include <mln/shaders/shader_program_base.hpp>
 #include <mln/style/layers/line_layer_properties.hpp>
 #include <mln/util/logging.hpp>
+#include <mln/util/mat4.hpp>
 #include <mln/util/math.hpp>
 
 #if MLN_RENDER_BACKEND_METAL
@@ -72,13 +73,31 @@ struct OverTerrain {
     float demDim = 0.0f;
     float exaggeration = 0.0f;
     float encoding = 0.0f;
+    float hiddenEyeZ = 0.0f;
 };
 
-// A line drawn over terrain samples the ground under it and draws past whatever stands in front
+} // namespace
+
+// Clip z is a * w + b under one projection, so the eye, at w = 0, lies at b
+float eyeClipZ(const mat4& projection) {
+    vec4 ground = {{0, 0, 0, 1}};
+    vec4 raised = {{0, 0, 1, 1}};
+    matrix::transformMat4(ground, ground, projection);
+    matrix::transformMat4(raised, raised, projection);
+    const double a = (raised[2] - ground[2]) / (raised[3] - ground[3]);
+    return static_cast<float>(ground[2] - a * ground[3]);
+}
+
+namespace {
+
+// A line over terrain samples the ground under it. A route draws past what is in front;
+// a road tests and writes the 3D layers' depth, so houses hide it.
 OverTerrain overTerrainData(const LayerGroupBase& layerGroup,
                             const UnwrappedTileID& tileID,
                             const PaintParameters& parameters,
-                            gfx::Drawable& drawable) {
+                            gfx::Drawable& drawable,
+                            bool hiddenByTerrain,
+                            mat4& matrix) {
     OverTerrain over;
     if (layerGroup.shouldRenderToTerrain()) {
         return over;
@@ -86,10 +105,22 @@ OverTerrain overTerrainData(const LayerGroupBase& layerGroup,
     const bool standsOnTerrain = parameters.terrain && parameters.terrain->isEnabled() &&
                                  static_cast<LineLayerTweaker::LineType>(drawable.getType()) ==
                                      LineLayerTweaker::LineType::Simple;
+    const bool hidden = standsOnTerrain && hiddenByTerrain;
     // Without terrain it is an ordinary line again, depth and all
-    drawable.setEnableDepth(!standsOnTerrain);
+    drawable.setEnableDepth(!standsOnTerrain || hidden);
+    drawable.setDepthAbove3D(hidden);
+    drawable.setDepthType(hidden ? gfx::DepthMaskType::ReadWrite : gfx::DepthMaskType::ReadOnly);
     if (!standsOnTerrain) {
         return over;
+    }
+    if (hidden) {
+        // It tests the mesh's depth, so it takes the mesh's clip z, as the buildings do
+        auto projection = parameters.transformParams.projMatrix;
+#if !MLN_RENDER_BACKEND_OPENGL
+        matrix::remapClipZToUnitRange(matrix);
+        matrix::remapClipZToUnitRange(projection);
+#endif
+        over.hiddenEyeZ = eyeClipZ(projection);
     }
     const auto terrainData = parameters.terrain->getTerrainData(tileID);
     auto& context = parameters.context;
@@ -269,7 +300,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
         constexpr bool nearClipped = false;
         constexpr bool inViewportPixelUnits = false; // from RenderTile::translatedMatrix
         bool renderingToTerrain = false;
-        const auto matrix = getTileMatrix(tileID,
+        auto matrix = getTileMatrix(tileID,
                                           parameters,
                                           translation,
                                           anchor,
@@ -279,7 +310,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                                           /*aligned=*/false,
                                           layerGroup.shouldRenderToTerrain(),
                                           &renderingToTerrain);
-        const auto overTerrain = overTerrainData(layerGroup, tileID, parameters, drawable);
+        const auto overTerrain = overTerrainData(layerGroup, tileID, parameters, drawable, hiddenByTerrain, matrix);
 
 #if !MLN_UBO_CONSOLIDATION
         auto& drawableUniforms = drawable.mutableUniformBuffers();
@@ -305,7 +336,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .dem_dim = overTerrain.demDim,
                     .dem_exaggeration = overTerrain.exaggeration,
                     .dem_encoding = overTerrain.encoding,
-                    .depth_enabled = overTerrain.encoding > 0.0f ? 1.0f : 0.0f
+                    .hidden_eye_z = overTerrain.hiddenEyeZ
                 };
 
 #if !MLN_UBO_CONSOLIDATION

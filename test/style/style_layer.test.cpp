@@ -511,3 +511,22 @@ TEST(Layer, DrawnOverTerrain) {
     auto copy = layer->cloneRef("copy");
     EXPECT_TRUE(copy->isDrawnOverTerrain());
 }
+
+// 215 ABkW a road over 3D hides behind the ground and buildings
+TEST(Layer, HiddenByTerrain) {
+    auto layer = std::make_unique<LineLayer>("line", "source");
+    StubLayerObserver observer;
+    layer->setObserver(&observer);
+    int changes = 0;
+    observer.layerChanged = [&](Layer&) { ++changes; };
+
+    EXPECT_FALSE(layer->isHiddenByTerrain());
+    layer->setHiddenByTerrain(true);
+    EXPECT_TRUE(layer->isHiddenByTerrain());
+    layer->setHiddenByTerrain(true);
+    EXPECT_EQ(changes, 1);
+    EXPECT_FALSE(layer->isDrawnOverTerrain());
+
+    auto copy = layer->cloneRef("copy");
+    EXPECT_TRUE(copy->isHiddenByTerrain());
+}

@@ -365,6 +365,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         layerTweaker = std::move(tweaker);
         layerGroup->addLayerTweaker(layerTweaker);
     }
+    static_cast<LineLayerTweaker&>(*layerTweaker).setHiddenByTerrain(baseImpl->hiddenByTerrain);
 
     const RenderPass renderPass = static_cast<RenderPass>(evaluatedProperties->renderPasses &
                                                           ~mln::underlying_type(RenderPass::Opaque));

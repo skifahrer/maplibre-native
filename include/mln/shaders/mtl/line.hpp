@@ -37,7 +37,7 @@ struct alignas(16) LineDrawableUBO {
     /* 112 */ float dem_dim;
     /* 116 */ float dem_exaggeration;
     /* 120 */ float dem_encoding; // 0 none, 1 Mapbox, 2 Terrarium
-    /* 124 */ float depth_enabled;
+    /* 124 */ float hidden_eye_z; // 0 shows through the ground; else the eye's clip z
     /* 128 */
 };
 static_assert(sizeof(LineDrawableUBO) == 8 * 16, "wrong size");
@@ -311,11 +311,17 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                     drawable.dem_exaggeration, drawable.dem_encoding > 0.0 ? 1.0 : 0.0);
     const float4 projected_extrude = drawable.matrix * float4(dist / drawable.ratio, 0.0, 0.0);
     float4 rawPosition = drawable.matrix * float4(pos + offset2 / drawable.ratio, ele, 1.0) + projected_extrude;
-    const float4 position = apply_drape_transform(rawPosition, drawable.matrix, paintParams.drape_tile);
-    // Behind a ridge it stays in sight, fainter
-    const half visibility = drawable.depth_enabled == 0.0
+    float4 position = apply_drape_transform(rawPosition, drawable.matrix, paintParams.drape_tile);
+    // Behind a ridge a route stays in sight, fainter; a road is gone
+    const bool hidden = drawable.hidden_eye_z != 0.0;
+    const half visibility = drawable.dem_encoding == 0.0
                                 ? half(1.0)
-                                : half(mix(0.45, 1.0, depth_opacity(position, depthTexture, depthSampler, 1.0)));
+                                : half(mix(hidden ? 0.0 : 0.45, 1.0,
+                                           depth_opacity(position, depthTexture, depthSampler, 1.0)));
+    // Its depth slides towards the eye along its own ray, so the mesh under it never wins
+    if (hidden) {
+        position.z += drawable.hidden_eye_z * LINE_TERRAIN_PULL / (1.0 - LINE_TERRAIN_PULL);
+    }
 
     // calculate how much the perspective view squishes or stretches the extrude.
     // A value of 1.0 is used when drawn into a terrain render-to-texture tile with an
