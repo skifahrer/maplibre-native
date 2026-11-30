@@ -67,7 +67,8 @@ std::size_t differingPixels(const PremultipliedImage& a, const PremultipliedImag
 
 } // namespace
 
-// 208 a terrain map drew a tile differently when another map at another exaggeration rendered first
+// 208 a new map's DEM source loaded the tiles of the mesh another map drew last, so its first
+// frame drew a far tile from the wrong ground
 TEST(TerrainSecondMap, DrawsAsTheFirstMapWould) {
     const auto alone = renderOnce("heatmap");
     EXPECT_EQ(differingPixels(alone, renderOnce("heatmap")), 0u) << "the map draws the same twice";

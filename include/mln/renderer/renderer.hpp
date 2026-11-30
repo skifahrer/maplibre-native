@@ -2,6 +2,7 @@
 
 #include <mln/annotation/annotation.hpp>
 #include <mln/renderer/query.hpp>
+#include <mln/tile/tile_id.hpp>
 #include <mln/util/geo.hpp>
 #include <mln/util/geojson.hpp>
 
@@ -91,6 +92,9 @@ public:
 
     // Debug
     void dumpDebugLogs();
+
+    /// The tiles this renderer last drew the terrain mesh on, which its DEM source loads.
+    std::vector<UnwrappedTileID> getTerrainMeshCover() const;
 
     /**
      * @brief In Tile map mode, enables or disables collecting of the placed

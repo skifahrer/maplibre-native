@@ -15,7 +15,6 @@
 #include <optional>
 #include <functional>
 #include <list>
-#include <mutex>
 #include <queue>
 #include <set>
 
@@ -159,21 +158,6 @@ std::vector<UnwrappedTileID> tileCover(const Point<double>& tl,
 
 uint8_t nearDetailLevels() noexcept {
     return 2;
-}
-
-namespace {
-std::mutex terrainMeshCoverMutex;
-std::vector<UnwrappedTileID> lastTerrainMeshCover;
-} // namespace
-
-std::vector<UnwrappedTileID> terrainMeshCover() {
-    std::lock_guard<std::mutex> lock(terrainMeshCoverMutex);
-    return lastTerrainMeshCover;
-}
-
-void setTerrainMeshCover(std::vector<UnwrappedTileID> cover) {
-    std::lock_guard<std::mutex> lock(terrainMeshCoverMutex);
-    lastTerrainMeshCover = std::move(cover);
 }
 
 int32_t coveringZoomLevel(double zoom, style::SourceType type, uint16_t size) noexcept {

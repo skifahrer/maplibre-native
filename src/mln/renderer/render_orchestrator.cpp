@@ -645,7 +645,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             sourceNeedsRendering = true;
         }
         tileParameters.coverTileLimit = isDemSource ? 0 : coverTileLimit;
-        tileParameters.terrainMeshCover = isDemSource ? util::terrainMeshCover() : std::vector<UnwrappedTileID>{};
+        tileParameters.terrainMeshCover = isDemSource ? terrainMeshCover : std::vector<UnwrappedTileID>{};
         tileParameters.alsoCover = isDemSource ? terrainGroundToKnow : std::vector<LatLng>{};
 
         tileParameters.isUpdateSynchronous = sourceImpl->isUpdateSynchronous();
