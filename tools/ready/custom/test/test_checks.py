@@ -63,7 +63,18 @@ class PartTests(unittest.TestCase):
 
     def test_a_core_change_reaches_both_test_runs(self):
         reached = [c.name for c in checks.CHECKS if core.covered(c, ["src/mbgl/map/map.cpp"])]
-        self.assertEqual(reached, ["format, C++", "unit tests, core", "unit tests, Riki"])
+        self.assertEqual(reached, ["format, C++", "unit tests, core", "unit tests, iOS", "unit tests, Riki"])
+
+    def test_upstreams_ios_tests_run_on_a_mac_simulator(self):
+        """225: CI leaves a Mac's pull request to ready, upstream's iOS tests with it."""
+        ios = named("unit tests, iOS")
+        self.assertEqual((ios.needs, ios.simulator, ios.part), ("darwin", True, "unit"))
+        self.assertIn("//platform/ios/test:ios_test", ios.command)
+
+    def test_workflow_scripts_have_their_tests_run(self):
+        """225: the script deciding where terrain-ios tests is unit tested."""
+        reached = [c.name for c in checks.CHECKS if core.covered(c, [".github/scripts/terrain_ios.py"])]
+        self.assertEqual(reached, ["unit tests, workflow scripts"])
 
 
 class WithServerTests(unittest.TestCase):
