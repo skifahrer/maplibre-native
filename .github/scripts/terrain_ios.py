@@ -7,7 +7,8 @@ from datetime import datetime
 
 UPSTREAM = ("upstream", "upstream-terrain")
 MAC = ("mac", "local")
-MARK = "full"
+# 233 ready names a passed full run `done-full`
+MARK = "done-full"
 WAITING = "Waiting for tools/ready's full run on a Mac"
 STALE = "Pushed after its full ready run: run tools/ready/ready.py --mark on a Mac"
 TESTED = "Tested on a Mac by tools/ready's full run"
@@ -23,7 +24,7 @@ def where(head_ref, labels):
 
 
 def mac_status(labels, action):
-    """A Mac's pull request: its terrain-ios state and description, and whether `full` goes."""
+    """A Mac's pull request: its terrain-ios state and description, and whether `done-full` goes."""
     if MARK not in labels:
         return "pending", WAITING, False
     # a push after the full run leaves its head untested; ready --mark labels it again

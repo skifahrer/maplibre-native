@@ -7,7 +7,7 @@ on:
   push:
     branches: [master]
   pull_request:
-    # 225: labeled, so ready's `full` turns a Mac's pull request green
+    # 225: labeled, so ready's `done-full` turns a Mac's pull request green
     types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
     inputs:
@@ -52,7 +52,7 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-       (github.event.action != 'labeled' || github.event.label.name == 'full'))
+       (github.event.action != 'labeled' || github.event.label.name == 'done-full'))
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
@@ -148,7 +148,7 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
           if [ "$DROP_FULL" = true ]; then
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels/full" > /dev/null || true
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels/done-full" > /dev/null || true
           fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$STATE" -f context=terrain-ios \
             -f description="${DESCRIPTION:0:140}" || true
