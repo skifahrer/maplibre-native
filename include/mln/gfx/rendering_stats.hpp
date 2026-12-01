@@ -109,6 +109,8 @@ struct RenderingStats {
     int numDrapeRepaintsForTiles = 0;
     /// 236 the same tiles under the drape with new data on them
     int numDrapeRepaintsForData = 0;
+    /// 236 a layer gained content or finer tiles under the drape
+    int numDrapeRepaintsForUpgrade = 0;
     /// 237 Drapes kept as only the level of detail under them changed; a total
     int numDrapeDetailKept = 0;
 

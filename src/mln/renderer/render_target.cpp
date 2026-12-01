@@ -220,6 +220,9 @@ void RenderTarget::countRepaint(const terrain::DrapeRepaint cause) {
         case terrain::DrapeRepaint::Revision:
             stats.numDrapeRepaintsForRevision++;
             break;
+        case terrain::DrapeRepaint::Upgrade:
+            stats.numDrapeRepaintsForUpgrade++;
+            break;
         case terrain::DrapeRepaint::Tiles:
             stats.numDrapeRepaintsForTiles++;
             break;
@@ -432,7 +435,8 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
                                                 coverage.far,
                                                 bakedCoverage.far,
                                                 coverage.revisionChangedFrom(bakedCoverage),
-                                                coverage.tilesHash == bakedCoverage.tilesHash));
+                                                coverage.tilesHash == bakedCoverage.tilesHash,
+                                                terrain::drapeFallbackImproved(coverage.groups, bakedCoverage.groups)));
         bakedCoverage = coverage;
         bakedSignature = targetSignature;
         holdingForContent = false;

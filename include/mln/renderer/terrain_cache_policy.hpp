@@ -178,9 +178,26 @@ enum class DrapeRepaint : uint8_t {
     Zoom,     ///< the camera crossed an integer zoom
     Far,      ///< it turned far or near
     Revision, ///< a draped layer's style revision changed
-    Tiles,    ///< the tiles under it changed
+    Upgrade,  ///< 236 a layer gained content or finer tiles under it
+    Tiles,    ///< the tiles under it changed otherwise
     Data,     ///< 236 the same tiles carry new data
 };
+
+/// 236 Whether a layer group covers the drape better in `now` than in `baked`.
+inline bool drapeFallbackImproved(const std::vector<DrapeGroupFallback>& now,
+                                  const std::vector<DrapeGroupFallback>& baked) {
+    if (now.size() != baked.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < now.size(); ++i) {
+        const auto n = now[i].deficit;
+        const auto b = baked[i].deficit;
+        if (n >= 0 && (b < 0 || n < b)) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /// The first change that tells `now` from `baked`, in the order of DrapeRepaint.
 inline DrapeRepaint drapeRepaintCause(bool painted,
@@ -189,12 +206,14 @@ inline DrapeRepaint drapeRepaintCause(bool painted,
                                       bool farNow,
                                       bool farBaked,
                                       bool revisionChanged,
-                                      bool sameTiles = false) {
+                                      bool sameTiles = false,
+                                      bool improved = false) {
     if (!painted) return DrapeRepaint::New;
     if (zoomNow != zoomBaked) return DrapeRepaint::Zoom;
     if (farNow != farBaked) return DrapeRepaint::Far;
     if (revisionChanged) return DrapeRepaint::Revision;
-    return sameTiles ? DrapeRepaint::Data : DrapeRepaint::Tiles;
+    if (sameTiles) return DrapeRepaint::Data;
+    return improved ? DrapeRepaint::Upgrade : DrapeRepaint::Tiles;
 }
 
 /// What one draped layer group would render into a drape target, gathered tile by tile from the
