@@ -159,17 +159,23 @@ enum class DrapeRepaint : uint8_t {
     Zoom,     ///< the camera crossed an integer zoom
     Far,      ///< it turned far or near
     Revision, ///< a draped layer's style revision changed
-    Tiles,    ///< the tiles under it or their data changed
+    Tiles,    ///< the tiles under it changed
+    Data,     ///< 236 the same tiles carry new data
 };
 
 /// The first change that tells `now` from `baked`, in the order of DrapeRepaint.
-inline DrapeRepaint drapeRepaintCause(
-    bool painted, double zoomNow, double zoomBaked, bool farNow, bool farBaked, bool revisionChanged) {
+inline DrapeRepaint drapeRepaintCause(bool painted,
+                                      double zoomNow,
+                                      double zoomBaked,
+                                      bool farNow,
+                                      bool farBaked,
+                                      bool revisionChanged,
+                                      bool sameTiles = false) {
     if (!painted) return DrapeRepaint::New;
     if (zoomNow != zoomBaked) return DrapeRepaint::Zoom;
     if (farNow != farBaked) return DrapeRepaint::Far;
     if (revisionChanged) return DrapeRepaint::Revision;
-    return DrapeRepaint::Tiles;
+    return sameTiles ? DrapeRepaint::Data : DrapeRepaint::Tiles;
 }
 
 /// What one draped layer group would render into a drape target, gathered tile by tile from the
@@ -202,6 +208,8 @@ public:
 
     /// Ancestors count only while the target's own tile is not drawn: the tile masks clip them away.
     std::size_t contentHash() const { return exactDrawn ? hash : hash + ancestorHash; }
+    /// 236 contentHash without the data drawn on the tiles: which tiles, drawn or empty.
+    std::size_t tilesHash() const { return exactDrawn ? tiles : tiles + ancestorTiles; }
 
     DrapeGroupFallback fallback() const {
         // Only the coarsest standalone fallback counts as lost detail; when an exact or deeper
@@ -235,6 +243,7 @@ private:
         util::hash_combine(tileHash, tile.canonical.x);
         util::hash_combine(tileHash, tile.canonical.y);
         util::hash_combine(tileHash, drawn);
+        (ancestor ? ancestorTiles : tiles) += tileHash;
         util::hash_combine(tileHash, dataID);
         (ancestor ? ancestorHash : hash) += tileHash;
     }
@@ -246,6 +255,8 @@ private:
     std::optional<uint8_t> bestAncestorZoom;
     std::size_t hash = 0;
     std::size_t ancestorHash = 0;
+    std::size_t tiles = 0;
+    std::size_t ancestorTiles = 0;
 };
 
 } // namespace terrain

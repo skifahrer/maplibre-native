@@ -184,6 +184,9 @@ RenderTarget::DrapeCoverage RenderTarget::computeDrapeCoverage(RenderOrchestrato
         std::size_t groupHash = group.contentHash();
         util::hash_combine(groupHash, layerHash);
         coverage.contentHash += groupHash;
+        std::size_t groupTiles = group.tilesHash();
+        util::hash_combine(groupTiles, layerHash);
+        coverage.tilesHash += groupTiles;
         coverage.groups.push_back(fallback);
         // The layer's style revision: an app animating a draped layer (a line-gradient
         // reveal) changes its look without changing which tiles cover the target. Counted only
@@ -219,6 +222,9 @@ void RenderTarget::countRepaint(const terrain::DrapeRepaint cause) {
             break;
         case terrain::DrapeRepaint::Tiles:
             stats.numDrapeRepaintsForTiles++;
+            break;
+        case terrain::DrapeRepaint::Data:
+            stats.numDrapeRepaintsForData++;
             break;
     }
 }
@@ -415,7 +421,8 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
                                                 bakedCoverage.zoom,
                                                 coverage.far,
                                                 bakedCoverage.far,
-                                                coverage.revisionChangedFrom(bakedCoverage)));
+                                                coverage.revisionChangedFrom(bakedCoverage),
+                                                coverage.tilesHash == bakedCoverage.tilesHash));
         bakedCoverage = coverage;
         bakedSignature = targetSignature;
         holdingForContent = false;

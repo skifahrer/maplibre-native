@@ -72,7 +72,7 @@ std::string groundTile() {
 
 int causes(const gfx::RenderingStats& stats) {
     return stats.numDrapeRepaintsNew + stats.numDrapeRepaintsForZoom + stats.numDrapeRepaintsForFar +
-           stats.numDrapeRepaintsForRevision + stats.numDrapeRepaintsForTiles;
+           stats.numDrapeRepaintsForRevision + stats.numDrapeRepaintsForTiles + stats.numDrapeRepaintsForData;
 }
 
 struct OrbitCounts {
