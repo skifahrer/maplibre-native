@@ -6,8 +6,8 @@ the hash CLAUDE.md names, like the rest of `tools/ready/` but `custom/`.
 
 ## Booking
 
-- Branch `<kind>/<description>`, kind one of `feature`, `bug`, `hang`, `perf`, `plan`, `docs`,
-  `dependency`, `chore`, pushed with an empty `chore: book ticket` commit.
+- Branch `<kind>/<description>`, kind one of `feature`, `bug` (or `bugfix`), `hang`, `perf`,
+  `plan`, `docs`, `dependency`, `chore`, pushed with an empty `chore: book ticket` commit.
 - A draft PR titled with a sentence on the work; its description starts `Before ready:` and the
   checks to run. Its number is the ticket: never guess one. Book in each repo the work changes.
 - Labels: `booked` and the place it was booked, one of:
@@ -19,8 +19,8 @@ the hash CLAUDE.md names, like the rest of `tools/ready/` but `custom/`.
 ## States
 
 A PR carries one state label beside its place. `tools/ready/ready.py --state <state>` swaps it,
-taking the one before off; `--paint` makes and colours every label in a repo. From red to
-yellow-green:
+taking the one before off; `--paint` makes and colours every label in a repo. Each has a colour of
+its own, from red through yellow, purple and blue to teal, and only the marks are green:
 
 | State | Meaning |
 |---|---|
@@ -34,7 +34,8 @@ yellow-green:
 | `benchmarking` | benchmarks running |
 | `ready` | waiting for ready |
 | `ready running` | ready is running |
-| `waiting for mac` | what is left needs a Mac runner |
+| `waiting for mac` | what is left needs a Mac runner (left by a run off a Mac) |
+| `waiting for ci` | a Mac ran all it can; CI or another machine runs the rest |
 
 Marking takes the state off and adds the green `done-basic` or `done-full`.
 
@@ -48,11 +49,12 @@ in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix w
   build, leaving Release to the full run). Ending `Basic ready.`, its `--mark` marks the PR ready
   too, labelled `done-basic`; a later full run adds `done-full`.
 - Exit 2 names what is left for another machine. Without `gh`, pass `--request` the PR's JSON.
-- A whole run labels the PR `ready running`, then `ready`, `bug fixing` or `waiting for mac` by how
-  it ended.
+- A whole run labels the PR `ready running`, then `ready`, `bug fixing` or, with checks left,
+  `waiting for mac` off a Mac and `waiting for ci` on one. A marked PR that passes keeps no state.
 - `--branch`, `--lint`, `--build` and `--unit` run one part for a quicker look, never `Ready.`;
   `--list` names the checks the changes reach.
-- It warns, without stopping, when a cloud PR lacks its `Session:` line or carries two states.
+- It warns, without stopping, when a cloud PR lacks its `Session:` line, a PR carries two states,
+  or a Mac's PR waits for a Mac.
 
 ## Plans
 

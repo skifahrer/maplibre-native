@@ -14,9 +14,12 @@ What is ours besides those commits:
 ## Where a pull request is tested
 
 A pull request labelled `mac` or `local` is tested on the Mac it was made on: `tools/ready/ready.py`
-runs the core's tests, upstream's iOS tests and ours on a simulator there. `terrain-ios` builds
-nothing for it; its status stays pending until ready's full run labels it `full`, and a push after
-that takes `full` off until ready marks it again. A pull request labelled `cloud`, one from
+does there what `terrain-ios` does on CI: it builds the XCFramework as a release does, and runs
+the core's tests, upstream's iOS tests, ours and the core's terrain and cover tests on a simulator.
+`terrain-ios` builds nothing for it; its status stays pending until ready's full run labels it
+`done-full`, and a push after that takes the label off until ready marks it again. A change touching
+3D needs the full run: `--basic` leaves the simulator out and fails on one. Once marked, the pull
+request is ready to merge without waiting for a CI runner. A pull request labelled `cloud`, one from
 `upstream` or `upstream-terrain`, and one with neither label is built and tested by `terrain-ios`.
 Run `terrain-ios` by hand to test a Mac's branch on CI as well.
 

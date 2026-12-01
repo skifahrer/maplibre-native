@@ -6,7 +6,7 @@ import urllib.parse
 
 import core
 
-# Worst first: the hue climbs from red towards green along this order; the marks are the greens.
+# Worst first: the colour moves from red towards green along this order; the marks are the greens.
 STATES = (
     ("blocked", "waits on something outside this pull request"),
     ("bug fixing", "ready or CI found a fault, being fixed"),
@@ -19,6 +19,7 @@ STATES = (
     ("ready", "waiting for tools/ready/ready.py"),
     ("ready running", "tools/ready/ready.py is running"),
     ("waiting for mac", "what is left needs a Mac runner"),
+    ("waiting for ci", "a Mac ran all it can; CI or another machine runs the rest"),
 )
 MARKS = (
     ("done-basic", "tools/ready/ready.py --basic passed"),
@@ -36,21 +37,32 @@ NAMES = tuple(name for name, _ in STATES)
 LABELS = STATES + MARKS
 EVERY = LABELS + PLACES
 PLACE_COLOURS = {"cloud": "a5d8ff", "mac": "f6f8fa", "local": "f6f8fa", "workflow": "d0d7de"}
-# 3955 where the run ended decides the state it leaves: passed, failed, left for a Mac
 AFTER_RUN = {0: "ready", 1: "bug fixing", 2: "waiting for mac"}
+
+
+def after_run(status, platform):
+    """The state a run leaves: passed, failed, or left for a machine this one is not."""
+    # 3976 a Mac's leftovers (a Swift other than the SDK's) wait for CI, never for a Mac
+    if status == 2 and platform == "darwin":
+        return "waiting for ci"
+    return AFTER_RUN[status]
 
 
 def hls(hue, lightness, saturation):
     return "".join(f"{round(part * 255):02x}" for part in colorsys.hls_to_rgb(hue / 360, lightness, saturation))
 
 
+# 3980 red to yellow, then round the wheel's far side to green, so no state passes for done
+HUES = (0, 22, 38, 52, 290, 268, 248, 228, 210, 192, 182, 172)
+
+
 def colour(name):
-    """The label's hex colour: a state's place from red (hue 0) to yellow-green, a mark green."""
+    """The label's hex colour: a state's place from red towards green, a mark green, a place its own."""
     if name in PLACE_COLOURS:
         return PLACE_COLOURS[name]
     if name in RENAMED:
-        return hls(120, 0.62, 0.5) if name == "done-basic" else hls(120, 0.38, 0.6)
-    return hls(100 * NAMES.index(name) / (len(NAMES) - 1), 0.45, 0.75)
+        return hls(125, 0.6, 0.5) if name == "done-basic" else hls(120, 0.36, 0.6)
+    return hls(HUES[NAMES.index(name)], 0.5, 0.72)
 
 
 def describe(name):
@@ -104,10 +116,28 @@ def finish(number, mark):
     return label(number, mark, [name for name in current(number) if name in NAMES])
 
 
-def state_warnings(labels):
-    """A pull request in two states at once says neither; ready names it but does not stop."""
+def marked(labels):
+    """Whether ready has marked the pull request done, basic or full."""
+    return any(name in RENAMED for name in labels)
+
+
+def clear(number):
+    """Every state label taken off, for a marked pull request that a passing run left done."""
+    if not shutil.which("gh"):
+        return 0
+    path = f"repos/{{owner}}/{{repo}}/issues/{number}/labels"
+    return max(
+        [0] + [gh("-X", "DELETE", f"{path}/{urllib.parse.quote(name)}")[0] for name in current(number) if name in NAMES]
+    )
+
+
+def state_warnings(labels, place=None):
+    """Two states at once, or a Mac's PR waiting for a Mac; ready names them but does not stop."""
     states = [name for name in labels if name in NAMES]
-    return [f"the PR is in {len(states)} states at once ({', '.join(states)}): keep one"] if len(states) > 1 else []
+    warnings = [f"the PR is in {len(states)} states at once ({', '.join(states)}): keep one"] if len(states) > 1 else []
+    if place == "mac" and "waiting for mac" in states:
+        warnings.append("a PR booked on a Mac waits for no Mac: `waiting for ci`, or run ready there")
+    return warnings
 
 
 def paint_all():

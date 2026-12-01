@@ -38,7 +38,7 @@ docstring is one sentence; English. No history, examples, commented-out code or 
 separators. Directives, shebangs and licence headers are exempt.
 
 `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then this sha256 of
-its files: sha256 `29fcb63e5d53fa18a1f4f61cb51a26739a201755001dd182de9d508a9a76257a`.
+its files: sha256 `00526dc54d278481b778861b759bbd0b855f824fce5dfd19c26f4a12dfe08a50`.
 
 # MapLibre Native
 
@@ -46,3 +46,7 @@ Riki Maps' MapLibre Native: upstream's terrain branch with our changes, released
 `MapLibreTerrain` package. Read `RIKI.md` first: what is ours and how upstream comes in by PR.
 
 Tests: gtest (`test/`); `platform/ios/riki-test` on the simulator, `render-test/`.
+
+A change touching 3D (terrain, drapes, hillshade, DEM, tile and mesh cover, render targets,
+shaders, `riki-test`) runs ready's full run, never `--basic`: it builds and tests what
+`terrain-ios` does on CI (`RIKI.md`). Marked `done-full`, it waits for no CI runner.
