@@ -165,6 +165,14 @@ std::optional<Range<int32_t>> RenderRasterDEMSource::getNearbyElevationRange(con
     return std::nullopt;
 }
 
+std::optional<Range<int32_t>> RenderRasterDEMSource::getElevationRangeInside(const CanonicalTileID& id) const {
+    const auto it = descendantElevationRanges.find(id);
+    if (it == descendantElevationRanges.end()) {
+        return std::nullopt;
+    }
+    return it->second;
+}
+
 void RenderRasterDEMSource::addElevationRange(const CanonicalTileID& id, const Range<int32_t> range) {
     ++elevationGeneration;
     elevationRanges.insert_or_assign(id, range);
@@ -203,9 +211,8 @@ void RenderRasterDEMSource::keepElevationRangesOfHeldTiles() {
 void RenderRasterDEMSource::keepCellRangesOfHeldTiles() {
     std::erase_if(cellElevationRanges, [&](const auto& entry) {
         const auto held = [&](const std::map<OverscaledTileID, std::unique_ptr<Tile>>& tiles) {
-            return std::any_of(tiles.begin(), tiles.end(), [&](const auto& tile) {
-                return tile.first.canonical == entry.first;
-            });
+            return std::any_of(
+                tiles.begin(), tiles.end(), [&](const auto& tile) { return tile.first.canonical == entry.first; });
         };
         return !held(tilePyramid.getTiles()) && !held(tilePyramid.getCache().getTiles());
     });

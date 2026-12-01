@@ -66,5 +66,31 @@ class PartTests(unittest.TestCase):
         self.assertEqual(reached, ["format, C++", "unit tests, core", "unit tests, Riki"])
 
 
+class WithServerTests(unittest.TestCase):
+    """216: a test runner the storage server wraps fails the check when it crashes."""
+
+    REPO = os.path.dirname(os.path.dirname(READY))
+
+    def run_wrapped(self, script):
+        import subprocess
+
+        return subprocess.run(
+            ["node", "test/storage/with-server.js", "test/storage/server.js", "sh", "-c", script],
+            cwd=self.REPO,
+            capture_output=True,
+            timeout=60,
+        ).returncode
+
+    @unittest.skipUnless(os.path.isdir(os.path.join(REPO, "node_modules", "express")), "needs npm ci")
+    def test_a_crashed_runner_fails(self):
+        self.assertNotEqual(self.run_wrapped("kill -ABRT $$"), 0)
+
+    @unittest.skipUnless(os.path.isdir(os.path.join(REPO, "node_modules", "express")), "needs npm ci")
+    def test_a_runner_keeps_its_own_code(self):
+        self.assertEqual(self.run_wrapped("exit 0"), 0)
+        self.assertEqual(self.run_wrapped("exit 3"), 3)
+
+
 if __name__ == "__main__":
     unittest.main()
+

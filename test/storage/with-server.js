@@ -22,10 +22,11 @@ server.stdout.on('data', (data) => {
 	if (dataAsStr === "OK") {
 		const test = spawn(prog, args, sameStdio);
 
-		test.on('close', (code) => {
-			console.error(`Sub process exited with code '${code}', killing server`);
+		test.on('close', (code, signal) => {
+			console.error(`Sub process exited with code '${code}', signal '${signal}', killing server`);
 			server.kill();
-			process.exit(code);
+			// a test runner killed by a signal has no code, and exit(null) would be a pass
+			process.exit(code ?? 1);
 		});
 		return;
 	}

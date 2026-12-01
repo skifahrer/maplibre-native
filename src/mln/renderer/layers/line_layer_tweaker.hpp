@@ -19,6 +19,9 @@ using UniformBufferPtr = std::shared_ptr<UniformBuffer>;
 /**
     Line layer specific tweaker
  */
+/// The eye's clip z under a projection, which a road over terrain slides towards
+float eyeClipZ(const mat4& projection);
+
 class LineLayerTweaker : public LayerTweaker {
 public:
     enum class LineType {
@@ -35,6 +38,10 @@ public:
     ~LineLayerTweaker() override = default;
 
     void execute(LayerGroupBase&, const PaintParameters&) override;
+
+    /// Whether a line over terrain hides behind the ground and buildings
+    void setHiddenByTerrain(bool value) { hiddenByTerrain = value; }
+    bool isHiddenByTerrain() const { return hiddenByTerrain; }
 
 #if MLN_RENDER_BACKEND_METAL
     using LinePaintProperties = style::LinePaintProperties;
@@ -59,6 +66,7 @@ private:
 #endif // MLN_RENDER_BACKEND_METAL
 
 protected:
+    bool hiddenByTerrain = false;
     gfx::UniformBufferPtr evaluatedPropsUniformBuffer;
 
 #if MLN_UBO_CONSOLIDATION

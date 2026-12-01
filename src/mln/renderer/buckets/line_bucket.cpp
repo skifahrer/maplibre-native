@@ -5,7 +5,9 @@
 #include <mln/util/constants.hpp>
 #include <mln/gfx/polyline_generator.hpp>
 
+#include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <utility>
 
 namespace mln {
@@ -20,6 +22,7 @@ LineBucket::LineBucket(LineBucket::PossiblyEvaluatedLayoutProperties layout_,
       zoom(zoom_),
       overscaling(overscaling_) {
     for (const auto& pair : layerPaintProperties) {
+        overTerrain = overTerrain || pair.second->baseImpl->drawnOverTerrain;
         paintPropertyBinders.emplace(std::piecewise_construct,
                                      std::forward_as_tuple(pair.first),
                                      std::forward_as_tuple(getEvaluated<LineLayerProperties>(pair.second), zoom));
@@ -38,8 +41,9 @@ void LineBucket::addFeature(const GeometryTileFeature& feature,
                             const CanonicalTileID& canonical) {
     const auto vertexOffset = vertices.elements();
 
+    const double step = groundStep(overscaling);
     for (auto& line : geometryCollection) {
-        addGeometry(line, feature, canonical);
+        addGeometry(overTerrain ? followingTheGround(line, step) : line, feature, canonical);
     }
 
     if (retainFeaturesById) {
@@ -57,6 +61,35 @@ void LineBucket::addFeature(const GeometryTileFeature& feature,
             pair.second.populateVertexVectors(feature, vertices.elements(), index, patternPositions, {}, canonical);
         }
     }
+}
+
+double LineBucket::groundStep(uint32_t overscaling) {
+    return static_cast<double>(util::EXTENT) / 128.0 / std::max<uint32_t>(overscaling, 1);
+}
+
+GeometryCoordinates LineBucket::followingTheGround(const GeometryCoordinates& line, double step) {
+    if (line.size() < 2 || step <= 0.0) {
+        return line;
+    }
+    GeometryCoordinates out;
+    out.reserve(line.size());
+    out.push_back(line.front());
+    for (std::size_t i = 1; i < line.size(); ++i) {
+        const auto& a = line[i - 1];
+        const auto& b = line[i];
+        const auto pieces = static_cast<int>(std::ceil(util::dist<double>(a, b) / step));
+        for (int k = 1; k < pieces; ++k) {
+            const double t = static_cast<double>(k) / pieces;
+            const GeometryCoordinate cut{static_cast<int16_t>(std::lround(a.x + (b.x - a.x) * t)),
+                                         static_cast<int16_t>(std::lround(a.y + (b.y - a.y) * t))};
+            // Rounding to the grid can land on the last point, which the generator would drop
+            if (cut != out.back()) {
+                out.push_back(cut);
+            }
+        }
+        out.push_back(b);
+    }
+    return out;
 }
 
 namespace {

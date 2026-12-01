@@ -131,9 +131,8 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
 
     const auto cover = [&](int32_t z, const std::optional<uint8_t>& overscaledZ) {
         const auto coverZ = static_cast<uint8_t>(z);
-        return parameters.coverCache
-                   ? parameters.coverCache->cover(tileCoverParameters, coverZ, zoomRange, overscaledZ)
-                   : util::tileCover(tileCoverParameters, coverZ, zoomRange, overscaledZ);
+        return parameters.coverCache ? parameters.coverCache->cover(tileCoverParameters, coverZ, zoomRange, overscaledZ)
+                                     : util::tileCover(tileCoverParameters, coverZ, zoomRange, overscaledZ);
     };
 
     std::vector<OverscaledTileID> alsoCovered;
@@ -211,6 +210,16 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         // The mesh is cut to the view; the ground under the eye and the center often lie outside.
         for (const auto& extra : alsoCovered) {
             addUnlessCovered(extra);
+        }
+        for (const auto& id : parameters.alsoLoad) {
+            if (id.canonical.z < zoomRange.min) {
+                continue;
+            }
+            const auto z = std::min(id.canonical.z, zoomRange.max);
+            const OverscaledTileID wanted(z, id.wrap, id.canonical.scaledTo(z));
+            if (std::find(idealTiles.begin(), idealTiles.end(), wanted) == idealTiles.end()) {
+                idealTiles.push_back(wanted);
+            }
         }
     }
 

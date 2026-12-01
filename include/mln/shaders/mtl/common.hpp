@@ -11,6 +11,8 @@ using namespace metal;
 // in a byte (-128..127). We scale regular normals up to length 63, but there are also
 // "special" normals that have a bigger length (of up to 126 in this case).
 #define LINE_NORMAL_SCALE (1.0 / (127 / 2))
+// A road over terrain is drawn this share of its distance nearer: 0.5 m at 100 m
+#define LINE_TERRAIN_PULL 0.005
 
 // The attribute conveying progress along a line is scaled to [0, 2^15).
 #define MAX_LINE_DISTANCE 32767.0

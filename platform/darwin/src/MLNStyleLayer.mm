@@ -139,6 +139,18 @@ const MLNExceptionName MLNInvalidStyleLayerException = @"MLNInvalidStyleLayerExc
   return self.rawLayer->isDrawnOverTerrain();
 }
 
+- (void)setHiddenByTerrain:(BOOL)hiddenByTerrain {
+  MLNAssertStyleLayerIsValid();
+
+  self.rawLayer->setHiddenByTerrain(hiddenByTerrain);
+}
+
+- (BOOL)isHiddenByTerrain {
+  MLNAssertStyleLayerIsValid();
+
+  return self.rawLayer->isHiddenByTerrain();
+}
+
 - (NSString *)description {
   if (self.rawLayer) {
     return [NSString stringWithFormat:@"<%@: %p; identifier = %@; visible = %@>",

@@ -42,6 +42,12 @@ public:
     /// loaded.
     std::optional<Range<int32_t>> getNearbyElevationRange(const CanonicalTileID& id) const;
 
+    /// Lowest and highest elevation, in meters, of the tiles loaded inside `id`, deeper than it;
+    /// nullopt when none has. A coarse tile's own DEM is averaged down and misses the peaks its
+    /// deeper tiles hold, so getElevationRange alone can say a tile stands lower than the ground
+    /// already loaded in it.
+    std::optional<Range<int32_t>> getElevationRangeInside(const CanonicalTileID& id) const;
+
     /// Like getElevationRange, but for `id` deeper than the loaded tile covering it, the range of
     /// just the part `id` covers, to an eighth of that tile's side.
     std::optional<Range<int32_t>> getCellElevationRange(const CanonicalTileID& id) const;

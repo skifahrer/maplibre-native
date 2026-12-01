@@ -329,12 +329,10 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
     }
 
 #if MLN_RENDER_BACKEND_METAL
-    // Only a plain line can stand over the terrain; dashes, patterns and gradients stay draped
-    const auto& lineProperties = static_cast<const LineLayerProperties&>(*evaluatedProperties).evaluated;
-    const bool plain = lineProperties.get<LineDasharray>().from.empty() &&
-                       unevaluated.get<LinePattern>().isUndefined() &&
-                       unevaluated.get<LineGradient>().getValue().isUndefined();
-    const bool draped = !(baseImpl->drawnOverTerrain && plain);
+    // A plain or dashed line can stand over the terrain; patterns and gradients stay draped
+    const bool standable = unevaluated.get<LinePattern>().isUndefined() &&
+                           unevaluated.get<LineGradient>().getValue().isUndefined();
+    const bool draped = !(baseImpl->drawnOverTerrain && standable);
 #else
     // Only Metal's line shader reads the height model
     constexpr bool draped = true;
@@ -365,6 +363,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         layerTweaker = std::move(tweaker);
         layerGroup->addLayerTweaker(layerTweaker);
     }
+    static_cast<LineLayerTweaker&>(*layerTweaker).setHiddenByTerrain(baseImpl->hiddenByTerrain);
 
     const RenderPass renderPass = static_cast<RenderPass>(evaluatedProperties->renderPasses &
                                                           ~mln::underlying_type(RenderPass::Opaque));
