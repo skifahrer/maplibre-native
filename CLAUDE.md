@@ -46,3 +46,7 @@ Riki Maps' MapLibre Native: upstream's terrain branch with our changes, released
 `MapLibreTerrain` package. Read `RIKI.md` first: what is ours and how upstream comes in by PR.
 
 Tests: gtest (`test/`); `platform/ios/riki-test` on the simulator, `render-test/`.
+
+A change touching 3D (terrain, drapes, hillshade, DEM, tile and mesh cover, render targets,
+shaders, `riki-test`) runs ready's full run, never `--basic`: it builds and tests what
+`terrain-ios` does on CI (`RIKI.md`). Marked `done-full`, it waits for no CI runner.

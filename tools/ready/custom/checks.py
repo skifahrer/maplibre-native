@@ -1,7 +1,9 @@
 """MapLibre Native's checks for tools/ready/: format and workflow lint, then the core's tests."""
 
+import fnmatch
 import sys
 
+import core
 from core import Check
 
 CORE = ("src/*", "include/*", "test/*", "CMakeLists.txt", "cmake/*")
@@ -37,6 +39,31 @@ CORE_TESTS, CORE_NEEDS = core_tests()
 # a clean build takes about 15 minutes and the tests 2; mbgl-test-runner ends a test past 120 s
 CORE_LIMIT = 40 * 60
 
+# 231 what terrain-ios builds and tests on CI, so a Mac's run does the same
+BAZEL_FLAGS = ["--compilation_mode=opt", "--//:renderer=metal", "--features=thin_lto", "--apple_generate_dsym"]
+CORE_ON_IOS = "*TerrainCamera*:*TileCover*:*MeshCover*:*TerrainSourceCover*"
+# 231 paths a 3D change touches: those need the full run, a basic one leaves its simulator tests out
+THREE_D = (
+    "*terrain*",
+    "*drape*",
+    "*hillshade*",
+    "*raster_dem*",
+    "*dem_data*",
+    "*tile_cover*",
+    "*mesh*",
+    "*render_target*",
+    "*tile_pyramid*",
+    "src/mln/shaders/*",
+    "include/mln/shaders/*",
+    "platform/ios/riki-test/*",
+)
+
+
+def three_d(paths):
+    """The changed paths a 3D change touches."""
+    return [path for path in core.code_paths(paths) if any(fnmatch.fnmatch(path, glob) for glob in THREE_D)]
+
+
 # a fork of upstream: a file is held to its format once the branch touches it
 CHECKS = [
     Check(
@@ -59,6 +86,14 @@ CHECKS = [
         covers=(".github/workflows/*.yml", ".github/workflows/*.yaml"),
         tool="actionlint-py==1.7.12.24",
         on_paths=True,
+    ),
+    Check(
+        "build, XCFramework",
+        ["bazel", "build", *BAZEL_FLAGS, "//platform/ios:MapLibre.dynamic"],
+        covers=IOS,
+        needs="darwin",
+        limit=60 * 60,
+        part="build",
     ),
     Check(
         "unit tests, core",
@@ -96,4 +131,32 @@ CHECKS = [
         part="unit",
         simulator=True,
     ),
+    Check(
+        "unit tests, core on iOS",
+        [
+            "bazel",
+            "test",
+            *BAZEL_FLAGS,
+            "--test_output=errors",
+            f"--test_env=GTEST_FILTER={CORE_ON_IOS}",
+            "//platform/ios/test/core:CppUnitTests",
+        ],
+        covers=IOS,
+        needs="darwin",
+        waits=True,
+        limit=120 * 60,
+        part="unit",
+        simulator=True,
+    ),
 ]
+
+
+def unit(report, paths):
+    """231 the unit checks; a basic run of a 3D change fails, as only the full one tests it."""
+    touched = three_d(paths)
+    if core.BASIC and touched:
+        report.fail(
+            "3D needs the full run",
+            [f"{touched[0]} touches 3D: run tools/ready/ready.py without --basic, as terrain-ios tests it"],
+        )
+    core.run_checks(report, paths, [check for check in CHECKS if check.part == "unit"])
