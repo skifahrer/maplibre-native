@@ -17,7 +17,8 @@ class RenderRasterDEMSource;
 /// util::TileElevationProvider).
 ///
 /// A tile's own DEM is used once it has loaded, otherwise the deepest loaded ancestor's range,
-/// which contains it. The answer only has to be conservative: too large an elevation range
+/// which contains it, either widened by the range of the deeper tiles loaded inside it: a coarse
+/// DEM is averaged down and misses their peaks. The answer only has to be conservative: too large an elevation range
 /// loads a tile that turns out not to be visible, too small drops one that is. It must also
 /// not depend on which tiles are currently requested or drawn, because the cover decides that:
 /// see RenderRasterDEMSource::getElevationRange.

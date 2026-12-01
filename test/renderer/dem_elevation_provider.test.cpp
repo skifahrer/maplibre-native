@@ -489,6 +489,26 @@ TEST(DEMElevationProvider, TileWithNothingLoadedNearItTakesTheRangeOfTheNearestL
     EXPECT_EQ(span(lowRange, lowRange), test.elevation(inLowQuarter));
     EXPECT_EQ(span(lowRange, highRange), test.elevation(inOwnQuarter));
 }
+// A coarse tile's DEM is averaged down: over the Tatras a z5 tile tops out at 1100 m while the
+// z12 tiles loaded inside it reach 3500. Looking up at a face, the whole view is above the
+// horizon, so a tile judged only as high as its own DEM drops out of the cover, and every tile
+// under it with it (3914 TestFlight: mountains disappear when looking up).
+TEST(DEMElevationProvider, ALoadedTileReachesAsHighAsTheGroundLoadedInIt) {
+    TerrainSourcesTest test;
+    const CanonicalTileID coarse(5, 17, 10);
+    const CanonicalTileID fine(12, (17 << 7) + 30, (10 << 7) + 60);
+    test.elevationOf = [&](const CanonicalTileID& id) {
+        return id.z <= coarse.z ? Range<int32_t>{0, 1100} : Range<int32_t>{800, 3500};
+    };
+
+    test.loadAround(coarse);
+    ASSERT_EQ((Range<double>{0, 1100}), test.elevation(coarse));
+    test.loadAround(fine);
+
+    EXPECT_EQ((Range<double>{0, 3500}), test.elevation(coarse));
+    // Its neighbour, with nothing loaded inside, keeps its own.
+    EXPECT_EQ((Range<double>{0, 1100}), test.elevation(CanonicalTileID(5, 16, 10)));
+}
 
 // Where the DEM has no ground it writes its plane, and the terrain draws that at sea level, under
 // the clay face down from the model's edge: a tile holding any of it reaches down to sea level.
