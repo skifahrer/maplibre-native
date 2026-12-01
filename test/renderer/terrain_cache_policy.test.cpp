@@ -284,6 +284,18 @@ TEST(TerrainCachePolicy, ARepaintNamesItsFirstCause) {
     // 236
     EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, false, true), DrapeRepaint::Data);
     EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, true, true), DrapeRepaint::Revision);
+    EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, false, false, true), DrapeRepaint::Upgrade);
+    EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, false, true, true), DrapeRepaint::Data);
+}
+
+// 236 a layer gaining content or finer tiles is an upgrade; losing them, or the same, is not
+TEST(TerrainCachePolicy, AnUpgradeIsALayerCoveredBetter) {
+    const std::vector<DrapeGroupFallback> before = {{0, -1}, {1, 2}};
+    EXPECT_TRUE(drapeFallbackImproved({{0, 0}, {1, 2}}, before)) << "content arrived";
+    EXPECT_TRUE(drapeFallbackImproved({{0, -1}, {1, 1}}, before)) << "a finer stand-in";
+    EXPECT_FALSE(drapeFallbackImproved(before, before));
+    EXPECT_FALSE(drapeFallbackImproved({{0, -1}, {1, 3}}, before)) << "a coarser stand-in";
+    EXPECT_FALSE(drapeFallbackImproved({{0, 0}}, before)) << "a group came or went";
 }
 
 // 236 6CA3 new data on the same tiles changes the content but not the tiles; a new tile changes both

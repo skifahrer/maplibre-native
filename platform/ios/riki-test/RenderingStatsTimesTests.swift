@@ -25,6 +25,7 @@ final class RenderingStatsTimesTests: TerrainMapTestCase {
         repaintsByCause = renderingStats.numDrapeRepaintsNew + renderingStats.numDrapeRepaintsForZoom
             + renderingStats.numDrapeRepaintsForFar + renderingStats.numDrapeRepaintsForRevision
             + renderingStats.numDrapeRepaintsForTiles + renderingStats.numDrapeRepaintsForData
+            + renderingStats.numDrapeRepaintsForUpgrade
     }
 
     /// 142 after a few frames the GPU has a time, and neither is a second or more
