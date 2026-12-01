@@ -364,6 +364,25 @@ TEST(TerrainCachePolicy, ALayerDrawingNothingIsBlankWhateverItsEmptyTiles) {
     EXPECT_NE(drawn.tilesHash(), ownAndParent.tilesHash()) << "an emptied layer still repaints";
 }
 
+// 237 6CA4 bug: with its own tile drawn, finer tiles coming and going repainted the drape
+TEST(TerrainCachePolicy, WithItsOwnTileDrawnFinerTilesChangeNothing) {
+    const mln::UnwrappedTileID drape{11, 1138, 701};
+    DrapeGroupCoverage own(drape, 0);
+    own.addDrawn(drape, 1);
+    DrapeGroupCoverage withChild(drape, 0);
+    withChild.addDrawn(drape, 1);
+    withChild.addDrawn({12, 2277, 1403}, 2);
+    EXPECT_EQ(withChild.contentHash(), own.contentHash());
+    EXPECT_EQ(withChild.tilesHash(), own.tilesHash());
+
+    DrapeGroupCoverage childOnly(drape, 0);
+    childOnly.addDrawn({12, 2277, 1403}, 2);
+    EXPECT_NE(childOnly.contentHash(), own.contentHash()) << "without its own tile the children are the content";
+    DrapeGroupCoverage newData(drape, 0);
+    newData.addDrawn(drape, 3);
+    EXPECT_NE(newData.contentHash(), own.contentHash()) << "its own tile's new data still repaints";
+}
+
 // 236 6CA3 new data on the same tiles changes the content but not the tiles; a new tile changes both
 TEST(TerrainCachePolicy, TheTilesHashLeavesTheDataOut) {
     const mln::UnwrappedTileID drape{14, 9100, 5600};

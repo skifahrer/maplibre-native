@@ -270,6 +270,13 @@ void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, Pai
     // the drape placement by PaintParameters::clipMatrixForTile.
     std::vector<std::pair<gfx::Drawable*, bool>> savedEnabled;
     visitDrapedGroups(visitForward, [&](LayerGroupBase& layerGroup) {
+        // 237 a layer with this target's own tile drawn draws it alone, not the finer tiles on it:
+        // those come and go as the camera turns, and drawing them repainted the drape each time
+        bool ownDrawn = false;
+        static_cast<TileLayerGroup&>(layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
+            ownDrawn = ownDrawn || (drawable.getEnabled() && drawable.getTileID() &&
+                                    drawable.getTileID()->toUnwrapped() == *drapeTileID);
+        });
         static_cast<TileLayerGroup&>(layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
             savedEnabled.emplace_back(&drawable, drawable.getEnabled());
             bool overlaps = false;
@@ -283,7 +290,9 @@ void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, Pai
                     }
                 }
             }
-            drawable.setEnabled(drawable.getEnabled() && overlaps);
+            const bool finer = ownDrawn && drawable.getTileID() &&
+                               drawable.getTileID()->toUnwrapped().isChildOf(*drapeTileID);
+            drawable.setEnabled(drawable.getEnabled() && overlaps && !finer);
         });
     });
 

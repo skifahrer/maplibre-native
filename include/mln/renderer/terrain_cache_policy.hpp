@@ -246,9 +246,10 @@ public:
 
     /// Ancestors count only while the target's own tile is not drawn: the tile masks clip them away.
     /// 237 A group drawing nothing here is blank whichever empty tiles it has: no pixel changes.
-    std::size_t contentHash() const { return !anyDrawn ? blank : exactDrawn ? hash : hash + ancestorHash; }
+    /// 237 With its own tile drawn the drape draws that tile alone, not the finer ones on it.
+    std::size_t contentHash() const { return !anyDrawn ? blank : exactDrawn ? exactHash : hash + ancestorHash; }
     /// 236 contentHash without the data drawn on the tiles: which tiles, drawn or empty.
-    std::size_t tilesHash() const { return !anyDrawn ? blank : exactDrawn ? tiles : tiles + ancestorTiles; }
+    std::size_t tilesHash() const { return !anyDrawn ? blank : exactDrawn ? exactTiles : tiles + ancestorTiles; }
 
     DrapeGroupFallback fallback() const {
         // Only the coarsest standalone fallback counts as lost detail; when an exact or deeper
@@ -293,8 +294,14 @@ private:
         util::hash_combine(tileHash, tile.canonical.y);
         util::hash_combine(tileHash, drawn);
         (ancestor ? ancestorTiles : tiles) += tileHash;
+        if (tile == target && drawn) {
+            exactTiles += tileHash;
+        }
         util::hash_combine(tileHash, dataID);
         (ancestor ? ancestorHash : hash) += tileHash;
+        if (tile == target && drawn) {
+            exactHash += tileHash;
+        }
     }
 
     UnwrappedTileID target;
@@ -308,6 +315,8 @@ private:
     std::size_t ancestorTiles = 0;
     uint8_t presence = 0;
     bool anyDrawn = false;
+    std::size_t exactHash = 0;
+    std::size_t exactTiles = 0;
     static constexpr std::size_t blank = 0;
 };
 
