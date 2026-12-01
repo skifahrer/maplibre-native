@@ -82,6 +82,8 @@ struct RenderingStats {
 
     /// Total texture memory (int64_t: terrain scenes can track more than 2GB)
     int64_t memTextures = 0;
+    /// Of that, what raster layers' tile textures hold, on Metal and Vulkan
+    int64_t memRasterTextures = 0;
     /// Total buffer memory
     int memBuffers = 0;
     /// Total index buffer memory

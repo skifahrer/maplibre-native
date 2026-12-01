@@ -164,6 +164,7 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
         if (bucket.hasData()) {
             if (!bucket.texture2d) {
                 if (auto tex = context.createTexture2D()) {
+                    tex->countAsRasterTile();
                     tex->setImage(bucket.image);
                     bucket.texture2d = std::move(tex);
                 }
