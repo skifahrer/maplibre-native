@@ -7,16 +7,6 @@ namespace mln {
 
 using namespace style;
 
-namespace {
-// 224: Metal's hillshade draw flips Y to read the old prepare pass's render target, which
-// Metal stores south first; uploaded slopes are stored the same way so the flip still holds.
-#if MLN_RENDER_BACKEND_METAL
-constexpr auto slopeRows = HillshadeSlopes::Rows::SouthFirst;
-#else
-constexpr auto slopeRows = HillshadeSlopes::Rows::NorthFirst;
-#endif
-} // namespace
-
 HillshadeBucket::HillshadeBucket(PremultipliedImage&& image_, Tileset::RasterEncoding encoding)
     : demdata(image_, encoding) {}
 
