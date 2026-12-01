@@ -4,7 +4,8 @@ name: upstream
 # request from it into master whose terrain-ios run tests that merge. Nothing merges on its own.
 on:
   schedule:
-    - cron: "23 2 * * *"
+    # 225: 01:23 CET, so a Mac's queue and the tests end before morning
+    - cron: "23 0 * * *"
   workflow_dispatch:
 
 permissions:

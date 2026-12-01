@@ -70,6 +70,23 @@ CHECKS = [
         part="unit",
     ),
     Check(
+        "unit tests, workflow scripts",
+        ["python3", "-m", "unittest", "discover", "-s", ".github/scripts", "-p", "test_*.py"],
+        covers=(".github/scripts/*",),
+        part="unit",
+    ),
+    # 225: CI tests a Mac's pull request no more, so upstream's iOS tests run here too
+    Check(
+        "unit tests, iOS",
+        ["bazel", "test", "--//:renderer=metal", "//platform/ios/test:ios_test"],
+        covers=IOS,
+        needs="darwin",
+        waits=True,
+        limit=120 * 60,
+        part="unit",
+        simulator=True,
+    ),
+    Check(
         "unit tests, Riki",
         ["bazel", "test", "--//:renderer=metal", "//platform/ios/riki-test:riki_test"],
         covers=IOS,

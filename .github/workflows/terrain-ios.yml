@@ -2,10 +2,13 @@ name: terrain-ios
 
 # Builds MapLibre iOS from this repository and tests it on a simulator: on a pull request, or a
 # dispatch on a branch, to check it; on master to release it.
+# 225: a pull request labelled mac or local is tested by tools/ready on a Mac instead.
 on:
   push:
     branches: [master]
   pull_request:
+    # 225: labeled, so ready's `full` turns a Mac's pull request green
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
     inputs:
       force:
@@ -25,13 +28,15 @@ on:
 permissions:
   actions: write
   contents: write
+  pull-requests: write
   statuses: write
 
 # 107: master too, where the newest merge carries every change since the last release
 # 146: by branch, so a pull request's run and a dispatch on its branch stop each other
 # 183: an attempt keep-in-queue adds is a group of its own, or it would stop the one waiting
+# 225: so is a label's run, which only sets the status
 concurrency:
-  group: terrain-ios-${{ github.head_ref || github.ref_name }}${{ inputs.attempt && format('-{0}', github.run_id) || '' }}
+  group: terrain-ios-${{ github.head_ref || github.ref_name }}${{ (inputs.attempt || github.event.action == 'labeled') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
@@ -44,7 +49,10 @@ env:
 jobs:
   check:
     # 90: another repository's pull request gets a read-only token
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       (github.event.action != 'labeled' || github.event.label.name == 'full'))
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
@@ -53,6 +61,11 @@ jobs:
       build: ${{ steps.plan.outputs.build }}
       release: ${{ steps.plan.outputs.release }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -60,6 +73,9 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
           BEFORE: ${{ github.event.before || '' }}
           FORCE: ${{ inputs.force || false }}
+          HEAD_REF: ${{ github.head_ref }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          ACTION: ${{ github.event.action }}
         run: |
           release=false build=true
           if [ -n "$PR_HEAD" ]; then
@@ -96,6 +112,19 @@ jobs:
             echo "::notice::$tag is already released."
             build=false
           fi
+          # 225: a Mac's pull request runs no simulator here; ready's full run is its test
+          if [ -n "$PR_HEAD" ] && [ "$build" = true ]; then
+            while IFS='=' read -r key value; do
+              printf -v "$key" '%s' "$value"
+            done < <(python3 .github/scripts/terrain_ios.py plan --head-ref "$HEAD_REF" --labels "$LABELS" --action "$ACTION")
+            if [ "$where" = mac ]; then
+              echo "::notice::booked on a Mac: $description"
+              build=false
+              mac_state=$state mac_description=$description
+            elif [ "$ACTION" = labeled ]; then
+              build=false
+            fi
+          fi
           {
             echo "sha=$sha"
             echo "ref=$ref"
@@ -103,7 +132,26 @@ jobs:
             echo "build=$build"
             echo "release=$release"
             echo "pipeline_only=${pipeline_only:-false}"
+            echo "mac_state=${mac_state:-}"
+            echo "mac_description=${mac_description:-}"
+            echo "drop_full=${drop_full:-false}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Mark the commit by its Mac's ready run
+        if: steps.plan.outputs.mac_state != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.plan.outputs.sha }}
+          STATE: ${{ steps.plan.outputs.mac_state }}
+          DESCRIPTION: ${{ steps.plan.outputs.mac_description }}
+          DROP_FULL: ${{ steps.plan.outputs.drop_full }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$DROP_FULL" = true ]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels/full" > /dev/null || true
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$STATE" -f context=terrain-ios \
+            -f description="${DESCRIPTION:0:140}" || true
 
       - name: Mark the commit done, nothing to build
         if: steps.plan.outputs.pipeline_only == 'true'
@@ -398,3 +446,36 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$STATE" -f context=terrain-ios \
             -f target_url="$RUN_URL" -f description="Build and simulator tests: $STATE" || true
+
+      # 225: by morning the upstream pull request says whether to merge, and what moved
+      - name: Report the night's upstream run on its pull request
+        if: >-
+          always() && steps.take.outputs.won == 'true' &&
+          contains(fromJSON('["upstream", "upstream-terrain"]'), github.head_ref || github.ref_name)
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          jobs() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs" -q '[.jobs[] | select(.name == "build")][0].steps // []'
+          }
+          jobs "$GITHUB_RUN_ID" > steps.json || echo '[]' > steps.json
+          # master's last release build, which ran every test step
+          echo '[]' > baseline.json
+          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/terrain-ios.yml/runs?branch=master&event=push&status=success&per_page=20" \
+                         -q '.workflow_runs[].id' || true); do
+            jobs "$run" > candidate.json || continue
+            if python3 -c 'import json, sys; s = json.load(open(sys.argv[1])); sys.exit(not any(x["name"] == "Release" and x["conclusion"] == "success" for x in s))' candidate.json; then
+              mv candidate.json baseline.json
+              break
+            fi
+          done
+          size=$(stat -f%z out/MapLibre.xcframework.zip 2> /dev/null || echo 0)
+          baseline=$(gh api "repos/$GITHUB_REPOSITORY/releases" \
+                       -q '[.[] | select(.tag_name | startswith("terrain-"))][0].assets[] | select(.name == "MapLibre.xcframework.zip") | .size' || echo 0)
+          python3 .github/scripts/terrain_ios.py report --branch "$BRANCH" --sha "$SHA" --run-url "$RUN_URL" \
+            --steps steps.json --baseline-steps baseline.json --size "$size" --baseline-size "${baseline:-0}" > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$BRANCH&state=open" -q '.[0].number // ""' || true)
+          if [ -n "$pr" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" -F body=@report.md > /dev/null
+          fi
