@@ -162,3 +162,7 @@ def unit(report, paths):
             [f"{touched[0]} touches 3D: run tools/ready/ready.py without --basic, as terrain-ios tests it"],
         )
     core.run_checks(report, paths, [check for check in CHECKS if check.part == "unit"])
+
+
+# what `unit` runs, for --list
+NAMES = {"unit": ["3D needs the full run", *(check.name for check in CHECKS if check.part == "unit")]}
