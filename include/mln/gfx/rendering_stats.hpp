@@ -109,6 +109,8 @@ struct RenderingStats {
     int numDrapeRepaintsForTiles = 0;
     /// 236 the same tiles under the drape with new data on them
     int numDrapeRepaintsForData = 0;
+    /// 237 Drapes kept as only the level of detail under them changed; a total
+    int numDrapeDetailKept = 0;
 
     /// 197 Drape targets made, and freed as their tile left the cover or resized; totals
     int numDrapeTargetsMade = 0;

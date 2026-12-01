@@ -286,6 +286,32 @@ TEST(TerrainCachePolicy, ARepaintNamesItsFirstCause) {
     EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, true, true), DrapeRepaint::Revision);
 }
 
+// 237 6CA4 a drape keeps its texture only while every group stays complete, and none emptied or filled
+TEST(TerrainCachePolicy, OnlyTheDetailChangedWhileEveryGroupStaysComplete) {
+    const std::vector<DrapeGroupFallback> full = {{0, 0, 1}, {1, 0, 3}};
+    EXPECT_TRUE(drapeOnlyDetailChanged(full, full));
+    EXPECT_FALSE(drapeOnlyDetailChanged({{0, 1, 1}, {1, 0, 3}}, full)) << "a parent stands in now";
+    EXPECT_FALSE(drapeOnlyDetailChanged(full, {{0, 1, 1}, {1, 0, 3}})) << "a parent stood in before";
+    EXPECT_FALSE(drapeOnlyDetailChanged({{0, 0, 2}, {1, 0, 3}}, full)) << "the layer was emptied";
+    EXPECT_FALSE(drapeOnlyDetailChanged({{0, 0, 1}}, full)) << "a group came or went";
+    EXPECT_FALSE(drapeOnlyDetailChanged({{0, 0, 1}, {2, 0, 3}}, full)) << "another layer";
+}
+
+// 237 a group says whether it draws here, has an empty tile here, or both
+TEST(TerrainCachePolicy, AGroupSaysWhetherItDrawsOrIsEmpty) {
+    const mln::UnwrappedTileID drape{14, 9100, 5600};
+    DrapeGroupCoverage drawn(drape, 0);
+    drawn.addDrawn({15, 18200, 11200}, 1);
+    EXPECT_EQ(drawn.fallback().presence, 1);
+    DrapeGroupCoverage both(drape, 0);
+    both.addDrawn({15, 18200, 11200}, 1);
+    both.addEmpty({15, 18201, 11200});
+    EXPECT_EQ(both.fallback().presence, 3);
+    DrapeGroupCoverage elsewhere(drape, 0);
+    elsewhere.addDrawn({14, 9000, 5600}, 1);
+    EXPECT_EQ(elsewhere.fallback().presence, 0) << "a tile off the drape counts for nothing";
+}
+
 // 236 6CA3 new data on the same tiles changes the content but not the tiles; a new tile changes both
 TEST(TerrainCachePolicy, TheTilesHashLeavesTheDataOut) {
     const mln::UnwrappedTileID drape{14, 9100, 5600};

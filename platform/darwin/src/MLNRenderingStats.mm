@@ -95,6 +95,7 @@
   _numDrapeRepaintsForRevision = stats.numDrapeRepaintsForRevision;
   _numDrapeRepaintsForTiles = stats.numDrapeRepaintsForTiles;
   _numDrapeRepaintsForData = stats.numDrapeRepaintsForData;
+  _numDrapeDetailKept = stats.numDrapeDetailKept;
   _numDrapeTargetsMade = stats.numDrapeTargetsMade;
   _numDrapeTargetsFreed = stats.numDrapeTargetsFreed;
   _numDrapeTargetsResized = stats.numDrapeTargetsResized;
