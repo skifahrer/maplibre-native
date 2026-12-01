@@ -70,12 +70,19 @@ std::string groundTile() {
     return encodePNG(image);
 }
 
+int causes(const gfx::RenderingStats& stats) {
+    return stats.numDrapeRepaintsNew + stats.numDrapeRepaintsForZoom + stats.numDrapeRepaintsForFar +
+           stats.numDrapeRepaintsForRevision + stats.numDrapeRepaintsForTiles;
+}
+
 struct OrbitCounts {
     int made = 0;
     int resized = 0;
     int rendered = 0;
     int64_t texels = 0;
     int frames = 0;
+    int byCause = 0;
+    int forZoom = 0;
 };
 
 // Round the peak at `pitch` in `steps` frames, an iPad's view at pixel ratio 2, after it has settled.
@@ -135,7 +142,9 @@ OrbitCounts orbit(double zoom, double pitch, int steps) {
             .resized = after.numDrapeTargetsResized - before.numDrapeTargetsResized,
             .rendered = after.numDrapeTargetsRendered - before.numDrapeTargetsRendered,
             .texels = after.drapeTexelsRendered - before.drapeTexelsRendered,
-            .frames = steps};
+            .frames = steps,
+            .byCause = causes(after) - causes(before),
+            .forZoom = after.numDrapeRepaintsForZoom - before.numDrapeRepaintsForZoom};
 }
 
 } // namespace
@@ -167,4 +176,12 @@ TEST(TerrainDrapeOrbit, AnOrbitRePaintsOnlyNewGround) {
     ASSERT_GT(round.rendered, 0);
     // before, every frame re-painted several drapes; the new ground's few paints fit under one a frame
     EXPECT_LE(round.rendered, round.frames) << "drapes re-painted though their ground stayed in view";
+}
+
+// 230 6CA3 each re-paint has one cause, and an orbit at one zoom re-paints none for zoom
+TEST(TerrainDrapeOrbit, EachRepaintHasACause) {
+    const auto round = orbit(14.5, 60.0, 36);
+    ASSERT_GT(round.rendered, 0);
+    EXPECT_EQ(round.byCause, round.rendered) << "the causes do not add up to the re-paints";
+    EXPECT_EQ(round.forZoom, 0) << "the camera stayed at zoom 14.5";
 }

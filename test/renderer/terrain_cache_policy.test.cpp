@@ -273,3 +273,12 @@ TEST(TerrainCachePolicy, AnAncestorStillCountsWhereItFillsTheDrape) {
     emptyOwnAndParent.addDrawn(parent, 2);
     EXPECT_NE(emptyOwnAndParent.contentHash(), emptyOwn.contentHash());
 }
+
+// 230 6CA3 a re-paint is put down to the first change: new, then zoom, far, revision, tiles
+TEST(TerrainCachePolicy, ARepaintNamesItsFirstCause) {
+    EXPECT_EQ(drapeRepaintCause(false, 14, 13, true, false, true), DrapeRepaint::New);
+    EXPECT_EQ(drapeRepaintCause(true, 14, 13, true, false, true), DrapeRepaint::Zoom);
+    EXPECT_EQ(drapeRepaintCause(true, 14, 14, true, false, true), DrapeRepaint::Far);
+    EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, true), DrapeRepaint::Revision);
+    EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, false), DrapeRepaint::Tiles);
+}
