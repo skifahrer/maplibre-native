@@ -81,6 +81,7 @@
   _numUniformUpdates = stats.numUniformUpdates;
   _uniformUpdateBytes = stats.uniformUpdateBytes;
   _memTextures = static_cast<int>(stats.memTextures);
+  _memRasterTextures = stats.memRasterTextures;
   _memBuffers = stats.memBuffers;
   _memIndexBuffers = stats.memIndexBuffers;
   _memVertexBuffers = stats.memVertexBuffers;

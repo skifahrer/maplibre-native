@@ -93,6 +93,8 @@ MLN_EXPORT
 
 /// Total texture memory
 @property (readonly, nonatomic) int memTextures;
+/// Of that, what raster layers' tile textures hold
+@property (readonly, nonatomic) long long memRasterTextures;
 /// Total buffer memory
 @property (readonly, nonatomic) int memBuffers;
 /// Total index buffer memory

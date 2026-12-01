@@ -124,6 +124,16 @@ public:
     /// @brief Check whether the texture needs upload
     /// @return bool
     virtual bool needsUpload() const noexcept = 0;
+
+    /// 226: a raster layer's tile, whose bytes the stats also count apart; set before upload.
+    Texture2D& countAsRasterTile() noexcept {
+        rasterTile = true;
+        return *this;
+    }
+    bool isRasterTile() const noexcept { return rasterTile; }
+
+private:
+    bool rasterTile = false;
 };
 
 } // namespace gfx

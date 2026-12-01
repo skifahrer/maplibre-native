@@ -25,6 +25,7 @@ bool RenderingStats::isZero() const {
                                                           numUniformBuffers,
                                                           numFrameBuffers,
                                                           memTextures,
+                                                          memRasterTextures,
                                                           memBuffers,
                                                           memIndexBuffers,
                                                           memVertexBuffers,
@@ -60,6 +61,7 @@ RenderingStats& RenderingStats::operator+=(const RenderingStats& r) {
     numUniformUpdates += r.numUniformUpdates;
     uniformUpdateBytes += r.uniformUpdateBytes;
     memTextures += r.memTextures;
+    memRasterTextures += r.memRasterTextures;
     memBuffers += r.memBuffers;
     memIndexBuffers += r.memIndexBuffers;
     memVertexBuffers += r.memVertexBuffers;
@@ -134,6 +136,7 @@ std::string RenderingStats::toString(std::string_view sep) const {
     optionalStatLine(ss, numUniformUpdates, "numUniformUpdates", sep);
     optionalStatLine(ss, uniformUpdateBytes, "uniformUpdateBytes", sep);
     optionalStatLine(ss, memTextures, "memTextures", sep);
+    optionalStatLine(ss, memRasterTextures, "memRasterTextures", sep);
     optionalStatLine(ss, memBuffers, "memBuffers", sep);
     optionalStatLine(ss, memIndexBuffers, "memIndexBuffers", sep);
     optionalStatLine(ss, memVertexBuffers, "memVertexBuffers", sep);
@@ -361,6 +364,7 @@ void RenderingStatsView::update(style::Style& style, const gfx::RenderingStats& 
     printMemory(ss, "Uniform buffer updates", stats.uniformUpdateBytes, options.verbose);
 
     printMemory(ss, "Texture memory", stats.memTextures, true);
+    printMemory(ss, "Raster tile texture memory", stats.memRasterTextures, true);
     printMemory(ss, "Buffer memory", stats.memBuffers, true);
     printMemory(ss, "Index buffer memory", stats.memIndexBuffers, true);
     printMemory(ss, "Vertex buffer memory", stats.memVertexBuffers, true);
