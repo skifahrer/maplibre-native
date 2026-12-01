@@ -2,6 +2,7 @@
 
 #include <mln/tile/tile_id.hpp>
 #include <mln/util/geo.hpp>
+#include <mln/util/geometry.hpp>
 
 #include <array>
 #include <cmath>
@@ -10,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace mln {
@@ -19,13 +21,12 @@ class TransformState;
 
 /// Bilinear over the corners that are ground: a corner at `plane` (DEMData::get's value where
 /// the model has no ground) is left out, and with none at all it is sea level.
-inline double groundBilinear(const std::array<double, 4>& heights, double fx, double fy,
-                             std::optional<float> plane) {
+inline double groundBilinear(const std::array<double, 4>& heights, double fx, double fy, std::optional<float> plane) {
     const std::array<double, 4> weights{(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy};
     double sum = 0;
     double weight = 0;
     for (std::size_t i = 0; i < heights.size(); ++i) {
-        if (!plane || heights[i] != std::trunc(*plane)) {
+        if (!plane || std::trunc(heights[i]) != std::trunc(*plane)) {
             sum += weights[i] * heights[i];
             weight += weights[i];
         }
@@ -42,16 +43,16 @@ inline double groundBilinear(const std::array<double, 4>& heights, double fx, do
 /// DEMData lives in a bucket that is destroyed when its tile is evicted.
 class TerrainElevationIndex {
 public:
-    /// One DEM tile's heights in whole metres (DEMData::get), `dim + 2` square including the
+    /// One DEM tile's heights in metres (DEMData::getElevation), `dim + 2` square including the
     /// border texel on every side, which bilinear sampling between pixel centres reads within half
     /// a pixel of the tile's edge. `get` takes DEM pixel coordinates, -1 to `dim`.
     struct Grid {
         explicit Grid(const DEMData&);
 
         int32_t dim;
-        std::vector<int16_t> heights;
+        std::vector<float> heights;
         /// Highest of `heights`, unexaggerated
-        int16_t maxHeight = 0;
+        float maxHeight = 0.0f;
 
         float get(int32_t x, int32_t y) const {
             return heights[static_cast<size_t>(y + 1) * (dim + 2) + static_cast<size_t>(x + 1)];
@@ -63,13 +64,24 @@ public:
         std::shared_ptr<const Grid> grid;
     };
 
-    TerrainElevationIndex(std::vector<Tile> tiles, float exaggeration, std::optional<float> plane = std::nullopt);
+    /// Cells a side of the terrain mesh drawn for every mesh tile (RenderTerrain::MESH_SIZE)
+    static constexpr int32_t meshCells = 128;
+
+    /// `meshTiles`: the tiles the terrain mesh is drawn for, whose ground getElevation answers.
+    TerrainElevationIndex(std::vector<Tile> tiles,
+                          float exaggeration,
+                          std::optional<float> plane = std::nullopt,
+                          std::vector<UnwrappedTileID> meshTiles = {});
     // The zoom levels point into `tiles`
     TerrainElevationIndex(const TerrainElevationIndex&) = delete;
     TerrainElevationIndex& operator=(const TerrainElevationIndex&) = delete;
 
-    /// Exaggerated terrain height in metres at `latLng`, sampled from the deepest tile that
-    /// covers it, as RenderTerrain::getElevationForLatLng. Nullopt where no DEM tile is loaded.
+    /// Exaggerated terrain height in metres at `latLng`: the height of the ground the terrain mesh
+    /// draws there, where a mesh tile covers it. The mesh has a vertex at the corners of its cells,
+    /// with the height of the DEM there, and is linear between them, so it can stand meters off the
+    /// DEM between its vertices, and a camera set on the DEM's height can be under the drawn ground.
+    /// Elsewhere, sampled from the deepest DEM tile that covers it, as
+    /// RenderTerrain::getElevationForLatLng. Nullopt where no DEM tile is loaded.
     std::optional<double> getElevation(const LatLng& latLng) const;
 
     float getExaggeration() const { return exaggeration; }
@@ -78,6 +90,7 @@ public:
     /// pick can start its march (pickTerrainSurface).
     double getMaxElevation() const { return maxElevation; }
     const std::vector<Tile>& getTiles() const { return tiles; }
+    const std::vector<UnwrappedTileID>& getMeshTiles() const { return meshTiles; }
 
 private:
     struct Level {
@@ -85,6 +98,16 @@ private:
         /// Keyed by (unwrapped x, y) packed into 64 bits
         std::unordered_map<uint64_t, const Tile*> tiles;
     };
+    struct MeshLevel {
+        uint8_t z;
+        std::unordered_set<uint64_t> tiles;
+    };
+
+    /// The deepest tile no deeper than `maxZoom` that covers `latLng`, and the location in its
+    /// tile units (0 to 1 across it)
+    const Tile* findTile(const LatLng& latLng, uint8_t maxZoom, Point<double>& inTile) const;
+    /// The drawn ground's height at `latLng`, unexaggerated, where a mesh tile covers it
+    std::optional<double> getMeshElevation(const LatLng& latLng) const;
 
     static uint64_t key(int64_t x, int64_t y) {
         return (static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32) | static_cast<uint32_t>(y);
@@ -93,6 +116,8 @@ private:
     std::vector<Tile> tiles;
     /// Deepest zoom first, so the first hit is the finest data
     std::vector<Level> levels;
+    std::vector<UnwrappedTileID> meshTiles;
+    std::vector<MeshLevel> meshLevels;
     float exaggeration;
     std::optional<float> plane;
     double maxElevation = 0.0;
