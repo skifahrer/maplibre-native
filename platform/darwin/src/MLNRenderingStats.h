@@ -111,6 +111,16 @@ MLN_EXPORT
 
 /// Terrain drape targets re-rendered, total over all the frames
 @property (readonly, nonatomic) int numDrapeTargetsRendered;
+/// Of those, the drapes never painted before, a total
+@property (readonly, nonatomic) int numDrapeRepaintsNew;
+/// Of those, the drapes re-rendered as the camera crossed an integer zoom, a total
+@property (readonly, nonatomic) int numDrapeRepaintsForZoom;
+/// Of those, the drapes re-rendered as they turned far or near, a total
+@property (readonly, nonatomic) int numDrapeRepaintsForFar;
+/// Of those, the drapes re-rendered as a draped layer's style changed, a total
+@property (readonly, nonatomic) int numDrapeRepaintsForRevision;
+/// Of those, the drapes re-rendered as their tiles or the data on them changed, a total
+@property (readonly, nonatomic) int numDrapeRepaintsForTiles;
 /// Terrain drape targets made, total over all the frames
 @property (readonly, nonatomic) int numDrapeTargetsMade;
 /// Terrain drape targets freed as their tile left the cover or changed size, a total

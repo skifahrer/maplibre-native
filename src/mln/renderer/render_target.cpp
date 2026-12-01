@@ -202,6 +202,27 @@ RenderTarget::DrapeCoverage RenderTarget::computeDrapeCoverage(RenderOrchestrato
     return coverage;
 }
 
+void RenderTarget::countRepaint(const terrain::DrapeRepaint cause) {
+    auto& stats = context.renderingStats();
+    switch (cause) {
+        case terrain::DrapeRepaint::New:
+            stats.numDrapeRepaintsNew++;
+            break;
+        case terrain::DrapeRepaint::Zoom:
+            stats.numDrapeRepaintsForZoom++;
+            break;
+        case terrain::DrapeRepaint::Far:
+            stats.numDrapeRepaintsForFar++;
+            break;
+        case terrain::DrapeRepaint::Revision:
+            stats.numDrapeRepaintsForRevision++;
+            break;
+        case terrain::DrapeRepaint::Tiles:
+            stats.numDrapeRepaintsForTiles++;
+            break;
+    }
+}
+
 void RenderTarget::setFar(const bool value) {
     if (far != value) {
         far = value;
@@ -389,6 +410,12 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         }
 
         framesHeld = 0;
+        countRepaint(terrain::drapeRepaintCause(bakedCoverage.totalGroups >= 0,
+                                                coverage.zoom,
+                                                bakedCoverage.zoom,
+                                                coverage.far,
+                                                bakedCoverage.far,
+                                                coverage.revisionChangedFrom(bakedCoverage)));
         bakedCoverage = coverage;
         bakedSignature = targetSignature;
         holdingForContent = false;

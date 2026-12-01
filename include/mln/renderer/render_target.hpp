@@ -180,6 +180,7 @@ protected:
         }
     };
     DrapeCoverage computeDrapeCoverage(RenderOrchestrator&, const PaintParameters&) const;
+    void countRepaint(terrain::DrapeRepaint);
 
     gfx::Context& context;
     std::unique_ptr<gfx::OffscreenTexture> offscreenTexture;

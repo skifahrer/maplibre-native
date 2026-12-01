@@ -101,6 +101,12 @@ struct RenderingStats {
     /// Number of terrain drape targets actually re-rendered this frame (cache
     /// misses); panning a static terrain scene should keep this at 0
     int numDrapeTargetsRendered = 0;
+    /// 230 The drapes re-rendered, by cause; totals adding up to numDrapeTargetsRendered
+    int numDrapeRepaintsNew = 0;
+    int numDrapeRepaintsForZoom = 0;
+    int numDrapeRepaintsForFar = 0;
+    int numDrapeRepaintsForRevision = 0;
+    int numDrapeRepaintsForTiles = 0;
 
     /// 197 Drape targets made, and freed as their tile left the cover or resized; totals
     int numDrapeTargetsMade = 0;
