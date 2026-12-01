@@ -245,9 +245,10 @@ public:
     void addEmpty(const UnwrappedTileID& tile) { add(tile, /*drawn=*/false, 0); }
 
     /// Ancestors count only while the target's own tile is not drawn: the tile masks clip them away.
-    std::size_t contentHash() const { return exactDrawn ? hash : hash + ancestorHash; }
+    /// 237 A group drawing nothing here is blank whichever empty tiles it has: no pixel changes.
+    std::size_t contentHash() const { return !anyDrawn ? blank : exactDrawn ? hash : hash + ancestorHash; }
     /// 236 contentHash without the data drawn on the tiles: which tiles, drawn or empty.
-    std::size_t tilesHash() const { return exactDrawn ? tiles : tiles + ancestorTiles; }
+    std::size_t tilesHash() const { return !anyDrawn ? blank : exactDrawn ? tiles : tiles + ancestorTiles; }
 
     DrapeGroupFallback fallback() const {
         // Only the coarsest standalone fallback counts as lost detail; when an exact or deeper
@@ -284,6 +285,7 @@ private:
         } else {
             return;
         }
+        anyDrawn = anyDrawn || drawn;
         std::size_t tileHash = 0;
         util::hash_combine(tileHash, tile.wrap);
         util::hash_combine(tileHash, tile.canonical.z);
@@ -305,6 +307,8 @@ private:
     std::size_t tiles = 0;
     std::size_t ancestorTiles = 0;
     uint8_t presence = 0;
+    bool anyDrawn = false;
+    static constexpr std::size_t blank = 0;
 };
 
 } // namespace terrain

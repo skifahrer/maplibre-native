@@ -345,6 +345,25 @@ TEST(TerrainCachePolicy, OnlyTheDeepestAncestorCounts) {
     EXPECT_EQ(coarse.fallback().deficit, 4);
 }
 
+// 237 6CA4 bug: a layer drawing nothing on a drape repainted it whenever its empty tiles changed
+TEST(TerrainCachePolicy, ALayerDrawingNothingIsBlankWhateverItsEmptyTiles) {
+    const mln::UnwrappedTileID drape{12, 2276, 1404};
+    DrapeGroupCoverage parentOnly(drape, 0);
+    parentOnly.addEmpty({7, 71, 43});
+    DrapeGroupCoverage ownAndParent(drape, 0);
+    ownAndParent.addEmpty(drape);
+    ownAndParent.addEmpty({8, 142, 87});
+    DrapeGroupCoverage nothing(drape, 0);
+    EXPECT_EQ(ownAndParent.contentHash(), parentOnly.contentHash());
+    EXPECT_EQ(nothing.contentHash(), parentOnly.contentHash());
+    EXPECT_EQ(ownAndParent.tilesHash(), parentOnly.tilesHash());
+
+    DrapeGroupCoverage drawn(drape, 0);
+    drawn.addDrawn(drape, 1);
+    EXPECT_NE(drawn.contentHash(), parentOnly.contentHash()) << "drawn and blank differ";
+    EXPECT_NE(drawn.tilesHash(), ownAndParent.tilesHash()) << "an emptied layer still repaints";
+}
+
 // 236 6CA3 new data on the same tiles changes the content but not the tiles; a new tile changes both
 TEST(TerrainCachePolicy, TheTilesHashLeavesTheDataOut) {
     const mln::UnwrappedTileID drape{14, 9100, 5600};
