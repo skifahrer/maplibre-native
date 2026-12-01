@@ -324,6 +324,27 @@ TEST(TerrainCachePolicy, AGroupSaysWhetherItDrawsOrIsEmpty) {
     EXPECT_EQ(elsewhere.fallback().presence, 0) << "a tile off the drape counts for nothing";
 }
 
+// 237 6CA4 under a deeper ancestor a coarser one coming or going changes nothing: masks clip it
+TEST(TerrainCachePolicy, OnlyTheDeepestAncestorCounts) {
+    const mln::UnwrappedTileID drape{14, 9100, 5600};
+    DrapeGroupCoverage deep(drape, 0);
+    deep.addDrawn({12, 2275, 1400}, 1);
+    DrapeGroupCoverage both(drape, 0);
+    both.addDrawn({10, 568, 350}, 2);
+    both.addDrawn({12, 2275, 1400}, 1);
+    DrapeGroupCoverage bothLater(drape, 0);
+    bothLater.addDrawn({12, 2275, 1400}, 1);
+    bothLater.addDrawn({10, 568, 350}, 2);
+    EXPECT_EQ(both.contentHash(), deep.contentHash());
+    EXPECT_EQ(bothLater.contentHash(), deep.contentHash()) << "whichever comes first";
+    EXPECT_EQ(both.tilesHash(), deep.tilesHash());
+
+    DrapeGroupCoverage coarse(drape, 0);
+    coarse.addDrawn({10, 568, 350}, 2);
+    EXPECT_NE(coarse.contentHash(), deep.contentHash()) << "a coarser stand-in alone is other content";
+    EXPECT_EQ(coarse.fallback().deficit, 4);
+}
+
 // 236 6CA3 new data on the same tiles changes the content but not the tiles; a new tile changes both
 TEST(TerrainCachePolicy, TheTilesHashLeavesTheDataOut) {
     const mln::UnwrappedTileID drape{14, 9100, 5600};

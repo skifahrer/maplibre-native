@@ -271,10 +271,16 @@ private:
             exactDrawn = exactDrawn || (drawn && tile == target);
             presence |= drawn ? 1 : 2;
         } else if (target.isChildOf(tile)) {
-            ancestor = true;
+            // 237 only the deepest ancestor shows: it covers the target, and masks clip the coarser
+            if (bestAncestorZoom && tile.canonical.z < *bestAncestorZoom) {
+                return;
+            }
             if (!bestAncestorZoom || tile.canonical.z > *bestAncestorZoom) {
                 bestAncestorZoom = tile.canonical.z;
+                ancestorHash = 0;
+                ancestorTiles = 0;
             }
+            ancestor = true;
         } else {
             return;
         }
