@@ -86,6 +86,9 @@ public:
     /// camera's eye, often outside the frustum the cover is taken from, and the ground under the
     /// map's center, whose height the center clamp needs. None where the cover holds one already.
     std::vector<LatLng> alsoCover{};
+    /// For the terrain's DEM source: tiles a line over terrain samples whole, coarser than the
+    /// cover (its data stops at a lower zoom); each loads at most at the DEM's maxzoom.
+    std::vector<UnwrappedTileID> alsoLoad{};
 };
 
 } // namespace mln

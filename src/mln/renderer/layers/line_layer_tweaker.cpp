@@ -91,7 +91,7 @@ float eyeClipZ(const mat4& projection) {
 namespace {
 
 // A line over terrain samples the ground under it. A route draws past what is in front;
-// a road tests and writes the 3D layers' depth, so houses hide it.
+// a road tests the 3D layers' depth, so houses hide it.
 OverTerrain overTerrainData(const LayerGroupBase& layerGroup,
                             const UnwrappedTileID& tileID,
                             const PaintParameters& parameters,
@@ -110,11 +110,16 @@ OverTerrain overTerrainData(const LayerGroupBase& layerGroup,
     // Without terrain it is an ordinary line again, depth and all. Each setter drops the
     // drawable's depth state, so only a change calls one.
     const bool depth = !standsOnTerrain || hidden;
-    const auto mask = hidden ? gfx::DepthMaskType::ReadWrite : gfx::DepthMaskType::ReadOnly;
+    // 220 a road's casing writing depth hid half its fill, which lies at the same depth
+    const auto mask = gfx::DepthMaskType::ReadOnly;
     if (drawable.getEnableDepth() != depth) {
         drawable.setEnableDepth(depth);
     }
     drawable.setDepthAbove3D(hidden);
+    // 220 the tile masks lie flat at sea level, so on high ground they cut a road away
+    if (drawable.getEnableStencil() == standsOnTerrain) {
+        drawable.setEnableStencil(!standsOnTerrain);
+    }
     if (drawable.getDepthType() != mask) {
         drawable.setDepthType(mask);
     }
@@ -136,6 +141,8 @@ OverTerrain overTerrainData(const LayerGroupBase& layerGroup,
                         idLineDEMTexture);
     drawable.setTexture(parameters.terrain->getDepthTexture(context), idLineDepthTexture);
     if (!terrainData) {
+        // Drawn without heights it lies at sea level, under the ground or off where it belongs
+        parameters.terrain->wantDEM(tileID);
         return over;
     }
     over.demCoords = terrainData->demCoords;

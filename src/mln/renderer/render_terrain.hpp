@@ -421,6 +421,16 @@ public:
      */
     std::optional<TerrainData> getTerrainData(const UnwrappedTileID&) const;
 
+    /// 220 a line over terrain whose tile no loaded DEM covers asks for that DEM tile
+    void wantDEM(const UnwrappedTileID& tileID) const { wantedDEMs.insert(tileID); }
+
+    /// The DEM tiles lines asked for since the last call, for the DEM source to load
+    std::vector<UnwrappedTileID> takeWantedDEMs() {
+        std::vector<UnwrappedTileID> out(wantedDEMs.begin(), wantedDEMs.end());
+        wantedDEMs.clear();
+        return out;
+    }
+
     /**
      * @brief The DEM a symbol tile stands its names on: the deepest it has had, never a
      * coarser one. A peak's name read from a coarser ancestor sank behind its mountain and
@@ -662,6 +672,8 @@ private:
     // this, preventing unbounded growth while browsing (previously reached 2GB+)
     static constexpr size_t defaultMaxDEMTextures = 96;
     uint64_t demUpdateCounter = 0;
+    // A road tile from z14 data at z17 has DEM children, never an ancestor, unless one is asked for
+    mutable std::set<UnwrappedTileID> wantedDEMs;
 
     /// getSymbolTerrainData's deepest DEM per symbol tile, and when it was last asked for.
     struct SymbolDEM {

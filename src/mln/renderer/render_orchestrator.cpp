@@ -604,8 +604,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                 layer.evaluatedProperties->collectEvaluatedGlobalStateRefs(refs);
                 return expression::globalStateRefsIntersect(&refs, changedGlobalStateKeys.get());
             }();
-            sourceNeedsRelayout = (sourceNeedsRelayout || hasImageDiff ||
-                                   constantsMaskChanged.contains(layerId) ||
+            sourceNeedsRelayout = (sourceNeedsRelayout || hasImageDiff || constantsMaskChanged.contains(layerId) ||
                                    hasLayoutDifference(layerDiff, layerId) || globalStateRequiresRelayout);
             if (layerIsVisible) {
                 filteredLayersForSource.push_back(layer.evaluatedProperties);
@@ -647,6 +646,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         tileParameters.coverTileLimit = isDemSource ? 0 : coverTileLimit;
         tileParameters.terrainMeshCover = isDemSource ? util::terrainMeshCover() : std::vector<UnwrappedTileID>{};
         tileParameters.alsoCover = isDemSource ? terrainGroundToKnow : std::vector<LatLng>{};
+        tileParameters.alsoLoad = isDemSource ? renderTerrain->takeWantedDEMs() : std::vector<UnwrappedTileID>{};
 
         tileParameters.isUpdateSynchronous = sourceImpl->isUpdateSynchronous();
         // The DEM source additionally keeps the coarser ancestors of its cover that are already
