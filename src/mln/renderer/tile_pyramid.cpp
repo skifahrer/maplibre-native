@@ -258,6 +258,10 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                                   parameters.tileLodMode == TileLodMode::Adaptive;
         int32_t maxZoom = variableZoom ? zoomRange.max : std::min(tileZoom, static_cast<int32_t>(zoomRange.max));
         tileRange = util::TileRange::fromLatLngBounds(*bounds, zoomRange.min, maxZoom);
+        // 227: such a tile is refused below, and looking for stand-ins for it walked parents and
+        // children for every tile of the view past each region's bounds, every frame.
+        util::keepTilesIn(idealTiles, *tileRange);
+        util::keepTilesIn(panTiles, *tileRange);
     }
     auto createTileFn = [&](const OverscaledTileID& tileID) -> Tile* {
         if (tileRange && !tileRange->contains(tileID.canonical)) {

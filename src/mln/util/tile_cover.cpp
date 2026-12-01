@@ -779,6 +779,10 @@ void keepTilesWithin(std::vector<OverscaledTileID>& tiles, double reach, const s
     });
 }
 
+void keepTilesIn(std::vector<OverscaledTileID>& tiles, const TileRange& range) {
+    std::erase_if(tiles, [&](const OverscaledTileID& id) { return !range.contains(id.canonical); });
+}
+
 double nearestPointDistance2(const CanonicalTileID& id, int16_t wrap, const std::array<double, 2>& origin) {
     const double scale = static_cast<double>(1u << id.z);
     const double x0 = static_cast<double>(id.x) / scale + wrap;

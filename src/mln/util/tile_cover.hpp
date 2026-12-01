@@ -5,6 +5,7 @@
 #include <mln/style/types.hpp>
 #include <mln/util/geometry.hpp>
 #include <mln/util/range.hpp>
+#include <mln/util/tile_range.hpp>
 
 #include <array>
 #include <map>
@@ -144,6 +145,9 @@ void keepNearestTiles(std::vector<OverscaledTileID>& tiles, size_t maxTiles, con
 
 /// Drop the tiles that begin farther than `reach` from `origin` (both normalized web-mercator).
 void keepTilesWithin(std::vector<OverscaledTileID>& tiles, double reach, const std::array<double, 2>& origin);
+
+/// 227: drops the tiles a bounded source can never hold, the ones its pyramid refuses.
+void keepTilesIn(std::vector<OverscaledTileID>& tiles, const TileRange& range);
 
 /// Squared distance from `origin` (normalized web-mercator) to the nearest point of the tile.
 double nearestPointDistance2(const CanonicalTileID& id, int16_t wrap, const std::array<double, 2>& origin);
