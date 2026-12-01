@@ -8,12 +8,12 @@ final class HillshadeRowsTests: XCTestCase {
     private static let column = 2276.0
     private static let row = 1408.0
 
-    // 224 bug: on Metal each tile's hillshade was mirrored north to south, a slope shaded where flat
+    /// 224 bug: on Metal each tile's hillshade was mirrored north to south, a slope shaded where flat
     func testTheHillshadeFallsWhereTheSlopeIs() throws {
         let rgba = try pixels(of: snapshot())
         let north = shaded(rgba, rows: 20 ..< 180)
         let south = shaded(rgba, rows: 220 ..< 380)
-        XCTAssertGreaterThan(north, 20_000, "the sloping north half is not shaded")
+        XCTAssertGreaterThan(north, 20000, "the sloping north half is not shaded")
         XCTAssertLessThan(south, north / 10, "the flat south half is shaded: the tile is mirrored")
     }
 
@@ -65,7 +65,9 @@ final class HillshadeRowsTests: XCTestCase {
             for column in 0 ..< image.width {
                 let at = (row * image.width + column) * 4
                 let darkest = min(image.rgba[at], image.rgba[at + 1], image.rgba[at + 2])
-                if darkest < 235 { count += 1 }
+                if darkest < 235 {
+                    count += 1
+                }
             }
         }
         return count
@@ -75,18 +77,18 @@ final class HillshadeRowsTests: XCTestCase {
         let style: [String: Any] = [
             "version": 8,
             "sources": [
-                "dem": ["type": "raster-dem", "tiles": [dem.absoluteString], "tileSize": 256, "maxzoom": 12]
+                "dem": ["type": "raster-dem", "tiles": [dem.absoluteString], "tileSize": 256, "maxzoom": 12],
             ],
             "layers": [
                 ["id": "background", "type": "background", "paint": ["background-color": "#ffffff"]],
                 ["id": "hillshade", "type": "hillshade", "source": "dem",
-                 "paint": ["hillshade-exaggeration": 1, "hillshade-highlight-color": "#ffffff"]]
-            ]
+                 "paint": ["hillshade-exaggeration": 1, "hillshade-highlight-color": "#ffffff"]],
+            ],
         ]
         return try JSONSerialization.data(withJSONObject: style)
     }
 
-    // mapbox terrain-rgb: height = -10000 + (r * 65536 + g * 256 + b) / 10
+    /// mapbox terrain-rgb: height = -10000 + (r * 65536 + g * 256 + b) / 10
     private static func writeNorthSlopeModel(to url: URL) throws {
         let side = 256
         var bytes = [UInt8]()
