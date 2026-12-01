@@ -86,3 +86,36 @@ TEST(HillshadeSlopes, RemadeEdgesMatchAFreshImage) {
     EXPECT_NE(at(fresh, 9, 4)[0], 128) << "the east edge reads the border's rise";
     EXPECT_EQ(at(fresh, 4, 4)[0], 128) << "the middle reads none of it";
 }
+
+// 224 south first is north first upside down, as Metal's render target stored it
+TEST(HillshadeSlopes, SouthFirstIsNorthFirstUpsideDown) {
+    const DEMData dem(terrarium(8, [](uint32_t x, uint32_t y) { return 1000.0 + 7.0 * x * y + 30.0 * y; }),
+                      Tileset::RasterEncoding::Terrarium);
+    const auto north = HillshadeSlopes::make(dem, 14);
+    const auto south = HillshadeSlopes::make(dem, 14, HillshadeSlopes::Rows::SouthFirst);
+    ASSERT_EQ(north.size, south.size);
+    for (uint32_t y = 0; y < north.size.height; y++) {
+        for (uint32_t x = 0; x < north.size.width; x++) {
+            EXPECT_EQ(at(south, x, north.size.height - 1 - y), at(north, x, y)) << x << "," << y;
+        }
+    }
+}
+
+// 224 a backfilled border remade south first lands in the rows it fills, not the north's
+TEST(HillshadeSlopes, RemadeEdgesSouthFirstMatchAFreshImage) {
+    DEMData middle(terrarium(8, [](auto, auto) { return 1000.0; }), Tileset::RasterEncoding::Terrarium);
+    const DEMData below(terrarium(8, [](auto, uint32_t y) { return 1000.0 + 40.0 * y; }),
+                        Tileset::RasterEncoding::Terrarium);
+    constexpr auto rows = HillshadeSlopes::Rows::SouthFirst;
+    auto slopes = HillshadeSlopes::make(middle, 16, rows);
+    middle.backfillBorder(below, 0, 1);
+    HillshadeSlopes::remakeEdges(slopes, middle, 16, rows);
+    const auto fresh = HillshadeSlopes::make(middle, 16, rows);
+    for (uint32_t y = 0; y < fresh.size.height; y++) {
+        for (uint32_t x = 0; x < fresh.size.width; x++) {
+            EXPECT_EQ(at(slopes, x, y), at(fresh, x, y)) << x << "," << y;
+        }
+    }
+    EXPECT_NE(at(fresh, 4, 0)[1], 128) << "the south border's rise is in the first row";
+    EXPECT_EQ(at(fresh, 4, fresh.size.height - 1)[1], 128) << "the north row reads none of it";
+}
