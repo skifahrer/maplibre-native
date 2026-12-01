@@ -41,6 +41,8 @@ CORE_LIMIT = 40 * 60
 
 # 231 what terrain-ios builds and tests on CI, so a Mac's run does the same
 BAZEL_FLAGS = ["--compilation_mode=opt", "--//:renderer=metal", "--features=thin_lto", "--apple_generate_dsym"]
+# 231 bazel's separate XML step segfaults after tests that passed; the test writes it itself
+BAZEL_TEST = ["--test_output=errors", "--noexperimental_split_xml_generation"]
 CORE_ON_IOS = "*TerrainCamera*:*TileCover*:*MeshCover*:*TerrainSourceCover*"
 # 231 paths a 3D change touches: those need the full run, a basic one leaves its simulator tests out
 THREE_D = (
@@ -113,7 +115,7 @@ CHECKS = [
     # 225: CI tests a Mac's pull request no more, so upstream's iOS tests run here too
     Check(
         "unit tests, iOS",
-        ["bazel", "test", "--//:renderer=metal", "//platform/ios/test:ios_test"],
+        ["bazel", "test", *BAZEL_TEST, "--//:renderer=metal", "//platform/ios/test:ios_test"],
         covers=IOS,
         needs="darwin",
         waits=True,
@@ -123,7 +125,7 @@ CHECKS = [
     ),
     Check(
         "unit tests, Riki",
-        ["bazel", "test", "--//:renderer=metal", "//platform/ios/riki-test:riki_test"],
+        ["bazel", "test", *BAZEL_TEST, "--//:renderer=metal", "//platform/ios/riki-test:riki_test"],
         covers=IOS,
         needs="darwin",
         waits=True,
@@ -137,7 +139,7 @@ CHECKS = [
             "bazel",
             "test",
             *BAZEL_FLAGS,
-            "--test_output=errors",
+            *BAZEL_TEST,
             f"--test_env=GTEST_FILTER={CORE_ON_IOS}",
             "//platform/ios/test/core:CppUnitTests",
         ],

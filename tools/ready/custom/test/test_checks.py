@@ -113,6 +113,10 @@ class LikeCiTests(unittest.TestCase):
         for suite in ("TerrainCamera", "TileCover", "MeshCover", "TerrainSourceCover"):
             self.assertIn(f"*{suite}*", filters)
 
+    def test_bazel_writes_the_test_xml_in_the_test(self):
+        for name in ("unit tests, iOS", "unit tests, Riki", "unit tests, core on iOS"):
+            self.assertIn("--noexperimental_split_xml_generation", named(name).command, name)
+
     def test_terrain_drapes_and_shaders_are_3d(self):
         paths = [
             "src/mln/renderer/render_terrain.cpp",
