@@ -281,4 +281,39 @@ TEST(TerrainCachePolicy, ARepaintNamesItsFirstCause) {
     EXPECT_EQ(drapeRepaintCause(true, 14, 14, true, false, true), DrapeRepaint::Far);
     EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, true), DrapeRepaint::Revision);
     EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, false), DrapeRepaint::Tiles);
+    // 236
+    EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, false, true), DrapeRepaint::Data);
+    EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, true, true), DrapeRepaint::Revision);
+    EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, false, false, true), DrapeRepaint::Upgrade);
+    EXPECT_EQ(drapeRepaintCause(true, 14, 14, false, false, false, true, true), DrapeRepaint::Data);
+}
+
+// 236 a layer gaining content or finer tiles is an upgrade; losing them, or the same, is not
+TEST(TerrainCachePolicy, AnUpgradeIsALayerCoveredBetter) {
+    const std::vector<DrapeGroupFallback> before = {{0, -1}, {1, 2}};
+    EXPECT_TRUE(drapeFallbackImproved({{0, 0}, {1, 2}}, before)) << "content arrived";
+    EXPECT_TRUE(drapeFallbackImproved({{0, -1}, {1, 1}}, before)) << "a finer stand-in";
+    EXPECT_FALSE(drapeFallbackImproved(before, before));
+    EXPECT_FALSE(drapeFallbackImproved({{0, -1}, {1, 3}}, before)) << "a coarser stand-in";
+    EXPECT_FALSE(drapeFallbackImproved({{0, 0}}, before)) << "a group came or went";
+}
+
+// 236 6CA3 new data on the same tiles changes the content but not the tiles; a new tile changes both
+TEST(TerrainCachePolicy, TheTilesHashLeavesTheDataOut) {
+    const mln::UnwrappedTileID drape{14, 9100, 5600};
+    DrapeGroupCoverage before(drape, 0);
+    before.addDrawn(drape, 1);
+    DrapeGroupCoverage newData(drape, 0);
+    newData.addDrawn(drape, 2);
+    EXPECT_NE(newData.contentHash(), before.contentHash());
+    EXPECT_EQ(newData.tilesHash(), before.tilesHash());
+
+    DrapeGroupCoverage newTiles(drape, 0);
+    newTiles.addDrawn({15, 18200, 11200}, 1);
+    EXPECT_NE(newTiles.contentHash(), before.contentHash());
+    EXPECT_NE(newTiles.tilesHash(), before.tilesHash());
+
+    DrapeGroupCoverage emptied(drape, 0);
+    emptied.addEmpty(drape);
+    EXPECT_NE(emptied.tilesHash(), before.tilesHash()) << "a tile emptied is a change of tiles";
 }

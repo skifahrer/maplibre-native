@@ -119,8 +119,12 @@ MLN_EXPORT
 @property (readonly, nonatomic) int numDrapeRepaintsForFar;
 /// Of those, the drapes re-rendered as a draped layer's style changed, a total
 @property (readonly, nonatomic) int numDrapeRepaintsForRevision;
-/// Of those, the drapes re-rendered as their tiles or the data on them changed, a total
+/// Of those, the drapes re-rendered as the tiles under them changed, a total
 @property (readonly, nonatomic) int numDrapeRepaintsForTiles;
+/// Of those, the drapes re-rendered as the same tiles got new data, a total
+@property (readonly, nonatomic) int numDrapeRepaintsForData;
+/// Of those, the drapes re-rendered as a layer gained content or finer tiles under them, a total
+@property (readonly, nonatomic) int numDrapeRepaintsForUpgrade;
 /// Terrain drape targets made, total over all the frames
 @property (readonly, nonatomic) int numDrapeTargetsMade;
 /// Terrain drape targets freed as their tile left the cover or changed size, a total

@@ -142,6 +142,8 @@ protected:
         /// tiles or their data change - a tile loading, unloading, getting new data or emptied,
         /// or an integer-zoom crossing.
         std::size_t contentHash = 0;
+        /// 236 contentHash without the data on the tiles, to tell new tiles from new data
+        std::size_t tilesHash = 0;
         /// The style revision of each draped layer group where it covers this target, in the order
         /// of `groups` (0 for a group with no revision, or one that covers nothing here). Part of
         /// contentHash. A change here is a genuine change of look (an app animating a draped

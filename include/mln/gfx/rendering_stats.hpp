@@ -107,6 +107,10 @@ struct RenderingStats {
     int numDrapeRepaintsForFar = 0;
     int numDrapeRepaintsForRevision = 0;
     int numDrapeRepaintsForTiles = 0;
+    /// 236 the same tiles under the drape with new data on them
+    int numDrapeRepaintsForData = 0;
+    /// 236 a layer gained content or finer tiles under the drape
+    int numDrapeRepaintsForUpgrade = 0;
 
     /// 197 Drape targets made, and freed as their tile left the cover or resized; totals
     int numDrapeTargetsMade = 0;
