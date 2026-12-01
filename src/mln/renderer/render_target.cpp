@@ -290,7 +290,9 @@ void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, Pai
                     }
                 }
             }
+            // isChildOf holds a z0 tile as its own child
             const bool finer = ownDrawn && drawable.getTileID() &&
+                               drawable.getTileID()->toUnwrapped() != *drapeTileID &&
                                drawable.getTileID()->toUnwrapped().isChildOf(*drapeTileID);
             drawable.setEnabled(drawable.getEnabled() && overlaps && !finer);
         });
