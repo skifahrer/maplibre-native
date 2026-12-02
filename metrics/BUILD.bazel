@@ -40,3 +40,15 @@ filegroup(
         "//expression-test:__pkg__",
     ],
 )
+
+# 238 TerrainSecondMap renders two of the terrain render tests from the iOS core tests' bundle
+filegroup(
+    name = "terrain-second-map-files",
+    srcs = glob([
+        "integration/render-tests/terrain/heatmap/style.json",
+        "integration/render-tests/terrain/center-clamped-to-ground/style.json",
+        "integration/tiles/number/**",
+        "integration/tiles/terrain-shading/**",
+    ]),
+    visibility = ["//platform/ios/test/core:__pkg__"],
+)

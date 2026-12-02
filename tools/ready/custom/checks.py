@@ -43,7 +43,7 @@ CORE_LIMIT = 40 * 60
 BAZEL_FLAGS = ["--compilation_mode=opt", "--//:renderer=metal", "--features=thin_lto", "--apple_generate_dsym"]
 # 231 bazel's separate XML step segfaults after tests that passed; the test writes it itself
 BAZEL_TEST = ["--test_output=errors", "--noexperimental_split_xml_generation"]
-CORE_ON_IOS = "*TerrainCamera*:*TileCover*:*MeshCover*:*TerrainSourceCover*"
+CORE_ON_IOS = "*TerrainCamera*:*TileCover*:*MeshCover*:*TerrainSourceCover*:*TerrainSecondMap*"
 # 231 paths a 3D change touches: those need the full run, a basic one leaves its simulator tests out
 THREE_D = (
     "*terrain*",
