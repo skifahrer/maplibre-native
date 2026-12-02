@@ -98,11 +98,6 @@ int32_t coveringZoomLevel(double z, style::SourceType type, uint16_t tileSize) n
 /// a tilted camera is magnified on screen, and drawn from tiles at the view's zoom it blurs.
 uint8_t nearDetailLevels() noexcept;
 
-/// The terrain mesh's last cover, which its DEM source loads instead of a cover of its own: a mesh
-/// tile merged to fit the tile budget needs the DEM tile at its own level. Empty without terrain.
-std::vector<UnwrappedTileID> terrainMeshCover();
-void setTerrainMeshCover(std::vector<UnwrappedTileID> cover);
-
 std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
                                         uint8_t z,
                                         const Range<uint8_t> zoomRange,

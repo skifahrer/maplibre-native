@@ -93,6 +93,8 @@ MLN_EXPORT
 
 /// Total texture memory
 @property (readonly, nonatomic) int memTextures;
+/// Of that, what raster layers' tile textures hold
+@property (readonly, nonatomic) long long memRasterTextures;
 /// Total buffer memory
 @property (readonly, nonatomic) int memBuffers;
 /// Total index buffer memory
@@ -109,6 +111,22 @@ MLN_EXPORT
 
 /// Terrain drape targets re-rendered, total over all the frames
 @property (readonly, nonatomic) int numDrapeTargetsRendered;
+/// Of those, the drapes never painted before, a total
+@property (readonly, nonatomic) int numDrapeRepaintsNew;
+/// Of those, the drapes re-rendered as the camera crossed an integer zoom, a total
+@property (readonly, nonatomic) int numDrapeRepaintsForZoom;
+/// Of those, the drapes re-rendered as they turned far or near, a total
+@property (readonly, nonatomic) int numDrapeRepaintsForFar;
+/// Of those, the drapes re-rendered as a draped layer's style changed, a total
+@property (readonly, nonatomic) int numDrapeRepaintsForRevision;
+/// Of those, the drapes re-rendered as the tiles under them changed, a total
+@property (readonly, nonatomic) int numDrapeRepaintsForTiles;
+/// Of those, the drapes re-rendered as the same tiles got new data, a total
+@property (readonly, nonatomic) int numDrapeRepaintsForData;
+/// Of those, the drapes re-rendered as a layer gained content or finer tiles under them, a total
+@property (readonly, nonatomic) int numDrapeRepaintsForUpgrade;
+/// Drapes kept, not re-rendered, as only the level of detail under them changed, a total
+@property (readonly, nonatomic) int numDrapeDetailKept;
 /// Terrain drape targets made, total over all the frames
 @property (readonly, nonatomic) int numDrapeTargetsMade;
 /// Terrain drape targets freed as their tile left the cover or changed size, a total

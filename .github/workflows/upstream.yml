@@ -4,7 +4,8 @@ name: upstream
 # request from it into master whose terrain-ios run tests that merge. Nothing merges on its own.
 on:
   schedule:
-    - cron: "23 2 * * *"
+    # 225: 01:23 CET, so a Mac's queue and the tests end before morning
+    - cron: "23 0 * * *"
   workflow_dispatch:
 
 permissions:
@@ -137,6 +138,8 @@ jobs:
             pr=$(GH_TOKEN=${PUSH_TOKEN:-$GH_TOKEN} gh pr create -R "$GITHUB_REPOSITORY" \
                    --base master --head "$sync" --title "$TITLE" \
                    --body "Booking. @skifahrer" | grep -o '[0-9]*$')
+            gh pr edit "$pr" -R "$GITHUB_REPOSITORY" --add-label workflow \
+              || echo "::warning::#$pr: no \`workflow\` label; run tools/ready/ready.py --paint"
             gh pr edit "$pr" -R "$GITHUB_REPOSITORY" --title "$pr $TITLE" --body "$UPSTREAM's \`${BRANCHES// /\` and \`}\` with \`master\` merged in, on \`$sync\`. It follows all of them as they move.
 
           The \`terrain-ios\` status builds that merge and runs upstream's iOS tests and ours on a simulator, again each time one moves. Merge only when it is green on the head.

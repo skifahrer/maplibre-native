@@ -196,6 +196,7 @@ void Texture2D::createMetalTexture() {
             stats.numCreatedTextures++;
             stats.numActiveTextures++;
             stats.memTextures += heldBytes();
+            if (isRasterTile()) stats.memRasterTextures += heldBytes();
         });
     }
 }
@@ -217,6 +218,7 @@ void Texture2D::destroyMetalTexture() noexcept {
     context.threadSafeAccessRenderingStats([&](gfx::RenderingStats& stats) {
         stats.numActiveTextures--;
         stats.memTextures -= heldBytes();
+        if (isRasterTile()) stats.memRasterTextures -= heldBytes();
     });
 }
 

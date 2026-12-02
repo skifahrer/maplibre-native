@@ -27,12 +27,12 @@ DEMData& HillshadeBucket::getDEMData() {
 
 void HillshadeBucket::makeSlopes(uint8_t zoom) {
     slopesZoom = zoom;
-    slopes = std::make_shared<PremultipliedImage>(HillshadeSlopes::make(demdata, zoom));
+    slopes = std::make_shared<PremultipliedImage>(HillshadeSlopes::make(demdata, zoom, slopeRows));
 }
 
 void HillshadeBucket::remakeSlopeEdges() {
     if (!slopes) return;
-    HillshadeSlopes::remakeEdges(*slopes, demdata, slopesZoom);
+    HillshadeSlopes::remakeEdges(*slopes, demdata, slopesZoom, slopeRows);
     slopesChanged = true;
 }
 

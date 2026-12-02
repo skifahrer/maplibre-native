@@ -4,6 +4,7 @@
 python3 tools/ready/test/test_ready.py
 """
 
+import colorsys
 import hashlib
 import importlib
 import os
@@ -11,12 +12,14 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 branch = importlib.import_module("branch")
 core = importlib.import_module("core")
 ready = importlib.import_module("ready")
+states = importlib.import_module("states")
 
 BY = branch.AUTHOR
 GOOD_BODY = "Before ready: tools/ready.py --mark\n\nOpens the store in memory.\n\n@skifahrer\n"
@@ -29,6 +32,10 @@ class JudgingTests(unittest.TestCase):
         self.assertIsNone(branch.branch_fault("bug/buildings-stand-at-zoom-17"))
         # 3538 a hang fix books on a hang branch
         self.assertIsNone(branch.branch_fault("hang/tones-off-main"))
+        # 3981 bugfix/ beside bug/, and docs/ and plan/ as before
+        for kind in ("bugfix", "docs", "plan"):
+            with self.subTest(kind):
+                self.assertIsNone(branch.branch_fault(f"{kind}/the-store-opens"))
         for wrong in ("master", "main", "", "claude/fix-things", "bug/", "buildings"):
             with self.subTest(wrong):
                 self.assertIsNotNone(branch.branch_fault(wrong))
@@ -91,8 +98,29 @@ class JudgingTests(unittest.TestCase):
         self.assertEqual(len(branch.pull_request_faults(3199, "The store opens", GOOD_BODY)), 1)
         no_mention = GOOD_BODY.replace("@skifahrer", "")
         self.assertEqual(len(branch.pull_request_faults(3199, "3199 The store opens", no_mention)), 1)
+        self.assertEqual(len(branch.pull_request_faults(3199, "3199 Generated with Claude", GOOD_BODY)), 1)
+
+    # 3955 Claude in the description is named, and the pull request can still be ready
+    def test_claude_in_the_description_is_a_warning(self):
         named = GOOD_BODY.replace("@skifahrer", "🤖 Generated with [Claude Code](https://claude.com)\n\n@skifahrer")
-        self.assertEqual(len(branch.pull_request_faults(3199, "3199 The store opens", named)), 1)
+        self.assertEqual(branch.pull_request_faults(3199, "3199 The store opens", named), [])
+        # 3958 a mention of Claude no longer warns
+        self.assertEqual(branch.pull_request_warnings(named, "mac"), [])
+
+    # 3955 a cloud PR keeps its session's link, which alone is no warning; 3958 or its id alone
+    def test_a_cloud_description_keeps_its_session(self):
+        # 3976 the PR's place label decides, not the machine ready runs on
+        self.assertEqual(branch.place_of([{"name": "mac"}, {"name": "done-full"}]), "mac")
+        self.assertEqual(branch.place_of(["local"]), "mac")
+        self.assertIsNone(branch.place_of(["cloud", "mac"]))
+        session = GOOD_BODY.replace("@skifahrer", "Session: https://claude.ai/code/session_01J3\n\n@skifahrer")
+        self.assertEqual(branch.pull_request_warnings(session, "cloud"), [])
+        bare = GOOD_BODY.replace("@skifahrer", "Session: session_01J3\n\n@skifahrer")
+        self.assertEqual(branch.pull_request_warnings(bare, "cloud"), [])
+        other = GOOD_BODY.replace("@skifahrer", "Session: https://example.com/session_01J3\n\n@skifahrer")
+        self.assertEqual(len(branch.pull_request_warnings(other, "cloud")), 1)
+        self.assertEqual(branch.pull_request_warnings(GOOD_BODY, "mac"), [])
+        self.assertEqual(len(branch.pull_request_warnings(GOOD_BODY, "cloud")), 1)
 
     # 3728 the next agent learns from the first line what to run before ready
     def test_a_description_starts_with_the_checks_to_run_before_ready(self):
@@ -117,23 +145,31 @@ class JudgingTests(unittest.TestCase):
         self.assertEqual(branch.label_faults([{"name": "local"}, {"name": "mac"}]), [])
         self.assertEqual(len(branch.label_faults(["cloud", "local"])), 1)
 
-    # 3889 the missing label is named for where this machine is
+    # 3968 a PR a workflow opened says so, and is still one place
+    def test_workflow_is_a_place(self):
+        self.assertEqual(branch.label_faults(["workflow"]), [])
+        self.assertEqual(len(branch.label_faults(["workflow", "cloud"])), 1)
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "CLAUDE_CODE_REMOTE": "true"}):
+            self.assertEqual(branch.booked_here(), "workflow")
+
+    # 3889 the missing label is named for where this machine is; 3968 whether CI runs it or not
     def test_a_missing_label_names_the_one_for_this_machine(self):
         self.assertIn("`cloud`", branch.label_faults(None, here="cloud")[0].split(":")[-1])
-        saved = os.environ.get("CLAUDE_CODE_REMOTE")
-        try:
-            os.environ["CLAUDE_CODE_REMOTE"] = "true"
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "CLAUDE_CODE_REMOTE": "true"}):
             self.assertEqual(branch.booked_here(), "cloud")
-            del os.environ["CLAUDE_CODE_REMOTE"]
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "CLAUDE_CODE_REMOTE": ""}):
             self.assertEqual(branch.booked_here(), "mac")
-        finally:
-            if saved is not None:
-                os.environ["CLAUDE_CODE_REMOTE"] = saved
 
-    # 3745 the footer the GitHub tools add names Claude as well
+    # 3745 the footer the GitHub tools add names Claude as well; 3958 which no longer warns
     def test_the_github_tools_footer_names_claude(self):
         footer = "It opens.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n\n@skifahrer"
-        self.assertEqual(len(branch.pull_request_faults(3199, "3199 It opens", "Before ready: x\n\n" + footer)), 1)
+        self.assertEqual(branch.pull_request_warnings("Before ready: x\n\n" + footer, "mac"), [])
+
+    # 3955 the footer the GitHub tools put after the mention does not hide it
+    def test_a_footer_after_the_mention_is_no_fault(self):
+        footer = "\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n"
+        self.assertEqual(branch.pull_request_faults(3199, "3199 The store opens", GOOD_BODY + footer), [])
+        self.assertEqual(len(branch.pull_request_faults(3199, "3199 The store opens", "Before ready: x" + footer)), 2)
         self.assertTrue(branch.NAMES_CLAUDE.search("Generated by [Claude Code]"))
 
     def test_a_booking_description_is_not_ready(self):
@@ -305,7 +341,17 @@ class SharedTests(unittest.TestCase):
     # 3843 the shared files are the core, the parts and these tests; a repo's own go in custom/
     def test_the_shared_files_are_these(self):
         names = [os.path.relpath(path, HERE) for path in shared_files()]
-        expected = ["branch.py", "build.py", "core.py", "lint.py", "ready.py", "test/test_ready.py", "unit.py"]
+        expected = [
+            "WORKFLOW.md",
+            "branch.py",
+            "build.py",
+            "core.py",
+            "lint.py",
+            "ready.py",
+            "states.py",
+            "test/test_ready.py",
+            "unit.py",
+        ]
         self.assertEqual(names, expected)
 
     # 3728 every repo carries its own checks beside the shared ones
@@ -326,7 +372,8 @@ def shared_files():
     found = []
     for folder, folders, files in os.walk(HERE):
         folders[:] = sorted(name for name in folders if name not in ("custom", "__pycache__"))
-        found += [os.path.join(folder, name) for name in sorted(files) if name.endswith(".py")]
+        # 3971 the workflow the shared rules lean on is held to the hash with the code
+        found += [os.path.join(folder, name) for name in sorted(files) if name.endswith((".py", ".md"))]
     return sorted(found, key=lambda path: os.path.relpath(path, HERE))
 
 
@@ -408,34 +455,249 @@ class MarkTests(unittest.TestCase):
     def setUp(self):
         self.asked = []
         self.failing = set()
-        self.saved = core.run, ready.shutil.which
+        self.finished = []
+        self.saved = core.run, ready.shutil.which, states.finish
         core.run = lambda command, **_: self.asked.append(command[1:3]) or (int(command[2] in self.failing), "")
         ready.shutil.which = lambda _name: "/usr/bin/gh"
+        states.finish = lambda number, label: self.finished.append((number, label)) or 0
 
     def tearDown(self):
-        core.run, ready.shutil.which = self.saved
+        core.run, ready.shutil.which, states.finish = self.saved
 
     # 3889
     def test_a_draft_is_marked_ready_then_labelled(self):
-        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "basic"), 0)
-        self.assertEqual(self.asked, [["pr", "ready"], ["pr", "edit"]])
+        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "done-basic"), 0)
+        self.assertEqual((self.asked, self.finished), ([["pr", "ready"]], [("7", "done-basic")]))
 
-    # 3889 a PR the basic run marked is only labelled `full` by the full one
+    # 3889 a PR the basic run marked is only labelled `done-full` by the full one
     def test_a_ready_pull_request_is_only_labelled(self):
-        self.assertEqual(ready.mark({"number": 7, "isDraft": False}, "full"), 0)
-        self.assertEqual(self.asked, [["pr", "edit"]])
+        self.assertEqual(ready.mark({"number": 7, "draft": False}, "done-full"), 0)
+        self.assertEqual((self.asked, self.finished), ([], [("7", "done-full")]))
 
-    # 3889 a repo without the label gets it, and the PR is labelled again
-    def test_a_missing_label_is_made_first(self):
-        self.failing = {"edit"}
-        ready.mark({"number": 7, "isDraft": False}, "full")
-        self.assertEqual(self.asked, [["pr", "edit"], ["label", "create"], ["pr", "edit"]])
+    # 3955 a cloud session's gh cannot `gh pr ready`, so its proxy's REST marks it
+    def test_a_cloud_session_marks_ready_over_rest(self):
+        self.failing = {"ready"}
+        # 3968 a cloud session, not a workflow, whichever runs the test
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "CLAUDE_CODE_REMOTE": "true"}):
+            self.assertEqual(ready.mark({"number": 7, "draft": True}, "done-basic"), 0)
+        self.assertEqual(self.asked, [["pr", "ready"], ["api", "-X"]])
+        self.assertEqual(self.finished, [("7", "done-basic")])
 
     # 3889 without gh both are left to do by hand, by name
     def test_without_gh_it_is_left_by_hand(self):
         ready.shutil.which = lambda _name: None
-        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "basic"), 0)
+        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "done-basic"), 0)
+        self.assertEqual((self.asked, self.finished), ([], []))
+
+
+class StateTests(unittest.TestCase):
+    """3955 a pull request is in one state, its label in a palette from red to green."""
+
+    def setUp(self):
+        self.asked = []
+        self.labels = []
+        self.saved = core.run, states.shutil.which
+        states.shutil.which = lambda _name: "/usr/bin/gh"
+
+        def run(command, **_):
+            self.asked.append(command[2:])
+            listing = command[2:3] == ["repos/{owner}/{repo}/issues/7/labels"] and "--jq" in command
+            return 0, "\n".join(self.labels) if listing else ""
+
+        core.run = run
+
+    def tearDown(self):
+        core.run, states.shutil.which = self.saved
+
+    def deleted(self):
+        return [asked[2].rsplit("/", 1)[-1] for asked in self.asked if asked[:2] == ["-X", "DELETE"]]
+
+    # 3955 red first, green last; 3980 every state its own colour, and none passes for done
+    def test_the_palette_runs_from_red_to_green(self):
+        def hue(name):
+            red, green, blue = (int(states.colour(name)[at : at + 2], 16) / 255 for at in (0, 2, 4))
+            return colorsys.rgb_to_hls(red, green, blue)[0] * 360
+
+        self.assertEqual(states.LABELS[0][0], "blocked")
+        self.assertEqual(states.LABELS[-1][0], "done-full")
+        self.assertAlmostEqual(hue("blocked"), 0, delta=1)
+        self.assertEqual(len(states.HUES), len(states.NAMES))
+        for name in states.NAMES:
+            with self.subTest(name):
+                self.assertFalse(90 <= hue(name) <= 160, "a state as green as done")
+        for name in ("done-basic", "done-full"):
+            self.assertAlmostEqual(hue(name), 122, delta=5)
+        self.assertEqual(len({states.colour(name) for name, _ in states.LABELS}), len(states.LABELS))
+        steps = [h if h <= 90 else 450 - h for h in map(hue, states.NAMES)]
+        self.assertEqual(steps, sorted(steps), "the states step from red towards green in order")
+
+    # 3968 where a PR was booked has a colour of its own: cloud light blue, a Mac near white
+    def test_the_places_have_their_colours(self):
+        self.assertEqual(states.colour("cloud"), "a5d8ff")
+        self.assertEqual(states.colour("mac"), states.colour("local"))
+        self.assertEqual(states.colour("workflow"), "d0d7de")
+        self.assertEqual({name for name, _ in states.PLACES}, {"cloud", "mac", "local", "workflow"})
+
+    # 3968 painting renames `basic` and `full`, so the PRs that carry them keep them
+    def test_an_old_mark_is_renamed(self):
+        core.run = lambda command, **_: (
+            self.asked.append(command[2:]) or (int(command[4:5] == ["repos/{owner}/{repo}/labels/done-full"]), "")
+        )
+        self.assertEqual(states.paint("done-full"), 0)
+        renamed = self.asked[-1]
+        self.assertEqual(renamed[:3], ["-X", "PATCH", "repos/{owner}/{repo}/labels/full"])
+        self.assertIn("new_name=done-full", renamed)
+
+    # 3968 painting reaches every state, mark and place
+    def test_painting_reaches_every_label(self):
+        states.paint_all()
+        painted = {asked[2].rsplit("/", 1)[-1] for asked in self.asked}
+        self.assertEqual(len(painted), len(states.EVERY))
+        self.assertIn("workflow", painted)
+
+    # 3955 the states the rules name, every one with a label
+    def test_every_state_is_named(self):
+        named = {"booked", "investigating", "coding", "coded", "testing", "benchmarking", "ready", "ready running"}
+        named |= {"bug fixing", "waiting for mac", "waiting for ci", "blocked"}
+        self.assertEqual(set(states.NAMES), named)
+        self.assertNotIn("cloud", states.NAMES)
+        self.assertNotIn("mac", states.NAMES)
+
+    # 3955 moving takes the state before off and leaves cloud, mac and the marks
+    def test_a_move_takes_the_state_before_off(self):
+        self.labels = ["cloud", "booked", "investigating", "done-basic"]
+        self.assertEqual(states.move(7, "coding"), 0)
+        self.assertIn(["repos/{owner}/{repo}/issues/7/labels", "-f", "labels[]=coding"], self.asked)
+        self.assertEqual(self.deleted(), ["booked", "investigating"])
+
+    # 3955 a state with a space is a path of its own
+    def test_a_state_with_a_space_is_quoted(self):
+        self.labels = ["ready running"]
+        states.move(7, "waiting for mac")
+        self.assertEqual(self.deleted(), ["ready%20running"])
+        self.assertIn("repos/{owner}/{repo}/labels/waiting%20for%20mac", [asked[2] for asked in self.asked])
+
+    # 3955 a label the repo lacks is made in its colour
+    def test_a_missing_label_is_made_in_its_colour(self):
+        core.run = lambda command, **_: self.asked.append(command[2:]) or (int("PATCH" in command), "")
+        states.paint("coded")
+        made = self.asked[-1]
+        self.assertEqual(made[:3], ["repos/{owner}/{repo}/labels", "-f", "name=coded"])
+        self.assertIn(f"color={states.colour('coded')}", made)
+
+    # 3976 clearing takes every state off and nothing else
+    def test_clearing_takes_only_the_states_off(self):
+        self.labels = ["mac", "ready", "done-full"]
+        self.assertEqual(states.clear(7), 0)
+        self.assertEqual(self.deleted(), ["ready"])
+        self.assertTrue(states.marked(["done-basic"]))
+        self.assertFalse(states.marked(["cloud", "ready"]))
+
+    # 3955 marking leaves no state on
+    def test_finishing_takes_every_state_off(self):
+        self.labels = ["mac", "ready running", "done-basic"]
+        self.assertEqual(states.finish(7, "done-full"), 0)
+        self.assertEqual(self.deleted(), ["ready%20running"])
+
+    def test_an_unknown_state_is_refused(self):
+        with self.assertRaises(ValueError):
+            states.move(7, "done")
+
+    # 3955 without gh it is said, not done
+    def test_without_gh_the_move_is_left_by_hand(self):
+        states.shutil.which = lambda _name: None
+        self.assertEqual(states.move(7, "coding"), 0)
         self.assertEqual(self.asked, [])
+
+    # 3955 two states at once are named, and stop nothing
+    def test_two_states_at_once_are_a_warning(self):
+        self.assertEqual(states.state_warnings(["cloud", "coding"]), [])
+        self.assertEqual(len(states.state_warnings(["coding", "testing"])), 1)
+        # 3976 a Mac's PR waiting for a Mac is named
+        self.assertEqual(len(states.state_warnings(["mac", "waiting for mac"], "mac")), 1)
+        self.assertEqual(states.state_warnings(["cloud", "waiting for mac"], "cloud"), [])
+
+
+class RunStateTests(unittest.TestCase):
+    """3955 a whole run says it is running, then how it ended, on the pull request's labels."""
+
+    def setUp(self):
+        self.moves = []
+        self.saved = (
+            states.move,
+            states.clear,
+            branch.check,
+            branch.default_branch,
+            branch.changed_paths,
+            core.load_custom,
+            core.verdict,
+            ready.mark,
+        )
+        states.move = lambda number, state: self.moves.append((number, state)) or 0
+        self.cleared = []
+        states.clear = lambda number: self.cleared.append(number) or 0
+        self.labels = ["cloud"]
+        branch.check = lambda *_: {"number": 7, "draft": True, "labels": self.labels}
+        branch.default_branch = lambda: "master"
+        branch.changed_paths = lambda _base: ["README.md"]
+        core.load_custom = lambda: None
+        self.status = 0
+        core.verdict = lambda _report: self.status
+        ready.mark = lambda request, label: self.moves.append((request["number"], label)) or 0
+
+    def tearDown(self):
+        (
+            states.move,
+            states.clear,
+            branch.check,
+            branch.default_branch,
+            branch.changed_paths,
+            core.load_custom,
+            core.verdict,
+            ready.mark,
+        ) = self.saved
+
+    def test_each_ending_leaves_its_state(self):
+        for status, state in ((0, "ready"), (1, "bug fixing"), (2, "waiting for mac")):
+            with self.subTest(state), mock.patch.object(core, "PLATFORM", "linux"):
+                self.moves, self.status = [], status
+                self.assertEqual(ready.main([]), status)
+                self.assertEqual(self.moves, [(7, "ready running"), (7, state)])
+
+    # 3976 a Mac that leaves checks leaves them for CI: a Mac never waits for a Mac
+    def test_a_mac_leaves_what_it_cannot_run_to_ci(self):
+        self.status = 2
+        with mock.patch.object(core, "PLATFORM", "darwin"):
+            ready.main([])
+        self.assertEqual(self.moves, [(7, "ready running"), (7, "waiting for ci")])
+        self.assertEqual(states.after_run(1, "darwin"), "bug fixing")
+
+    # 3976 a PR marked done that passes again keeps no state, a failing one says so
+    def test_a_marked_pull_request_that_passes_keeps_no_state(self):
+        self.labels = [{"name": "mac"}, {"name": "done-full"}]
+        self.assertEqual(ready.main([]), 0)
+        self.assertEqual((self.moves, self.cleared), ([(7, "ready running")], [7]))
+        self.moves, self.cleared, self.status = [], [], 1
+        ready.main([])
+        self.assertEqual((self.moves, self.cleared), ([(7, "ready running"), (7, "bug fixing")], []))
+
+    def test_marking_leaves_the_mark_instead(self):
+        self.assertEqual(ready.main(["--basic", "--mark"]), 0)
+        self.assertEqual(self.moves, [(7, "ready running"), (7, "done-basic")])
+
+    def test_a_part_alone_or_a_request_from_a_file_labels_nothing(self):
+        ready.main(["--lint"])
+        ready.main(["--request", "pr.json"])
+        self.assertEqual(self.moves, [])
+
+    def test_a_state_is_set_alone(self):
+        self.assertEqual(ready.parse(["--state", "coding"]).state, "coding")
+        with self.assertRaises(SystemExit):
+            ready.parse(["--state", "coding", "--mark"])
+        with self.assertRaises(SystemExit):
+            ready.parse(["--state", "done"])
+        self.assertEqual(ready.main(["--state", "testing", "--pr", "9"]), 0)
+        self.assertEqual(self.moves, [(9, "testing")])
 
 
 if __name__ == "__main__":
