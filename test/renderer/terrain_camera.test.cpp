@@ -14,6 +14,7 @@
 #include <mln/style/layers/fill_layer.hpp>
 #include <mln/style/layers/raster_layer.hpp>
 #include <mln/style/sources/geojson_source.hpp>
+#include <mln/renderer/render_terrain.hpp>
 #include <mln/style/style.hpp>
 #include <mln/style/terrain.hpp>
 #include <mln/util/constants.hpp>
@@ -2291,6 +2292,27 @@ const char* hillshadeTerrainStyle = R"STYLE({
   "layers": [{"id": "shade", "type": "hillshade", "source": "dem"}]
 })STYLE";
 
+const char* linesTerrainStyle = R"STYLE({
+  "version": 8,
+  "sources": {
+    "dem": {
+      "type": "raster-dem",
+      "tiles": ["http://example.com/{z}-{x}-{y}.png"],
+      "encoding": "mapbox",
+      "maxzoom": 2,
+      "tileSize": 64
+    },
+    "grid": {"type": "geojson", "data": {"type": "MultiLineString", "coordinates": [
+      [[-180, 47.2], [180, 47.2]], [[-180, 47.3], [180, 47.3]], [[-180, 47.4], [180, 47.4]],
+      [[11.3, -80], [11.3, 80]], [[11.4, -80], [11.4, 80]], [[11.5, -80], [11.5, 80]]]}}
+  },
+  "terrain": {"source": "dem", "exaggeration": 1.0},
+  "layers": [
+    {"id": "land", "type": "background", "paint": {"background-color": "white"}},
+    {"id": "grid", "type": "line", "source": "grid", "paint": {"line-color": "red", "line-width": 3}}
+  ]
+})STYLE";
+
 const char* noTerrainStyle = R"STYLE({
   "version": 8,
   "sources": {
@@ -2328,7 +2350,7 @@ TEST(TerrainCounters, DrapeTargetsAreMadeAndFreedWithTheCover) {
     EXPECT_EQ(gone.numDrapeTargetsFreed, shown.numDrapeTargetsMade) << "terrain off keeps targets";
 }
 
-// 197 a frame adds a mesh per surface tile, and a depth pass a depth mesh per tile
+// 201 a frame adds a mesh of its own grid per surface tile, and a depth pass a depth mesh per tile
 TEST(TerrainCounters, TerrainVerticesFollowTheTilesDrawn) {
     TerrainCameraTest test;
     const auto before = renderFrames(test, 8);
@@ -2338,7 +2360,42 @@ TEST(TerrainCounters, TerrainVerticesFollowTheTilesDrawn) {
     const auto after = renderFrames(test, 1);
     const int64_t added = after.numTerrainVertices - before.numTerrainVertices;
     ASSERT_GT(added, 0) << "a frame drew no terrain vertices";
-    EXPECT_EQ(added % after.numTerrainTiles, 0) << "the vertices are not whole meshes per tile";
+    const int64_t coarsest = RenderTerrain::buildMesh(32, TerrainSkirtLength::Auto).vertexCount;
+    const int64_t finest = RenderTerrain::buildMesh(128, TerrainSkirtLength::Auto).vertexCount;
+    EXPECT_GE(added, after.numTerrainTiles * coarsest) << "a tile drew less than the coarsest mesh";
+    EXPECT_LE(added, after.numTerrainTiles * (finest + coarsest)) << "a tile drew more than its mesh and depth";
+}
+
+// 202 2CA1 a view moved away and back finds its drapes kept, so it makes no new target
+TEST(TerrainCounters, MovingBackMakesNoDrapeTarget) {
+    TerrainCameraTest test;
+    const auto first = renderFrames(test, 8);
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{-30.0, -120.0}));
+    const auto away = renderFrames(test, 8);
+    ASSERT_GT(away.numDrapeTargetsMade, first.numDrapeTargetsMade) << "the far view made no target";
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{47.2692, 11.4041}));
+    const auto back = renderFrames(test, 8);
+    EXPECT_EQ(back.numDrapeTargetsMade, away.numDrapeTargetsMade) << "moving back made new targets";
+}
+
+// 203 4CA1 drapes far below the view leave out the lines, so they draw less
+TEST(TerrainCounters, FarDrapesLeaveOutLines) {
+    const auto drawCalls = [](uint8_t levels) {
+        TerrainCameraTest test;
+        test.map.getStyle().loadJSON(linesTerrainStyle);
+        test.map.jumpTo(CameraOptions().withZoom(6.0).withPitch(70.0));
+        test.map.setFarDrapeLevels(levels);
+        return renderFrames(test, 12).totalDrawCalls;
+    };
+    EXPECT_LT(drawCalls(1), drawCalls(0));
+}
+
+// 203 4CA1 the far drapes' levels are the map's to set, and 0, every layer everywhere, by default
+TEST(TerrainCounters, FarDrapeLevelsAreTheMaps) {
+    TerrainCameraTest test;
+    EXPECT_EQ(test.map.getFarDrapeLevels(), 0);
+    test.map.setFarDrapeLevels(3);
+    EXPECT_EQ(test.map.getFarDrapeLevels(), 3);
 }
 
 // 197 the worker makes the slopes, so a hillshade over terrain draws no prepare pass

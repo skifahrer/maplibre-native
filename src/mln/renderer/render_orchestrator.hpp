@@ -175,6 +175,9 @@ public:
 
     RenderTerrain* getRenderTerrain() const { return renderTerrain.get(); }
 
+    const std::vector<UnwrappedTileID>& getTerrainMeshCover() const { return terrainMeshCover; }
+    void setTerrainMeshCover(std::vector<UnwrappedTileID> cover) { terrainMeshCover = std::move(cover); }
+
     gfx::RenderingStats::FrameRenderedFeaturesMap&& moveFrameRenderedFeatures() {
         return std::move(frameRenderedFeatures);
     }
@@ -233,6 +236,8 @@ private:
     std::unordered_map<std::string, std::unique_ptr<RenderLayer>> renderLayers;
     RenderLight renderLight;
     std::unique_ptr<RenderTerrain> renderTerrain;
+    // the last frame's mesh, which this renderer's DEM source loads in the next
+    std::vector<UnwrappedTileID> terrainMeshCover;
 
     CrossTileSymbolIndex crossTileSymbolIndex;
     PlacementController placementController;

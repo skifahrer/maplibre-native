@@ -292,6 +292,7 @@ TEST(RasterDEMTile, TheWorkerMakesTheSlopes) {
 }
 
 // 196 a backfill remakes the slopes' edges from the new border and marks them for upload
+// 224 in the bucket's own row order, which Metal has south first
 TEST(RasterDEMTile, BackfillRemakesTheSlopesEdges) {
     RasterDEMTileTest test;
     RasterDEMTile tile(OverscaledTileID(1, 0, 0), "testSource", test.tileParameters, test.tileset);
@@ -311,7 +312,7 @@ TEST(RasterDEMTile, BackfillRemakesTheSlopesEdges) {
     tile.backfillBorder(right, DEMTileNeighbors::Right);
 
     EXPECT_TRUE(bucket->slopesChanged);
-    const auto fresh = HillshadeSlopes::make(bucket->getDEMData(), 1);
+    const auto fresh = HillshadeSlopes::make(bucket->getDEMData(), 1, HillshadeBucket::slopeRows);
     ASSERT_EQ(bucket->slopes->bytes(), fresh.bytes());
     EXPECT_TRUE(std::equal(fresh.data.get(), fresh.data.get() + fresh.bytes(), bucket->slopes->data.get()));
     EXPECT_FALSE(std::equal(before.data.get(), before.data.get() + before.bytes(), fresh.data.get()));

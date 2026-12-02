@@ -164,6 +164,7 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
         if (bucket.hasData()) {
             if (!bucket.texture2d) {
                 if (auto tex = context.createTexture2D()) {
+                    tex->countAsRasterTile();
                     if (bucket.astc) {
                         tex->setFormat(bucket.astc->format, gfx::TextureChannelDataType::UnsignedByte);
                         tex->upload(bucket.astc->blocks.data(), bucket.astc->size);
@@ -349,6 +350,12 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
                         return false;
                     }
 
+                    // Uploaded and its bucket's geometry unchanged since: rebuilding its attributes
+                    // would only remake its vertex arrays, every frame for every tile of every layer
+                    if (drawable.getAttributeUpdateTime() &&
+                        !bucket.sharedVertices->isModifiedAfter(drawable.createTime)) {
+                        return true;
+                    }
                     gfx::UniqueDrawableBuilder none;
                     if (!geometryChanged && !buildVertexData(none, &drawable, bucket)) {
                         // Masking changed, need to rebuild this tile

@@ -122,6 +122,10 @@ public:
     /// Frames in a row this target was deferred by the drape budget.
     uint32_t getFramesHeld() const { return framesHeld; }
 
+    /// 203 A far drape draws only the groups drawn in far drapes; a change draws it again.
+    void setFar(bool value);
+    bool isFar() const { return far; }
+
 protected:
     void renderDrapedLayerGroups(RenderOrchestrator&, PaintParameters&);
 
@@ -138,6 +142,8 @@ protected:
         /// tiles or their data change - a tile loading, unloading, getting new data or emptied,
         /// or an integer-zoom crossing.
         std::size_t contentHash = 0;
+        /// 236 contentHash without the data on the tiles, to tell new tiles from new data
+        std::size_t tilesHash = 0;
         /// The style revision of each draped layer group where it covers this target, in the order
         /// of `groups` (0 for a group with no revision, or one that covers nothing here). Part of
         /// contentHash. A change here is a genuine change of look (an app animating a draped
@@ -151,6 +157,8 @@ protected:
         /// part of sameContentAs: the drape cache must not re-render on paint changes
         /// (matches maplibre-gl-js). See computeDrapeCoverage.
         uint64_t propertiesEpoch = 0;
+        /// 203 Drawn as a far drape, without the groups left to near ones.
+        bool far = false;
 
         /// Whether this would draw exactly what `other` already did.
         /// The paint-property epoch is deliberately NOT part of this: any paint transition
@@ -159,7 +167,8 @@ protected:
         /// panning (measured ~4x overdraw / 11fps -> 1x / 44fps once removed). gl-js keys its
         /// terrain RTT cache on tile coverage + zoom, never on paint changes.
         bool sameContentAs(const DrapeCoverage& other) const {
-            return totalGroups == other.totalGroups && contentHash == other.contentHash && zoom == other.zoom;
+            return totalGroups == other.totalGroups && contentHash == other.contentHash && zoom == other.zoom &&
+                   far == other.far;
         }
         /// Whether this would draw less than `other`: no layer group improved, and at least one
         /// lost its content or fell back to a coarser ancestor. Compared per group, not summed
@@ -167,12 +176,19 @@ protected:
         bool worseThan(const DrapeCoverage& other) const {
             return terrain::drapeFallbackStrictlyWorse(groups, other.groups);
         }
+        /// 237 Whether this differs from `other` only in the level of detail of complete tiles
+        bool onlyDetailFrom(const DrapeCoverage& other) const {
+            return totalGroups == other.totalGroups && zoom == other.zoom && far == other.far &&
+                   tilesHash != other.tilesHash && !revisionChangedFrom(other) &&
+                   terrain::drapeOnlyDetailChanged(groups, other.groups);
+        }
         /// Whether a layer group's style revision changed between `other` and this.
         bool revisionChangedFrom(const DrapeCoverage& other) const {
             return terrain::drapeRevisionChanged(groupRevisions, other.groupRevisions);
         }
     };
     DrapeCoverage computeDrapeCoverage(RenderOrchestrator&, const PaintParameters&) const;
+    void countRepaint(terrain::DrapeRepaint);
 
     gfx::Context& context;
     std::unique_ptr<gfx::OffscreenTexture> offscreenTexture;
@@ -206,6 +222,7 @@ protected:
     // a never-rendered target is always rendered to avoid showing a blank tile.
     bool hasRenderedContent = false;
     uint32_t framesHeld = 0;
+    bool far = false;
 
 public:
     void setRenderOnce(bool value) { renderOnce = value; }

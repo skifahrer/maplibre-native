@@ -279,18 +279,28 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         terrain->prepareSource(orchestrator);
         const std::set<UnwrappedTileID> demTileIDs = terrain->computeMeshCover(state, updateParameters);
         const auto sides = drapeSides(*terrain, demTileIDs, state, updateParameters->terrainLoadMode);
+        uint8_t nearestZoom = 0;
+        for (const auto& id : demTileIDs) {
+            nearestZoom = std::max(nearestZoom, id.canonical.z);
+        }
+        std::size_t coverTexels = 0;
         for (const auto& id : demTileIDs) {
             texturePool.createRenderTarget(context, id, renderTreeParameters.backgroundColor, sides.at(id));
+            texturePool.getRenderTarget(id)->setFar(
+                isFarDrape(id.canonical.z, nearestZoom, farDrapeLevels(updateParameters->farDrapeLevels)));
+            coverTexels += std::size_t{sides.at(id)} * sides.at(id);
         }
+        // Targets leaving the cover stay in a reserve, so turning back finds them drawn
+        const std::size_t texelBudget = drapeTexelBudget(updateParameters->terrainLoadMode);
         context.renderingStats().numDrapeTargetsFreed += static_cast<int>(
-            texturePool.removeStaleRenderTargets(demTileIDs));
+            texturePool.removeStaleRenderTargets(demTileIDs, keptDrapeTexels(texelBudget, coverTexels)));
         frameDrapeTargetCount = demTileIDs.size();
         // Hand the exact cover to RenderTerrain so its mesh matches this pool
         terrain->setFrameMeshCover(demTileIDs);
         // ...and to the DEM source, which loads the levels the mesh is drawn at.
-        util::setTerrainMeshCover({demTileIDs.begin(), demTileIDs.end()});
+        orchestrator.setTerrainMeshCover({demTileIDs.begin(), demTileIDs.end()});
     } else {
-        util::setTerrainMeshCover({});
+        orchestrator.setTerrainMeshCover({});
         drapesHeldBack.clear();
         drapeGrowthHeldBack = false;
         // The pool persists across frames, so release the drape targets when
@@ -938,12 +948,14 @@ std::map<UnwrappedTileID, uint32_t> Renderer::Impl::drapeSides(const RenderTerra
     wanted.reserve(tiles.size());
     std::size_t texels = 0;
     for (const auto& id : tiles) {
-        const double edge = terrain.screenEdge(id, state) * pixelRatio;
+        // a tile under a tipped camera reaches past the screen; texels beyond it are never seen
+        const double screen = std::max(state.getSize().width, state.getSize().height);
+        const double edge = std::min(terrain.screenEdge(id, state), screen) * pixelRatio;
         auto side = static_cast<uint32_t>(std::ceil(edge / drapeTileSize)) * drapeTileSize;
         side = std::clamp(side, drapeTileSize, maxDrapeSide);
-        uint32_t current = 0;
-        if (const auto target = texturePool.getRenderTarget(id)) {
-            current = target->getTexture()->getSize().width;
+        // A kept target counts as current, so a tile coming back keeps it rather than regrowing
+        const uint32_t current = texturePool.sideOf(id);
+        if (current) {
             // A size changes only by two steps, so a pan does not remake textures each frame;
             // one held back still grows to what it wants.
             if (!drapesHeldBack.contains(id) && side + 2 * drapeTileSize > current &&

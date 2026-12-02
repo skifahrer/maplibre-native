@@ -82,6 +82,8 @@ struct RenderingStats {
 
     /// Total texture memory (int64_t: terrain scenes can track more than 2GB)
     int64_t memTextures = 0;
+    /// Of that, what raster layers' tile textures hold, on Metal and Vulkan
+    int64_t memRasterTextures = 0;
     /// Total buffer memory
     int memBuffers = 0;
     /// Total index buffer memory
@@ -99,10 +101,28 @@ struct RenderingStats {
     /// Number of terrain drape targets actually re-rendered this frame (cache
     /// misses); panning a static terrain scene should keep this at 0
     int numDrapeTargetsRendered = 0;
+    /// 230 The drapes re-rendered, by cause; totals adding up to numDrapeTargetsRendered
+    int numDrapeRepaintsNew = 0;
+    int numDrapeRepaintsForZoom = 0;
+    int numDrapeRepaintsForFar = 0;
+    int numDrapeRepaintsForRevision = 0;
+    int numDrapeRepaintsForTiles = 0;
+    /// 236 the same tiles under the drape with new data on them
+    int numDrapeRepaintsForData = 0;
+    /// 236 a layer gained content or finer tiles under the drape
+    int numDrapeRepaintsForUpgrade = 0;
+    /// 237 Drapes kept as only the level of detail under them changed; a total
+    int numDrapeDetailKept = 0;
 
     /// 197 Drape targets made, and freed as their tile left the cover or resized; totals
     int numDrapeTargetsMade = 0;
     int numDrapeTargetsFreed = 0;
+    /// 209 Drape targets remade because their tile's size on screen changed; a total
+    int numDrapeTargetsResized = 0;
+    /// 209 Texels of the drape targets re-rendered, a measure of their fill; a total
+    int64_t drapeTexelsRendered = 0;
+    /// 213 Drawables whose vertex attributes and bindings an upload rebuilt; a total
+    int numAttributeBuilds = 0;
     /// 197 Hillshade prepare passes drawn, one DEM tile's slopes each; a total
     int numHillshadePrepares = 0;
     /// 197 Terrain mesh vertices the surface and depth passes drew; a total

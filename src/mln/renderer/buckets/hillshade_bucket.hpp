@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/geometry/dem_data.hpp>
+#include <mln/geometry/hillshade_slopes.hpp>
 #include <mln/gfx/index_buffer.hpp>
 #include <mln/gfx/vertex_buffer.hpp>
 #include <mln/renderer/bucket.hpp>
@@ -46,6 +47,14 @@ public:
     /// (re)loads or a neighbour backfills the border, not per frame. Kept separate from the
     /// hillshade prepare texture, which needs NEAREST filtering where this needs Linear.
     std::shared_ptr<gfx::Texture2D> colorReliefDEMTexture;
+
+    /// 224: Metal's hillshade draw flips Y for the prepare pass's target, which Metal stores
+    /// south first; the slopes are stored the same way, so the flip holds for both.
+#if MLN_RENDER_BACKEND_METAL
+    static constexpr auto slopeRows = HillshadeSlopes::Rows::SouthFirst;
+#else
+    static constexpr auto slopeRows = HillshadeSlopes::Rows::NorthFirst;
+#endif
 
     /// The slopes the hillshade draws from, made on the tile worker; null where they were not.
     std::shared_ptr<PremultipliedImage> slopes;

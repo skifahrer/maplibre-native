@@ -26,6 +26,7 @@ struct Sampler {
     const uint8_t* pixels;
     const std::array<float, 4>& unpack;
     float scale;
+    HillshadeSlopes::Rows rows;
 
     // The shader decodes every texel as it is, no-data included, so this does too.
     float height(int32_t x, int32_t y) const {
@@ -38,7 +39,8 @@ struct Sampler {
         const float a = height(x - 1, y - 1), b = height(x, y - 1), c = height(x + 1, y - 1);
         const float d = height(x - 1, y), f = height(x + 1, y);
         const float g = height(x - 1, y + 1), h = height(x, y + 1), i = height(x + 1, y + 1);
-        uint8_t* out = slopes.data.get() + (static_cast<size_t>(row) * slopes.size.width + column) * 4;
+        const uint32_t stored = rows == HillshadeSlopes::Rows::SouthFirst ? slopes.size.height - 1 - row : row;
+        uint8_t* out = slopes.data.get() + (static_cast<size_t>(stored) * slopes.size.width + column) * 4;
         out[0] = encoded(((c + f + f + i) - (a + d + d + g)) * scale);
         out[1] = encoded(((g + h + h + i) - (a + b + b + c)) * scale);
         out[2] = 255;
@@ -46,16 +48,16 @@ struct Sampler {
     }
 };
 
-Sampler samplerOf(const DEMData& dem, uint8_t zoom) {
-    return {dem, dem.getImage()->data.get(), dem.getUnpackVector(), slopeScale(dem, zoom)};
+Sampler samplerOf(const DEMData& dem, uint8_t zoom, HillshadeSlopes::Rows rows) {
+    return {dem, dem.getImage()->data.get(), dem.getUnpackVector(), slopeScale(dem, zoom), rows};
 }
 
 } // namespace
 
-PremultipliedImage HillshadeSlopes::make(const DEMData& dem, uint8_t zoom) {
+PremultipliedImage HillshadeSlopes::make(const DEMData& dem, uint8_t zoom, Rows rows) {
     const auto side = static_cast<uint32_t>(dem.dim + 2);
     PremultipliedImage slopes({side, side});
-    const auto sampler = samplerOf(dem, zoom);
+    const auto sampler = samplerOf(dem, zoom, rows);
     for (uint32_t row = 0; row < side; row++) {
         for (uint32_t column = 0; column < side; column++) {
             sampler.write(slopes, column, row);
@@ -64,13 +66,13 @@ PremultipliedImage HillshadeSlopes::make(const DEMData& dem, uint8_t zoom) {
     return slopes;
 }
 
-void HillshadeSlopes::remakeEdges(PremultipliedImage& slopes, const DEMData& dem, uint8_t zoom) {
+void HillshadeSlopes::remakeEdges(PremultipliedImage& slopes, const DEMData& dem, uint8_t zoom, Rows rows) {
     const auto side = static_cast<uint32_t>(dem.dim + 2);
     if (slopes.size.width != side || slopes.size.height != side) {
-        slopes = make(dem, zoom);
+        slopes = make(dem, zoom, rows);
         return;
     }
-    const auto sampler = samplerOf(dem, zoom);
+    const auto sampler = samplerOf(dem, zoom, rows);
     for (uint32_t along = 0; along < side; along++) {
         for (const uint32_t across : {0u, 1u, side - 2, side - 1}) {
             sampler.write(slopes, along, across);
