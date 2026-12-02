@@ -11,6 +11,8 @@ final class RenderingStatsTimesTests: TerrainMapTestCase {
     private var drapeCost: (resized: Int32, texels: Int64) = (0, 0)
     /// 226 the bytes raster tiles' textures hold, beside every texture's
     private var textureBytes: (raster: Int64, all: Int) = (0, 0)
+    /// 230 6CA3 the drape re-renders, summed over their causes
+    private var repaintsByCause: Int32 = 0
 
     func mapViewDidFinishRenderingFrame(_: MLNMapView, fullyRendered _: Bool,
                                         renderingStats: MLNRenderingStats)
@@ -20,6 +22,10 @@ final class RenderingStatsTimesTests: TerrainMapTestCase {
                     renderingStats.numDrapeTargetsRendered, renderingStats.numTerrainVertices)
         drapeCost = (renderingStats.numDrapeTargetsResized, renderingStats.drapeTexelsRendered)
         textureBytes = (renderingStats.memRasterTextures, Int(renderingStats.memTextures))
+        repaintsByCause = renderingStats.numDrapeRepaintsNew + renderingStats.numDrapeRepaintsForZoom
+            + renderingStats.numDrapeRepaintsForFar + renderingStats.numDrapeRepaintsForRevision
+            + renderingStats.numDrapeRepaintsForTiles + renderingStats.numDrapeRepaintsForData
+            + renderingStats.numDrapeRepaintsForUpgrade
     }
 
     /// 142 after a few frames the GPU has a time, and neither is a second or more
@@ -71,6 +77,8 @@ final class RenderingStatsTimesTests: TerrainMapTestCase {
         XCTAssertLessThanOrEqual(drapeCost.resized, counters.made, "more targets resized than made")
         XCTAssertGreaterThanOrEqual(drapeCost.texels, Int64(counters.drapes) * 512 * 512,
                                     "a painted drape counted fewer texels than the smallest target has")
+        // 230 6CA3
+        XCTAssertEqual(repaintsByCause, counters.drapes, "the causes do not add up to the re-renders")
     }
 
     /// 226 raster tiles' textures are counted apart, whole tiles of RGBA, and let go with their source

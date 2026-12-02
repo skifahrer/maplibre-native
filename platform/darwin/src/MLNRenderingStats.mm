@@ -89,6 +89,14 @@
   _stencilClears = stats.stencilClears;
   _stencilUpdates = stats.stencilUpdates;
   _numDrapeTargetsRendered = stats.numDrapeTargetsRendered;
+  _numDrapeRepaintsNew = stats.numDrapeRepaintsNew;
+  _numDrapeRepaintsForZoom = stats.numDrapeRepaintsForZoom;
+  _numDrapeRepaintsForFar = stats.numDrapeRepaintsForFar;
+  _numDrapeRepaintsForRevision = stats.numDrapeRepaintsForRevision;
+  _numDrapeRepaintsForTiles = stats.numDrapeRepaintsForTiles;
+  _numDrapeRepaintsForData = stats.numDrapeRepaintsForData;
+  _numDrapeRepaintsForUpgrade = stats.numDrapeRepaintsForUpgrade;
+  _numDrapeDetailKept = stats.numDrapeDetailKept;
   _numDrapeTargetsMade = stats.numDrapeTargetsMade;
   _numDrapeTargetsFreed = stats.numDrapeTargetsFreed;
   _numDrapeTargetsResized = stats.numDrapeTargetsResized;

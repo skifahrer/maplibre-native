@@ -184,6 +184,9 @@ RenderTarget::DrapeCoverage RenderTarget::computeDrapeCoverage(RenderOrchestrato
         std::size_t groupHash = group.contentHash();
         util::hash_combine(groupHash, layerHash);
         coverage.contentHash += groupHash;
+        std::size_t groupTiles = group.tilesHash();
+        util::hash_combine(groupTiles, layerHash);
+        coverage.tilesHash += groupTiles;
         coverage.groups.push_back(fallback);
         // The layer's style revision: an app animating a draped layer (a line-gradient
         // reveal) changes its look without changing which tiles cover the target. Counted only
@@ -200,6 +203,33 @@ RenderTarget::DrapeCoverage RenderTarget::computeDrapeCoverage(RenderOrchestrato
         coverage.groupRevisions.push_back(revisionHash);
     });
     return coverage;
+}
+
+void RenderTarget::countRepaint(const terrain::DrapeRepaint cause) {
+    auto& stats = context.renderingStats();
+    switch (cause) {
+        case terrain::DrapeRepaint::New:
+            stats.numDrapeRepaintsNew++;
+            break;
+        case terrain::DrapeRepaint::Zoom:
+            stats.numDrapeRepaintsForZoom++;
+            break;
+        case terrain::DrapeRepaint::Far:
+            stats.numDrapeRepaintsForFar++;
+            break;
+        case terrain::DrapeRepaint::Revision:
+            stats.numDrapeRepaintsForRevision++;
+            break;
+        case terrain::DrapeRepaint::Upgrade:
+            stats.numDrapeRepaintsForUpgrade++;
+            break;
+        case terrain::DrapeRepaint::Tiles:
+            stats.numDrapeRepaintsForTiles++;
+            break;
+        case terrain::DrapeRepaint::Data:
+            stats.numDrapeRepaintsForData++;
+            break;
+    }
 }
 
 void RenderTarget::setFar(const bool value) {
@@ -240,6 +270,13 @@ void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, Pai
     // the drape placement by PaintParameters::clipMatrixForTile.
     std::vector<std::pair<gfx::Drawable*, bool>> savedEnabled;
     visitDrapedGroups(visitForward, [&](LayerGroupBase& layerGroup) {
+        // 237 a layer with this target's own tile drawn draws it alone, not the finer tiles on it:
+        // those come and go as the camera turns, and drawing them repainted the drape each time
+        bool ownDrawn = false;
+        static_cast<TileLayerGroup&>(layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
+            ownDrawn = ownDrawn || (drawable.getEnabled() && drawable.getTileID() &&
+                                    drawable.getTileID()->toUnwrapped() == *drapeTileID);
+        });
         static_cast<TileLayerGroup&>(layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
             savedEnabled.emplace_back(&drawable, drawable.getEnabled());
             bool overlaps = false;
@@ -253,7 +290,11 @@ void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, Pai
                     }
                 }
             }
-            drawable.setEnabled(drawable.getEnabled() && overlaps);
+            // isChildOf holds a z0 tile as its own child
+            const bool finer = ownDrawn && drawable.getTileID() &&
+                               drawable.getTileID()->toUnwrapped() != *drapeTileID &&
+                               drawable.getTileID()->toUnwrapped().isChildOf(*drapeTileID);
+            drawable.setEnabled(drawable.getEnabled() && overlaps && !finer);
         });
     });
 
@@ -352,6 +393,16 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
             return RenderResult::Skipped;
         }
 
+        // 237 A complete drape whose tiles swapped for children or a parent as the camera turned
+        // keeps its texture, taking the new tiles as what it baked, so their next data repaints.
+        if (coverage.onlyDetailFrom(bakedCoverage)) {
+            bakedCoverage = coverage;
+            bakedSignature = targetSignature;
+            holdingForContent = false;
+            context.renderingStats().numDrapeDetailKept++;
+            return RenderResult::Skipped;
+        }
+
         // Otherwise the content did change. Keep what is already baked when the new
         // content would be strictly worse (fewer draped layers with content, or
         // coarser ancestor fallbacks): while browsing, a tile's content briefly
@@ -389,6 +440,14 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         }
 
         framesHeld = 0;
+        countRepaint(terrain::drapeRepaintCause(bakedCoverage.totalGroups >= 0,
+                                                coverage.zoom,
+                                                bakedCoverage.zoom,
+                                                coverage.far,
+                                                bakedCoverage.far,
+                                                coverage.revisionChangedFrom(bakedCoverage),
+                                                coverage.tilesHash == bakedCoverage.tilesHash,
+                                                terrain::drapeFallbackImproved(coverage.groups, bakedCoverage.groups)));
         bakedCoverage = coverage;
         bakedSignature = targetSignature;
         holdingForContent = false;

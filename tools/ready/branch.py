@@ -8,7 +8,7 @@ import shutil
 import core
 import states
 
-KINDS = ("feature", "bug", "hang", "perf", "plan", "docs", "dependency", "chore")
+KINDS = ("feature", "bug", "bugfix", "hang", "perf", "plan", "docs", "dependency", "chore")
 AUTHOR = "skifahrer <generator@mydevelops.com>"
 SUBJECT = re.compile(r"^[a-z]+: (\d+) \S")
 BOOKING = "chore: book ticket"
@@ -21,7 +21,7 @@ BEFORE_READY = "Before ready:"
 REQUEST_FIELDS = "number,title,body,mergeable,isDraft,state,labels"
 # 3955 the session a cloud PR was booked in, which its description keeps; 3958 its link or its id
 SESSION = re.compile(r"^Session: (?:https://claude\.ai/code/)?session_\w+\s*$", re.MULTILINE)
-WHERE = ("cloud", "mac")
+WHERE = ("cloud", "mac", "workflow")
 # 3891 `local`, the other repos' word for a Mac, counts as `mac`
 SAME_PLACE = {"local": "mac"}
 
@@ -85,15 +85,18 @@ def pull_request_faults(number, title, body):
     return faults
 
 
-def pull_request_warnings(body, here=None):
+def pull_request_warnings(body, place):
     """What ready names in the description without stopping: a cloud PR's session missing."""
-    if (here or booked_here()) == "cloud" and not SESSION.search(body):
+    if place == "cloud" and not SESSION.search(body):
         return ["the description keeps no `Session:` line with the cloud session's link or id"]
     return []
 
 
 def booked_here():
-    """The label a PR booked on this machine carries: a cloud session sets CLAUDE_CODE_REMOTE."""
+    """The label a PR booked on this machine carries: GitHub Actions and a cloud session say so."""
+    # 3968 a workflow may run Claude too, so GITHUB_ACTIONS is asked first
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return "workflow"
     return "cloud" if os.environ.get("CLAUDE_CODE_REMOTE") == "true" else "mac"
 
 
@@ -102,14 +105,22 @@ def label_names(labels):
     return {label["name"] if isinstance(label, dict) else label for label in labels or []}
 
 
+def place_of(labels):
+    """Where the PR says it was booked, by its one place label, or None."""
+    found = {SAME_PLACE.get(name, name) for name in label_names(labels)} & set(WHERE)
+    return found.pop() if len(found) == 1 else None
+
+
 def label_faults(labels, here=None):
     """A PR carries one of WHERE: where it was booked, which may not be where ready runs."""
     found = {SAME_PLACE.get(name, name) for name in label_names(labels)} & set(WHERE)
     if len(found) == 1:
         return []
     if found:
-        return ["the PR is labelled both `cloud` and `mac`: keep the one for where it was booked"]
-    return [f"the PR has no `cloud` or `mac` (or `local`) label: one booked here is `{here or booked_here()}`"]
+        return [f"the PR is labelled {' and '.join(sorted(found))}: keep the one for where it was booked"]
+    return [
+        f"the PR has no `cloud`, `mac` (or `local`) or `workflow` label: one booked here is `{here or booked_here()}`"
+    ]
 
 
 def default_branch():
@@ -182,7 +193,9 @@ def check(report, base, given=None):
             pull_request_faults(request["number"], request["title"], body) + label_faults(request.get("labels")),
             f"#{request['number']}",
         )
-        for warning in pull_request_warnings(body) + states.state_warnings(label_names(request.get("labels"))):
+        for warning in pull_request_warnings(
+            body, place_of(request.get("labels")) or booked_here()
+        ) + states.state_warnings(label_names(request.get("labels")), place_of(request.get("labels"))):
             report.warn("pull request's words", warning)
     report.judge("commits", commit_faults(commits_on_branch(base)))
     return request

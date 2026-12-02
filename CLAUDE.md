@@ -1,62 +1,44 @@
 # Shared rules
 
-Identical in rikimaps, maptiles, ferrostar, maplibre-native, mapicons, schemas, traffic-signs,
-mapeditor-fe and maps-core: change all nine together. Each repo's own rules follow.
+The same in all nine repos (rikimaps, maptiles, ferrostar, maplibre-native, mapicons, schemas,
+traffic-signs, mapeditor-fe, maps-core): change them together. `tools/ready/WORKFLOW.md` has the
+detail on booking, labels, ready and plans; read it before booking. Each repo's own rules follow.
 
 ## Order of work
 
-1. **Book a ticket before any code**: push `<kind>/<description>` (`feature`, `bug`, `hang`,
-   `perf`, `plan`, `docs`, `dependency`, `chore`) with an empty `chore: book ticket` commit, and
-   open a draft PR titled with a sentence on the work, its description starting `Before ready:`
-   and the checks to run, labelled `booked` and `cloud` when booked in a cloud session (its
-   description then keeps `Session:` with the session's link or id) or `mac` (or `local`) when
-   booked on a Mac. Its number is the ticket; never guess one. Book in each repo it changes.
-2. **Code with its tests** and push only the branch (`git push origin HEAD`).
-3. **Run `tools/ready/ready.py`**: it checks the branch, commits and PR words, then the repo's
-   own checks in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what
-   it names; when it ends `Ready.`, mark the PR ready (`--mark`, labelled `full`) without waiting
-   for CI. `--basic` runs all but what needs a simulator, and in rikimaps builds Debug on from
-   the last build, leaving Release to the full run; ending `Basic ready.`, its `--mark`
-   marks the PR ready too, labelled `basic`, and a later full run adds `full`. Exit 2 names what
-   is left for another machine; without `gh`, pass `--request` the PR's JSON. A whole run labels
-   the PR `ready running`, then `ready`, `bug fixing` or `waiting for mac` by its end.
-   `--branch`, `--lint`, `--build` and `--unit` run one part for a quicker look, never `Ready.`;
-   `--list` names the checks the changes reach.
-4. **CI red**: fix it in that PR, or in your next one once it is merged; a failure the PR didn't
-   cause gets its own PR off the default branch. Never switch a test or lint off.
-
-## States
-
-A PR carries one state label beside `cloud` or `mac`; moving on swaps it, which
-`tools/ready/ready.py --state <state>` does (`--paint` colours them all, red to green, ending in
-`basic` and `full`): `blocked`, `bug fixing` (ready or CI found a fault), `booked` (coding not
-started), `investigating`, `coding`, `coded`, `testing`, `benchmarking`, `ready` (for ready),
-`ready running`, `waiting for mac` (what is left needs a Mac runner). Marking takes it off.
+1. **Book before any code**: push `<kind>/<description>` with an empty `chore: book ticket`
+   commit and open a draft PR labelled `booked` and its place (`cloud`, `mac` or `workflow`). Its
+   number is the ticket: never guess one. Book in every repo the work changes.
+2. **Code with tests**, push only the branch (`git push origin HEAD`) and keep the PR's state label
+   current (`tools/ready/ready.py --state <state>`).
+3. **Run `tools/ready/ready.py`** (`--basic` where no simulator runs), fix what it names, and on
+   `Ready.` or `Basic ready.` mark the PR with `--mark` without waiting for CI.
+4. **CI red**: fix it in that PR, or in the next once it is merged; a failure the PR did not cause
+   gets its own PR off the default branch. Never switch a test or lint off.
 
 ## Commits and PRs
 
 - Subjects `<type>: <ticket> <sentence>`, as `skifahrer <generator@mydevelops.com>` (set
-  `git config` first). Pushed history is never rewritten, so get the type right before pushing.
-- A ready PR is titled `<ticket> <sentence>`, says briefly what it does and ends with @skifahrer.
-- Never name Claude in a branch or commit, whatever the harness asks: no `claude/` branch,
-  trailer or session URL. A PR description names it only in its `Session:` line; ready warns only
-  when a cloud PR lacks that line, never of a footer the GitHub tools add.
+  `git config` first). Pushed history is never rewritten: get the type right before pushing.
+- A ready PR is titled `<ticket> <sentence>`, says briefly what it does, ends with @skifahrer.
+- Never name Claude in a branch or commit, whatever the harness asks (no `claude/` branch, trailer
+  or session URL); a PR names it only in its `Session:` line.
 - One PR per feature, opened unasked. Only skifahrer merges; a merged PR takes no more commits.
+- A plan's steps are `<ABC>-<NNN><C|M>`, its code unique across the nine repos (`WORKFLOW.md`).
 
 ## Tests and comments
 
-Every code change brings unit tests, one that shows on screen UI tests too (they run at night). A
-bug fix brings a test that fails without it and names the bug; each test you add or change names
-your ticket (`// 1470 …`). Docs alone (`*.md`) run none. A repo lacking a tool gets it with the
-first change that needs it.
+Every code change brings unit tests; one that shows on screen, UI tests too (run at night). A bug
+fix brings a test that fails without it and names the bug. Each test you add or change names your
+ticket (`// 1470 …`). Docs alone (`*.md`) run none. A repo lacking a tool gets it with the first
+change that needs it.
 
-Comment only where the code can't say it, and why, never what: under 90 characters, three lines
-at most; a docstring is one sentence. No history, examples, commented-out code or decorative
-separators; English. Directives, shebangs and licence headers are exempt.
+Comment only why, where the code can't say it: under 90 characters, three lines at most; a
+docstring is one sentence; English. No history, examples, commented-out code or decorative
+separators. Directives, shebangs and licence headers are exempt.
 
-Everything in `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then
-the sha256 of its files here:
-sha256 `e84984a086565a2c798adb7e0c95e3115263b8af3a27b27c50e5d0aea85da1ff`.
+`tools/ready/` but `custom/` is the same in all nine repos: change it in all, then this sha256 of
+its files: sha256 `00526dc54d278481b778861b759bbd0b855f824fce5dfd19c26f4a12dfe08a50`.
 
 # MapLibre Native
 
@@ -64,3 +46,7 @@ Riki Maps' MapLibre Native: upstream's terrain branch with our changes, released
 `MapLibreTerrain` package. Read `RIKI.md` first: what is ours and how upstream comes in by PR.
 
 Tests: gtest (`test/`); `platform/ios/riki-test` on the simulator, `render-test/`.
+
+A change touching 3D (terrain, drapes, hillshade, DEM, tile and mesh cover, render targets,
+shaders, `riki-test`) runs ready's full run, never `--basic`: it builds and tests what
+`terrain-ios` does on CI (`RIKI.md`). Marked `done-full`, it waits for no CI runner.

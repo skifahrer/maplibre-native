@@ -41,13 +41,28 @@ class WhereTests(unittest.TestCase):
 class MacStatusTests(unittest.TestCase):
     """225: a Mac's pull request is green only once ready's full run passed on its head."""
 
+    # 233 ready's basic run labels it `done-basic`, which leaves it waiting
     def test_waits_without_full(self):
-        self.assertEqual(terrain_ios.mac_status(["mac", "basic"], "synchronize"), ("pending", terrain_ios.WAITING, False))
+        self.assertEqual(terrain_ios.mac_status(["mac", "done-basic"], "synchronize"), ("pending", terrain_ios.WAITING, False))
 
     def test_full_labelled_is_green(self):
         self.assertEqual(terrain_ios.mac_status(["mac", "full"], "labeled"), ("success", terrain_ios.TESTED, False))
 
+    def test_done_full_labelled_is_green(self):
+        """231: ready marks a pull request `done-full` now."""
+        self.assertEqual(
+            terrain_ios.mac_status(["mac", "done-full"], "labeled"), ("success", terrain_ios.TESTED, False)
+        )
+
+    def test_a_push_after_done_full_takes_it_off(self):
+        """231: a push after the mark leaves its head untested."""
+        self.assertEqual(
+            terrain_ios.mac_status(["local", "done-full"], "synchronize"), ("pending", terrain_ios.STALE, True)
+        )
+
+    # 233 a push after `done-full` takes it off as it did `full`
     def test_a_push_after_full_takes_it_off(self):
+        self.assertEqual(terrain_ios.mac_status(["mac", "done-full"], "synchronize"), ("pending", terrain_ios.STALE, True))
         self.assertEqual(terrain_ios.mac_status(["mac", "full"], "synchronize"), ("pending", terrain_ios.STALE, True))
 
     def test_plan_prints_what_the_workflow_reads(self):
