@@ -7,6 +7,7 @@
 #include <mln/test/stub_file_source.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/io.hpp>
+#include <mln/util/ktx2_image.hpp>
 #include <mln/util/run_loop.hpp>
 
 #include <gtest/gtest.h>
@@ -95,9 +96,12 @@ TEST(RasterBucket, ReleasesDecodedImageAfterTextureCreated) {
     EXPECT_EQ(baseline, RasterBucket::getHeldImageBytes());
 }
 
-// 205 A KTX2 tile draws its photo, as ASTC blocks or RGBA, and lets go of them.
+// 205 A KTX2 tile draws its photo, as ASTC blocks or RGBA, lets go of them, and the raster texture
+// bytes count the blocks it holds.
 TEST(RasterBucket, AKTX2TileDrawsAndReleasesItsBlocks) {
-    for (const char* name : {"halves-uastc", "halves-xuastc6"}) {
+    // The fixtures are 8 × 8 texels: 2 × 2 blocks of 4 × 4 or of 6 × 6, 16 bytes each.
+    const char* const files[] = {"halves-uastc", "halves-xuastc6"};
+    for (const char* name : files) {
         SCOPED_TRACE(name);
         const size_t baseline = RasterBucket::getHeldImageBytes();
         {
@@ -124,7 +128,10 @@ TEST(RasterBucket, AKTX2TileDrawsAndReleasesItsBlocks) {
         })STYLE");
             map.jumpTo(CameraOptions().withCenter(LatLng{0.0, 0.0}).withZoom(0.0));
 
-            const auto image = frontend.render(map).image;
+            const auto rendered = frontend.render(map);
+            const auto& image = rendered.image;
+            EXPECT_EQ(util::astcTextures() ? int64_t{2 * 2 * 16} : int64_t{8 * 8 * 4},
+                      rendered.stats.memRasterTextures);
             const auto at = [&](uint32_t x, uint32_t y) {
                 return image.data.get() + (y * 256 + x) * 4;
             };
