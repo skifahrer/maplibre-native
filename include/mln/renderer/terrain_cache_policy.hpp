@@ -59,8 +59,6 @@ struct DrapeGroupFallback {
     int32_t layerIndex = 0;
     /// -1 = no usable tile, 0 = exact or deeper tiles, n > 0 = only an ancestor n zoom levels up
     int16_t deficit = -1;
-    /// 237 1 when the group draws on a tile here, 2 when it has an empty one, 3 for both
-    uint8_t presence = 0;
 };
 
 /// Whether the content a drape target would render now (`now`) is strictly worse than what it
@@ -94,23 +92,6 @@ inline bool drapeFallbackStrictlyWorse(const std::vector<DrapeGroupFallback>& no
         worse = true;
     }
     return worse;
-}
-
-/// 237 Whether `now` differs from `baked` only in the level of detail of tiles: every group has
-/// its own tile or finer in both, and none was emptied or filled. Such a drape keeps its texture.
-inline bool drapeOnlyDetailChanged(const std::vector<DrapeGroupFallback>& now,
-                                   const std::vector<DrapeGroupFallback>& baked) {
-    if (now.size() != baked.size()) {
-        return false;
-    }
-    for (std::size_t i = 0; i < now.size(); ++i) {
-        const auto& n = now[i];
-        const auto& b = baked[i];
-        if (n.layerIndex != b.layerIndex || n.deficit != 0 || b.deficit != 0 || n.presence != b.presence) {
-            return false;
-        }
-    }
-    return true;
 }
 
 /// A drape target's size this frame; `current` is 0 for a new one, `side` is what it gets.
@@ -245,24 +226,20 @@ public:
     void addEmpty(const UnwrappedTileID& tile) { add(tile, /*drawn=*/false, 0); }
 
     /// Ancestors count only while the target's own tile is not drawn: the tile masks clip them away.
-    /// 237 A group drawing nothing here is blank whichever empty tiles it has: no pixel changes.
-    /// 237 With its own tile drawn the drape draws that tile alone, not the finer ones on it.
-    std::size_t contentHash() const { return !anyDrawn ? blank : exactDrawn ? exactHash : hash + ancestorHash; }
+    std::size_t contentHash() const { return exactDrawn ? hash : hash + ancestorHash; }
     /// 236 contentHash without the data drawn on the tiles: which tiles, drawn or empty.
-    std::size_t tilesHash() const { return !anyDrawn ? blank : exactDrawn ? exactTiles : tiles + ancestorTiles; }
+    std::size_t tilesHash() const { return exactDrawn ? tiles : tiles + ancestorTiles; }
 
     DrapeGroupFallback fallback() const {
         // Only the coarsest standalone fallback counts as lost detail; when an exact or deeper
         // tile is present the ancestor is clipped away by the tile masks and costs nothing.
         if (exactOrDescendant) {
-            return {.layerIndex = layerIndex, .deficit = 0, .presence = presence};
+            return {.layerIndex = layerIndex, .deficit = 0};
         }
         if (bestAncestorZoom) {
-            return {.layerIndex = layerIndex,
-                    .deficit = static_cast<int16_t>(target.canonical.z - *bestAncestorZoom),
-                    .presence = presence};
+            return {.layerIndex = layerIndex, .deficit = static_cast<int16_t>(target.canonical.z - *bestAncestorZoom)};
         }
-        return {.layerIndex = layerIndex, .deficit = -1, .presence = presence};
+        return {.layerIndex = layerIndex, .deficit = -1};
     }
 
 private:
@@ -271,22 +248,14 @@ private:
         if (tile == target || tile.isChildOf(target)) {
             exactOrDescendant = true;
             exactDrawn = exactDrawn || (drawn && tile == target);
-            presence |= drawn ? 1 : 2;
         } else if (target.isChildOf(tile)) {
-            // 237 only the deepest ancestor shows: it covers the target, and masks clip the coarser
-            if (bestAncestorZoom && tile.canonical.z < *bestAncestorZoom) {
-                return;
-            }
+            ancestor = true;
             if (!bestAncestorZoom || tile.canonical.z > *bestAncestorZoom) {
                 bestAncestorZoom = tile.canonical.z;
-                ancestorHash = 0;
-                ancestorTiles = 0;
             }
-            ancestor = true;
         } else {
             return;
         }
-        anyDrawn = anyDrawn || drawn;
         std::size_t tileHash = 0;
         util::hash_combine(tileHash, tile.wrap);
         util::hash_combine(tileHash, tile.canonical.z);
@@ -294,14 +263,8 @@ private:
         util::hash_combine(tileHash, tile.canonical.y);
         util::hash_combine(tileHash, drawn);
         (ancestor ? ancestorTiles : tiles) += tileHash;
-        if (tile == target && drawn) {
-            exactTiles += tileHash;
-        }
         util::hash_combine(tileHash, dataID);
         (ancestor ? ancestorHash : hash) += tileHash;
-        if (tile == target && drawn) {
-            exactHash += tileHash;
-        }
     }
 
     UnwrappedTileID target;
@@ -313,11 +276,6 @@ private:
     std::size_t ancestorHash = 0;
     std::size_t tiles = 0;
     std::size_t ancestorTiles = 0;
-    uint8_t presence = 0;
-    bool anyDrawn = false;
-    std::size_t exactHash = 0;
-    std::size_t exactTiles = 0;
-    static constexpr std::size_t blank = 0;
 };
 
 } // namespace terrain
