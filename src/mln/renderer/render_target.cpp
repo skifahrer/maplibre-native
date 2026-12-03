@@ -270,13 +270,6 @@ void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, Pai
     // the drape placement by PaintParameters::clipMatrixForTile.
     std::vector<std::pair<gfx::Drawable*, bool>> savedEnabled;
     visitDrapedGroups(visitForward, [&](LayerGroupBase& layerGroup) {
-        // 237 a layer with this target's own tile drawn draws it alone, not the finer tiles on it:
-        // those come and go as the camera turns, and drawing them repainted the drape each time
-        bool ownDrawn = false;
-        static_cast<TileLayerGroup&>(layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
-            ownDrawn = ownDrawn || (drawable.getEnabled() && drawable.getTileID() &&
-                                    drawable.getTileID()->toUnwrapped() == *drapeTileID);
-        });
         static_cast<TileLayerGroup&>(layerGroup).visitDrawables([&](gfx::Drawable& drawable) {
             savedEnabled.emplace_back(&drawable, drawable.getEnabled());
             bool overlaps = false;
@@ -290,11 +283,7 @@ void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, Pai
                     }
                 }
             }
-            // isChildOf holds a z0 tile as its own child
-            const bool finer = ownDrawn && drawable.getTileID() &&
-                               drawable.getTileID()->toUnwrapped() != *drapeTileID &&
-                               drawable.getTileID()->toUnwrapped().isChildOf(*drapeTileID);
-            drawable.setEnabled(drawable.getEnabled() && overlaps && !finer);
+            drawable.setEnabled(drawable.getEnabled() && overlaps);
         });
     });
 
@@ -390,16 +379,6 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         if (coverage.sameContentAs(bakedCoverage)) {
             bakedSignature = targetSignature;
             holdingForContent = false;
-            return RenderResult::Skipped;
-        }
-
-        // 237 A complete drape whose tiles swapped for children or a parent as the camera turned
-        // keeps its texture, taking the new tiles as what it baked, so their next data repaints.
-        if (coverage.onlyDetailFrom(bakedCoverage)) {
-            bakedCoverage = coverage;
-            bakedSignature = targetSignature;
-            holdingForContent = false;
-            context.renderingStats().numDrapeDetailKept++;
             return RenderResult::Skipped;
         }
 
