@@ -311,6 +311,30 @@ TEST(TerrainSourceCover, TheDEMLoadsTheGroundUnderTheEyeAndUnderTheCentre) {
     EXPECT_TRUE(loaded(test.mapCentre())) << "the ground under the centre";
 }
 
+// 221 The mesh draws each of its tiles from the DEM tile of the same id or an ancestor of it.
+// Before the first frame had drawn a mesh, the DEM loaded the whole view, the far tiles to the
+// horizon included (upstream #5165's test).
+TEST(TerrainSourceCover, TheDEMSourceLoadsOnlyTheTilesTheMeshDrawsFrom) {
+    TerrainSourceCoverTest test({.demMinZoom = 13, .demMaxZoom = 13, .mode = TerrainLoadMode::Performance});
+    test.settleDEM();
+
+    const size_t meshTiles = terrainLoadBudget(TerrainLoadMode::Performance).maxMeshTiles;
+    EXPECT_LE(test.demTiles.size(), 2 * meshTiles);
+}
+
+// 221 The ground the mesh draws still has its height: a far pixel on the plateau the DEM
+// describes is picked at the DEM's height.
+TEST(TerrainSourceCover, AFarPickOnDrawnGroundStillGetsItsHeight) {
+    TerrainSourceCoverTest test({.demMinZoom = 13, .demMaxZoom = 13, .mode = TerrainLoadMode::Performance});
+    test.settleDEM();
+
+    const ScreenCoordinate farPixel{600.0, 330.0};
+    const LatLng picked = test.map.latLngForPixelOnTerrain(farPixel);
+    const LatLng onPlateau = test.map.latLngForPixel(farPixel, flatDEMMeters);
+    EXPECT_NEAR(picked.latitude(), onPlateau.latitude(), 1e-4);
+    EXPECT_NEAR(picked.longitude(), onPlateau.longitude(), 1e-4);
+}
+
 // Without terrain there is no mesh to size the cap from, and the source keeps its whole cover.
 TEST(TerrainSourceCover, ASourceKeepsItsWholeCoverWithoutTerrain) {
     TerrainSourceCoverTest test({.mode = TerrainLoadMode::Performance});

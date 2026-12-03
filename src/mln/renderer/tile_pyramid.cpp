@@ -202,11 +202,22 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     if (!parameters.terrainMeshCover.empty()) {
         // A mesh tile past the DEM's maxzoom samples its ancestor there (demTileMapping).
         std::set<OverscaledTileID> demTiles;
+        std::set<UnwrappedTileID> drawnFrom;
         for (const auto& id : parameters.terrainMeshCover) {
+            // 195 a merged tile coarser than the DEM has none of its own to load
+            if (id.canonical.z < zoomRange.min) {
+                continue;
+            }
             const auto z = std::min(id.canonical.z, zoomRange.max);
             demTiles.emplace(z, id.wrap, id.canonical.scaledTo(z));
+            for (int32_t up = z; up >= 0; --up) {
+                const UnwrappedTileID ancestor(id.wrap, id.canonical.scaledTo(static_cast<uint8_t>(up)));
+                if (!drawnFrom.insert(ancestor).second) break;
+            }
         }
         idealTiles.assign(demTiles.begin(), demTiles.end());
+        // 195 nor does it prefetch heights for ground the mesh does not draw
+        std::erase_if(panTiles, [&](const OverscaledTileID& id) { return !drawnFrom.contains(id.toUnwrapped()); });
         // The mesh is cut to the view; the ground under the eye and the center often lie outside.
         for (const auto& extra : alsoCovered) {
             addUnlessCovered(extra);
