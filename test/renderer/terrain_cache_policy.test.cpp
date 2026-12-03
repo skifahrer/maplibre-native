@@ -300,13 +300,29 @@ TEST(TerrainCachePolicy, AnUpgradeIsALayerCoveredBetter) {
 
 // 237 6CA4 a drape keeps its texture only while every group stays complete, and none emptied or filled
 TEST(TerrainCachePolicy, OnlyTheDetailChangedWhileEveryGroupStaysComplete) {
-    const std::vector<DrapeGroupFallback> full = {{0, 0, 1}, {1, 0, 3}};
+    const std::vector<DrapeGroupFallback> full = {{0, 0, 1, true}, {1, 0, 3, true}};
     EXPECT_TRUE(drapeOnlyDetailChanged(full, full));
     EXPECT_FALSE(drapeOnlyDetailChanged({{0, 1, 1}, {1, 0, 3}}, full)) << "a parent stands in now";
     EXPECT_FALSE(drapeOnlyDetailChanged(full, {{0, 1, 1}, {1, 0, 3}})) << "a parent stood in before";
     EXPECT_FALSE(drapeOnlyDetailChanged({{0, 0, 2}, {1, 0, 3}}, full)) << "the layer was emptied";
     EXPECT_FALSE(drapeOnlyDetailChanged({{0, 0, 1}}, full)) << "a group came or went";
     EXPECT_FALSE(drapeOnlyDetailChanged({{0, 0, 1}, {2, 0, 3}}, full)) << "another layer";
+}
+
+// 240 bug: a drape baked from a few children kept their holes once its own tile had loaded
+TEST(TerrainCachePolicy, ABakeFromSomeChildrenIsNotKept) {
+    const mln::UnwrappedTileID drape{14, 9100, 5600};
+    DrapeGroupCoverage children(drape, 0);
+    children.addDrawn({15, 18200, 11200}, 1);
+    DrapeGroupCoverage own(drape, 0);
+    own.addDrawn(drape, 2);
+    EXPECT_FALSE(children.fallback().ownDrawn);
+    EXPECT_TRUE(own.fallback().ownDrawn);
+    EXPECT_FALSE(drapeOnlyDetailChanged({own.fallback()}, {children.fallback()}))
+        << "the own tile fills what the children left";
+    EXPECT_TRUE(drapeOnlyDetailChanged({children.fallback()}, {own.fallback()}))
+        << "the own tile's bake is whole";
+    EXPECT_TRUE(drapeOnlyDetailChanged({{0, 0, 2}}, {{0, 0, 2}})) << "a layer drawing nothing";
 }
 
 // 237 a group says whether it draws here, has an empty tile here, or both
