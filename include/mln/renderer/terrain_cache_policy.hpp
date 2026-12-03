@@ -61,8 +61,6 @@ struct DrapeGroupFallback {
     int16_t deficit = -1;
     /// 237 1 when the group draws on a tile here, 2 when it has an empty one, 3 for both
     uint8_t presence = 0;
-    /// 240 Whether it draws on the drape's own tile, which alone it then draws
-    bool ownDrawn = false;
 };
 
 /// Whether the content a drape target would render now (`now`) is strictly worse than what it
@@ -100,7 +98,6 @@ inline bool drapeFallbackStrictlyWorse(const std::vector<DrapeGroupFallback>& no
 
 /// 237 Whether `now` differs from `baked` only in the level of detail of tiles: every group has
 /// its own tile or finer in both, and none was emptied or filled. Such a drape keeps its texture.
-/// 240 Only a bake from each drawing group's own tile is whole: a few children leave holes.
 inline bool drapeOnlyDetailChanged(const std::vector<DrapeGroupFallback>& now,
                                    const std::vector<DrapeGroupFallback>& baked) {
     if (now.size() != baked.size()) {
@@ -110,9 +107,6 @@ inline bool drapeOnlyDetailChanged(const std::vector<DrapeGroupFallback>& now,
         const auto& n = now[i];
         const auto& b = baked[i];
         if (n.layerIndex != b.layerIndex || n.deficit != 0 || b.deficit != 0 || n.presence != b.presence) {
-            return false;
-        }
-        if ((b.presence & 1) && !b.ownDrawn) {
             return false;
         }
     }
@@ -261,7 +255,7 @@ public:
         // Only the coarsest standalone fallback counts as lost detail; when an exact or deeper
         // tile is present the ancestor is clipped away by the tile masks and costs nothing.
         if (exactOrDescendant) {
-            return {.layerIndex = layerIndex, .deficit = 0, .presence = presence, .ownDrawn = exactDrawn};
+            return {.layerIndex = layerIndex, .deficit = 0, .presence = presence};
         }
         if (bestAncestorZoom) {
             return {.layerIndex = layerIndex,
