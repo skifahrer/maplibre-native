@@ -1250,7 +1250,9 @@ TEST(Source, CachedParentStandsInForALoadingTile) {
     };
 
     // Zoom 2 at the equator loads; so does zoom 4 far off, which sends zoom 2 to the cache.
-    source.loads = [](const OverscaledTileID& id) { return id.canonical.z <= 2 || id.canonical.y < 4; };
+    source.loads = [](const OverscaledTileID& id) {
+        return id.canonical.z <= 2 || id.canonical.y < 4;
+    };
     look(LatLng(0, 0), 2);
     look(LatLng(70, 120), 4);
     ASSERT_FALSE(source.getTilePyramid().getRenderedTiles().empty());
@@ -1259,7 +1261,9 @@ TEST(Source, CachedParentStandsInForALoadingTile) {
     }
 
     // Back at the equator at zoom 4, nothing loads: zoom 2 from the cache is drawn instead.
-    source.loads = [](const OverscaledTileID&) { return false; };
+    source.loads = [](const OverscaledTileID&) {
+        return false;
+    };
     look(LatLng(0, 0), 4);
     const auto& drawn = source.getTilePyramid().getRenderedTiles();
     ASSERT_FALSE(drawn.empty());
@@ -1274,7 +1278,9 @@ TEST(Source, DrapedGroundGetsARasterTile) {
     RasterSource initialized("source", Tileset{{"tiles"}}, 512);
     initialized.loadDescription(*test.fileSource);
     LoadingTileSource source{initialized.baseImpl, test.threadPool};
-    source.loads = [](const OverscaledTileID&) { return true; };
+    source.loads = [](const OverscaledTileID&) {
+        return true;
+    };
     RasterLayer layer("id", "source");
     std::vector<Immutable<LayerProperties>> layers{
         makeMutable<RasterLayerProperties>(staticImmutableCast<RasterLayer::Impl>(layer.baseImpl))};
