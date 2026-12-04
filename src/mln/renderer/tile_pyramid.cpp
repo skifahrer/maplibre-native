@@ -234,6 +234,17 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         }
     }
 
+    // 245: the mesh dilates its cover by the ground rising into view; a photo must lie under it.
+    if (type == SourceType::Raster) {
+        for (const auto& ground : parameters.drapedGround) {
+            if (ground.canonical.z < zoomRange.min) {
+                continue;
+            }
+            const auto z = std::min(ground.canonical.z, zoomRange.max);
+            addUnlessCovered(OverscaledTileID(z, ground.wrap, ground.canonical.scaledTo(z)));
+        }
+    }
+
     // Stores a list of all the tiles that we're definitely going to retain.
     // There are two kinds of tiles we need: the ideal tiles determined by the
     // tile cover. They may not yet be in use because they're still loading. In
@@ -253,7 +264,17 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     };
     auto getTileFn = [&](const OverscaledTileID& tileID) -> Tile* {
         auto it = tiles.find(tileID);
-        return it == tiles.end() ? nullptr : it->second.get();
+        if (it != tiles.end()) {
+            return it->second.get();
+        }
+        // 245: a cached tile is drawable at once; left there, the ground under a tile still
+        // loading stays blank though its parent had been drawn a moment before.
+        if (cacheEnabled && cache.has(tileID)) {
+            if (auto cached = cache.pop(tileID)) {
+                return tiles.emplace(tileID, std::move(cached)).first->second.get();
+            }
+        }
+        return nullptr;
     };
 
     // The min and max zoom for TileRange are based on the updateRenderables
