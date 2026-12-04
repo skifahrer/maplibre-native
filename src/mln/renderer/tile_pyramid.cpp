@@ -253,7 +253,17 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     };
     auto getTileFn = [&](const OverscaledTileID& tileID) -> Tile* {
         auto it = tiles.find(tileID);
-        return it == tiles.end() ? nullptr : it->second.get();
+        if (it != tiles.end()) {
+            return it->second.get();
+        }
+        // 245: a cached tile is drawable at once; left there, the ground under a tile still
+        // loading stays blank though its parent had been drawn a moment before.
+        if (cacheEnabled && cache.has(tileID)) {
+            if (auto cached = cache.pop(tileID)) {
+                return tiles.emplace(tileID, std::move(cached)).first->second.get();
+            }
+        }
+        return nullptr;
     };
 
     // The min and max zoom for TileRange are based on the updateRenderables

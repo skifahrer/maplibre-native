@@ -1184,3 +1184,86 @@ TEST(Source, RasterDEMTileRoundsCoveringZoom) {
         EXPECT_EQ(5, z);
     }
 }
+
+namespace {
+
+// 245: a tile that draws once loaded, and loads at once where the test says it may.
+class LoadingTileSource;
+
+class LoadingTile : public Tile {
+public:
+    LoadingTile(const OverscaledTileID& tileID, TileObserver* observer_, bool loads)
+        : Tile(Tile::Kind::Geometry, tileID, "LoadingTileSource", observer_) {
+        renderable = loads;
+        loaded = loads;
+    }
+    void setNecessity(TileNecessity) override {}
+    void setUpdateParameters(const TileUpdateParameters&) override {}
+    bool layerPropertiesUpdated(const Immutable<style::LayerProperties>&) override { return true; }
+    std::unique_ptr<TileRenderData> createRenderData() override { return nullptr; }
+    void cancel() override {}
+};
+
+class LoadingTileSource : public RenderTileSetSource {
+public:
+    std::function<bool(const OverscaledTileID&)> loads;
+
+    explicit LoadingTileSource(Immutable<style::Source::Impl> impl_, const TaggedScheduler& threadPool_)
+        : RenderTileSetSource(std::move(impl_), threadPool_) {}
+    void updateInternal(const Tileset& tileset,
+                        const std::vector<Immutable<style::LayerProperties>>& layers,
+                        const bool needsRendering,
+                        const bool needsRelayout,
+                        const TileParameters& parameters) override {
+        tilePyramid.update(layers,
+                           needsRendering,
+                           needsRelayout,
+                           parameters,
+                           *baseImpl,
+                           util::tileSize_I,
+                           tileset.zoomRange,
+                           tileset.bounds,
+                           [&](const OverscaledTileID& tileID, TileObserver* observer_) {
+                               return std::make_unique<LoadingTile>(tileID, observer_, loads(tileID));
+                           });
+    }
+    const std::optional<Tileset>& getTileset() const override {
+        return static_cast<const style::VectorSource::Impl&>(*baseImpl).tileset;
+    }
+};
+
+} // namespace
+
+// 245 a tile the cache holds stands in for a finer one still loading, as one held does
+TEST(Source, CachedParentStandsInForALoadingTile) {
+    SourceTest test;
+    VectorSource initialized("source", Tileset{{"tiles"}});
+    initialized.loadDescription(*test.fileSource);
+    LoadingTileSource source{initialized.baseImpl, test.threadPool};
+    LineLayer layer("id", "source");
+    std::vector<Immutable<LayerProperties>> layers{
+        makeMutable<LineLayerProperties>(staticImmutableCast<LineLayer::Impl>(layer.baseImpl))};
+    const auto look = [&](LatLng centre, double zoom) {
+        test.transform.jumpTo(CameraOptions().withCenter(centre).withZoom(zoom));
+        test.transformState = test.transform.getState();
+        static_cast<RenderSource&>(source).update(initialized.baseImpl, layers, true, false, test.tileParameters());
+    };
+
+    // Zoom 2 at the equator loads; so does zoom 4 far off, which sends zoom 2 to the cache.
+    source.loads = [](const OverscaledTileID& id) { return id.canonical.z <= 2 || id.canonical.y < 4; };
+    look(LatLng(0, 0), 2);
+    look(LatLng(70, 120), 4);
+    ASSERT_FALSE(source.getTilePyramid().getRenderedTiles().empty());
+    for (const auto& [id, tile] : source.getTilePyramid().getRenderedTiles()) {
+        ASSERT_EQ(4, id.canonical.z);
+    }
+
+    // Back at the equator at zoom 4, nothing loads: zoom 2 from the cache is drawn instead.
+    source.loads = [](const OverscaledTileID&) { return false; };
+    look(LatLng(0, 0), 4);
+    const auto& drawn = source.getTilePyramid().getRenderedTiles();
+    ASSERT_FALSE(drawn.empty());
+    for (const auto& [id, tile] : drawn) {
+        EXPECT_EQ(2, id.canonical.z) << util::toString(id);
+    }
+}
