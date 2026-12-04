@@ -645,6 +645,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         }
         tileParameters.coverTileLimit = isDemSource ? 0 : coverTileLimit;
         tileParameters.terrainMeshCover = isDemSource ? terrainMeshCover : std::vector<UnwrappedTileID>{};
+        tileParameters.drapedGround = !isDemSource && terrainEnabled ? terrainMeshCover
+                                                                     : std::vector<UnwrappedTileID>{};
         // 221 before the first frame has drawn a mesh, its cover now, or the DEM loads the whole view
         if (isDemSource && tileParameters.terrainMeshCover.empty()) {
             renderTerrain->prepareSource(*this);

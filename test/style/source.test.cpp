@@ -1228,7 +1228,7 @@ public:
                            });
     }
     const std::optional<Tileset>& getTileset() const override {
-        return static_cast<const style::VectorSource::Impl&>(*baseImpl).tileset;
+        return static_cast<const style::TileSource::Impl&>(*baseImpl).tileset;
     }
 };
 
@@ -1266,4 +1266,33 @@ TEST(Source, CachedParentStandsInForALoadingTile) {
     for (const auto& [id, tile] : drawn) {
         EXPECT_EQ(2, id.canonical.z) << util::toString(id);
     }
+}
+
+// 245 ground the terrain mesh draws past the view's cover gets a raster tile, or its drape is bare
+TEST(Source, DrapedGroundGetsARasterTile) {
+    SourceTest test;
+    RasterSource initialized("source", Tileset{{"tiles"}}, 512);
+    initialized.loadDescription(*test.fileSource);
+    LoadingTileSource source{initialized.baseImpl, test.threadPool};
+    source.loads = [](const OverscaledTileID&) { return true; };
+    RasterLayer layer("id", "source");
+    std::vector<Immutable<LayerProperties>> layers{
+        makeMutable<RasterLayerProperties>(staticImmutableCast<RasterLayer::Impl>(layer.baseImpl))};
+    test.transform.jumpTo(CameraOptions().withCenter(LatLng(0, 0)).withZoom(4));
+    test.transformState = test.transform.getState();
+    const UnwrappedTileID ground(4, 15, 15);
+    const auto drawn = [&] {
+        for (const auto& [id, tile] : source.getTilePyramid().getRenderedTiles()) {
+            if (id == ground || ground.isChildOf(id)) return true;
+        }
+        return false;
+    };
+
+    auto parameters = test.tileParameters();
+    static_cast<RenderSource&>(source).update(initialized.baseImpl, layers, true, false, parameters);
+    ASSERT_FALSE(drawn()) << "the view's cover reaches the corner of the world";
+
+    parameters.drapedGround = {ground};
+    static_cast<RenderSource&>(source).update(initialized.baseImpl, layers, true, false, parameters);
+    EXPECT_TRUE(drawn());
 }
