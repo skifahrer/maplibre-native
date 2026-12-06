@@ -22,6 +22,7 @@ class FileSource;
 class AnnotationManager;
 class ImageManager;
 class GlyphManager;
+class LayoutResourceManager;
 
 namespace gfx {
 class DynamicTextureAtlas;
@@ -92,6 +93,8 @@ public:
     /// For the terrain's DEM source: tiles a line over terrain samples whole, coarser than the
     /// cover (its data stops at a lower zoom); each loads at most at the DEM's maxzoom.
     std::vector<UnwrappedTileID> alsoLoad{};
+    // Shared by the tiles of a map. A tile without one makes its own.
+    std::shared_ptr<LayoutResourceManager> layoutResourceManager = nullptr;
 };
 
 } // namespace mln
