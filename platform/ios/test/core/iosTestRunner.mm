@@ -36,6 +36,13 @@
     [self copyFileAtPath:testDataDir toPath:destinationPath];
     [self copyFileAtPath:[testDataDir stringByAppendingPathComponent:@"scripts"]
                   toPath:[documentsDir stringByAppendingPathComponent:@"scripts"]];
+    // 238 the render tests' files some terrain tests draw, read as metrics/integration/...
+    [fileManager createDirectoryAtPath:[documentsDir stringByAppendingPathComponent:@"metrics"]
+           withIntermediateDirectories:YES
+                            attributes:nil
+                                 error:nil];
+    [self copyFileAtPath:[testDataDir stringByAppendingPathComponent:@"integration"]
+                  toPath:[documentsDir stringByAppendingPathComponent:@"metrics/integration"]];
 
     NSLog(@"Starting test");
     std::string basePath = std::string([documentsDir UTF8String]);

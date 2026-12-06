@@ -82,6 +82,9 @@ public:
     double coverReach = std::numeric_limits<double>::infinity();
     /// For the terrain's DEM source: the mesh's last cover, loaded instead of the DEM's own.
     std::vector<UnwrappedTileID> terrainMeshCover{};
+    /// 245: for a raster source drawn on the terrain, the mesh's last cover: ground rising into
+    /// view that the cover's flat test culled still gets a tile, or its drape shows bare.
+    std::vector<UnwrappedTileID> drapedGround{};
     /// Positions the source asks a tile for as well, wherever the view is: the ground under the
     /// camera's eye, often outside the frustum the cover is taken from, and the ground under the
     /// map's center, whose height the center clamp needs. None where the cover holds one already.

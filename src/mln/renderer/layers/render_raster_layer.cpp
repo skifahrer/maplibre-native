@@ -164,6 +164,11 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
         if (bucket.hasData()) {
             if (!bucket.texture2d) {
                 if (auto tex = context.createTexture2D()) {
+                    tex->countAsRasterTile();
+                    if (bucket.astc) {
+                        tex->setFormat(bucket.astc->format, gfx::TextureChannelDataType::UnsignedByte);
+                        tex->upload(bucket.astc->blocks.data(), bucket.astc->size);
+                    }
                     tex->setImage(bucket.image);
                     bucket.texture2d = std::move(tex);
                 }
@@ -279,7 +284,7 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
 
                 for (auto& drawable : builder->clearDrawables()) {
                     drawable->setTileID(tileID);
-                    drawable->setData(std::make_unique<gfx::ImageDrawableData>(cover));
+                    drawable->setData(std::make_unique<gfx::ImageDrawableData>(cover, bucket.getContentRevision()));
                     drawable->setLayerTweaker(layerTweaker);
                     imageLayerGroup->addDrawable(renderPass, tileID, std::move(drawable));
                     ++stats.drawablesAdded;

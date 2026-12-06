@@ -117,10 +117,10 @@ float sampleDEM(
     const float fx = px - static_cast<float>(x0);
     const float fy = py - static_cast<float>(y0);
     // As the terrain shader: the ground texels alone, and sea level where there are none
-    const std::array<double, 4> heights{static_cast<double>(demData.get(x0, y0)),
-                                        static_cast<double>(demData.get(x0 + 1, y0)),
-                                        static_cast<double>(demData.get(x0, y0 + 1)),
-                                        static_cast<double>(demData.get(x0 + 1, y0 + 1))};
+    const std::array<double, 4> heights{static_cast<double>(demData.getElevation(x0, y0)),
+                                        static_cast<double>(demData.getElevation(x0 + 1, y0)),
+                                        static_cast<double>(demData.getElevation(x0, y0 + 1)),
+                                        static_cast<double>(demData.getElevation(x0 + 1, y0 + 1))};
     return static_cast<float>(groundBilinear(heights, fx, fy, plane));
 }
 
@@ -790,10 +790,19 @@ std::set<UnwrappedTileID> RenderTerrain::nearestMeshTiles(std::set<UnwrappedTile
     return {sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(maxTiles)};
 }
 
+uint8_t RenderTerrain::meshZoomForEveryDEMPixel(const uint8_t demMaxZoom,
+                                                const uint16_t demTileSize,
+                                                const uint8_t meshMaxZoom) {
+    // Levels past the DEM until 128 cells * 2^levels reach its pixels: one for 256 px, two for 512
+    const auto levels = std::bit_width(static_cast<size_t>(std::max<uint16_t>(demTileSize, 1) - 1) / MESH_SIZE);
+    return static_cast<uint8_t>(std::min<int>(meshMaxZoom, demMaxZoom + levels));
+}
+
 std::set<UnwrappedTileID> RenderTerrain::coarsenFarMeshTiles(std::set<UnwrappedTileID> tiles,
                                                              size_t maxTiles,
                                                              uint8_t minZoom,
-                                                             const std::array<double, 2>& origin) {
+                                                             const std::array<double, 2>& origin,
+                                                             uint8_t originMinZoom) {
     if (maxTiles == 0 || tiles.size() <= maxTiles) {
         return tiles;
     }
@@ -810,6 +819,30 @@ std::set<UnwrappedTileID> RenderTerrain::coarsenFarMeshTiles(std::set<UnwrappedT
     };
     std::unordered_map<UnwrappedTileID, Count> counts;
 
+    // The zoom the cover asked for in each tile: its own, and for a tile merged from children the
+    // deepest of theirs. While the cover holds tiles at or below minZoom, which cannot merge, a
+    // parent may take its children's place only within maxCoarseningLevels of that zoom; past it
+    // the cap drops the farthest tiles instead. Those are the ones that cannot merge, the far
+    // ground a wide view pulls in, where a tile covers least of the screen.
+    std::unordered_map<UnwrappedTileID, uint8_t> asked;
+    for (const auto& id : tiles) {
+        asked.emplace(id, id.canonical.z);
+    }
+    const bool limited = std::ranges::any_of(tiles,
+                                             [&](const UnwrappedTileID& id) { return id.canonical.z <= minZoom; });
+    const auto withinLimit = [&](const UnwrappedTileID& parent) {
+        if (!limited) {
+            return true;
+        }
+        uint8_t deepest = parent.canonical.z;
+        for (const auto& child : parent.children()) {
+            if (const auto found = asked.find(child); found != asked.end() && tiles.contains(child)) {
+                deepest = std::max(deepest, found->second);
+            }
+        }
+        return deepest <= parent.canonical.z + maxCoarseningLevels;
+    };
+
     // The parents ready to merge, farthest first. Ties go by tile ID, as in nearestMeshTiles.
     struct Candidate {
         double dist2;
@@ -820,8 +853,17 @@ std::set<UnwrappedTileID> RenderTerrain::coarsenFarMeshTiles(std::set<UnwrappedT
     };
     std::set<Candidate> ready;
 
+    // A parent that holds the origin and is shallower than originMinZoom never takes its
+    // children's place: the tile under the camera keeps its mesh fine enough for the DEM.
+    const auto holdsOrigin = [&](const UnwrappedTileID& id) {
+        const double across = std::exp2(static_cast<double>(id.canonical.z));
+        const double x = (origin[0] - id.wrap) * across - id.canonical.x;
+        const double y = origin[1] * across - id.canonical.y;
+        return x >= 0.0 && x < 1.0 && y >= 0.0 && y < 1.0;
+    };
     const auto refresh = [&](const UnwrappedTileID& id, Count& count) {
-        const bool isReady = count.children > 0 && count.deeper == 0;
+        const bool isReady = count.children > 0 && count.deeper == 0 &&
+                             (id.canonical.z >= originMinZoom || !holdsOrigin(id)) && withinLimit(id);
         if (isReady == count.queued) {
             return;
         }
@@ -861,7 +903,11 @@ std::set<UnwrappedTileID> RenderTerrain::coarsenFarMeshTiles(std::set<UnwrappedT
     // latest.
     while (tiles.size() > maxTiles && !ready.empty()) {
         const UnwrappedTileID farthest = ready.begin()->id;
+        uint8_t& farthestAsked = asked.try_emplace(farthest, farthest.canonical.z).first->second;
         for (const auto& child : farthest.children()) {
+            if (const auto found = asked.find(child); found != asked.end() && tiles.contains(child)) {
+                farthestAsked = std::max(farthestAsked, found->second);
+            }
             if (tiles.erase(child) > 0) {
                 account(child, -1, true);
             }
@@ -963,6 +1009,8 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     std::set<UnwrappedTileID> meshTiles = frameMeshCover ? std::move(*frameMeshCover)
                                                          : computeMeshCover(state, updateParameters);
     frameMeshCover.reset();
+    // The map's heights are the drawn ground's (updateElevationIndex)
+    drawnMeshTiles.assign(meshTiles.begin(), meshTiles.end());
 
     // A loaded DEM tile worth a texture: a mesh tile itself; an ancestor of one, which the mesh
     // falls back to while its own tile loads; or a descendant, which an elevated layer's tile
@@ -1510,7 +1558,8 @@ bool RenderTerrain::updateElevationIndex() {
     const auto loaded = loadedDEMTiles(demSource);
     const float exaggeration = getExaggeration();
     bool changed = !elevationIndex || elevationIndex->getExaggeration() != exaggeration ||
-                   elevationIndex->getPlane() != getPlane() || loaded.size() != elevationGrids.size();
+                   elevationIndex->getPlane() != getPlane() || loaded.size() != elevationGrids.size() ||
+                   elevationIndex->getMeshTiles() != drawnMeshTiles;
     if (!changed) {
         for (const auto& tile : loaded) {
             const auto found = elevationGrids.find(tile.id);
@@ -1547,7 +1596,8 @@ bool RenderTerrain::updateElevationIndex() {
         elevationIndex.reset();
         return hadIndex;
     }
-    elevationIndex = std::make_shared<const TerrainElevationIndex>(std::move(tiles), exaggeration, getPlane());
+    elevationIndex = std::make_shared<const TerrainElevationIndex>(
+        std::move(tiles), exaggeration, getPlane(), drawnMeshTiles);
     return true;
 }
 
@@ -1817,6 +1867,15 @@ const std::shared_ptr<gfx::Texture2D>& RenderTerrain::getDepthTexture(gfx::Conte
                                                           .wrapV = gfx::TextureWrapType::Clamp});
     }
     return placeholderDepthTexture;
+}
+
+gfx::Texture2D* RenderTerrain::getDrawnDepthTexture(gfx::Context& context, const Size& size) {
+    // renderDepth draws the depth target before the main pass whenever the terrain has depth drawables
+    if (!depthLayerGroup || depthLayerGroup->empty()) {
+        return nullptr;
+    }
+    const auto& texture = getDepthTexture(context);
+    return texture && texture->getSize() == size ? texture.get() : nullptr;
 }
 
 float RenderTerrain::getExaggeration() const {

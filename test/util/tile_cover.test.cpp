@@ -1241,3 +1241,26 @@ TEST(TileCover, FarthestTileMergeAnswersAgainOnlyWhileNothingMoved) {
     merge.apply(shorter, 50, moved, 0);
     EXPECT_EQ(expected, shorter) << "another cover was answered with the last merge";
 }
+
+// 227 a bounded source keeps the tiles on its bounds and drops those past them
+TEST(TileCover, KeepTilesInDropsWhatTheBoundsCannotHold) {
+    // Slovakia's High Tatras, about 20 by 9 km.
+    const auto range = util::TileRange::fromLatLngBounds(LatLngBounds::hull({49.10, 19.90}, {49.25, 20.30}), 8, 14);
+    std::vector<OverscaledTileID> tiles;
+    for (const auto& id : util::tileCover(LatLngBounds::hull({48.9, 19.5}, {49.5, 20.7}), 12)) {
+        tiles.emplace_back(id.canonical.z, id.wrap, id.canonical);
+    }
+    const auto before = tiles.size();
+    util::keepTilesIn(tiles, range);
+    EXPECT_FALSE(tiles.empty()) << "the bounds lie in the view";
+    EXPECT_LT(tiles.size(), before / 2) << "most of the view is past the bounds";
+    for (const auto& id : tiles) {
+        EXPECT_TRUE(range.contains(id.canonical)) << util::toString(id);
+    }
+    // A parent over the bounds and a tile deeper than the range takes are what the pyramid refuses.
+    std::vector<OverscaledTileID> mixed = {OverscaledTileID(8, 0, CanonicalTileID(8, 142, 87)),
+                                           OverscaledTileID(15, 0, CanonicalTileID(15, 18210, 11226))};
+    util::keepTilesIn(mixed, range);
+    ASSERT_EQ(mixed.size(), 1u);
+    EXPECT_EQ(mixed[0].canonical.z, 8);
+}

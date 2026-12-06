@@ -25,6 +25,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/plugin/plugin.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/dynamic_texture_atlas.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/fill_bucket.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/fill_extrusion_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/feature_tracking.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/hillshade_drawable_current.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/group_by_layout.test.cpp
@@ -45,14 +46,17 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_elevation_index.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_first_frame.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_fill_pattern_drape.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_image_source_drape.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_fill_outline_drape.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_pattern_crossfade.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_resolution.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_second_map.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_orbit.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/raster_layer_frames.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_zoom_out.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_dem_cache.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_occlusion.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_custom_layer.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_elevation.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_exaggeration.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_line_drape.test.cpp
@@ -155,6 +159,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/util/hash.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/http_timeout.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/image.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/util/ktx2_image.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/mapbox.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/mat3.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/memory.test.cpp

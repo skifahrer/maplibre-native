@@ -6,14 +6,26 @@ upstream fixes not merged yet. Riki Maps takes it as a binary release.
 
 What is ours besides those commits:
 
-- `.github/workflows/terrain-ios.yml` and `upstream.yml`; upstream's own workflows stay in the
-  tree but are switched off.
+- `.github/workflows/terrain-ios.yml` and `upstream.yml`, with `.github/scripts/terrain_ios.py`;
+  upstream's own workflows stay in the tree but are switched off.
 - `platform/ios/riki-test/`: simulator tests of what our changes promise the app.
 - `CLAUDE.md` and this file.
 
+## Where a pull request is tested
+
+A pull request labelled `mac` or `local` is tested on the Mac it was made on: `tools/ready/ready.py`
+does there what `terrain-ios` does on CI: it builds the XCFramework as a release does, and runs
+the core's tests, upstream's iOS tests, ours and the core's terrain and cover tests on a simulator.
+`terrain-ios` builds nothing for it; its status stays pending until ready's full run labels it
+`done-full`, and a push after that takes the label off until ready marks it again. A change touching
+3D needs the full run: `--basic` leaves the simulator out and fails on one. Once marked, the pull
+request is ready to merge without waiting for a CI runner. A pull request labelled `cloud`, one from
+`upstream` or `upstream-terrain`, and one with neither label is built and tested by `terrain-ios`.
+Run `terrain-ios` by hand to test a Mac's branch on CI as well.
+
 ## Upstream comes in by pull request
 
-`upstream` runs every night. It keeps two branches of ours, each with `master` merged in and
+`upstream` runs every night at 01:23 CET. It keeps two branches of ours, each with `master` merged in and
 merged again whenever either moves: `upstream` follows upstream's `main`, `upstream-terrain` its
 `feature/terrain-3d`. It keeps one pull request open from each into `master` and mentions
 @skifahrer when it opens one. Nothing is merged on its own. Once a pull request is merged, its next
@@ -26,7 +38,9 @@ together; `main` comes in meanwhile.
 Each pull request's `terrain-ios` run builds the framework from its head, so from upstream's
 changes on top of ours, and runs upstream's iOS tests (`//platform/ios/test:ios_test`), ours
 (`//platform/ios/riki-test:riki_test`) and the core's terrain tests on an iOS simulator, one at a
-time. Merge only when its `terrain-ios` status is green on the head.
+time. Merge only when its `terrain-ios` status is green on the head. When the run ends it comments
+on the pull request, mentioning @skifahrer: green or red, which test failed, each test's time
+against master's last release build and the framework zip's size against the last release.
 
 When a branch conflicts, `upstream` leaves the conflicting merge out, marks the head red with the
 branch's name and, when nothing has merged yet, opens the pull request on an empty booking commit.

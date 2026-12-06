@@ -202,11 +202,22 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     if (!parameters.terrainMeshCover.empty()) {
         // A mesh tile past the DEM's maxzoom samples its ancestor there (demTileMapping).
         std::set<OverscaledTileID> demTiles;
+        std::set<UnwrappedTileID> drawnFrom;
         for (const auto& id : parameters.terrainMeshCover) {
+            // 195 a merged tile coarser than the DEM has none of its own to load
+            if (id.canonical.z < zoomRange.min) {
+                continue;
+            }
             const auto z = std::min(id.canonical.z, zoomRange.max);
             demTiles.emplace(z, id.wrap, id.canonical.scaledTo(z));
+            for (int32_t up = z; up >= 0; --up) {
+                const UnwrappedTileID ancestor(id.wrap, id.canonical.scaledTo(static_cast<uint8_t>(up)));
+                if (!drawnFrom.insert(ancestor).second) break;
+            }
         }
         idealTiles.assign(demTiles.begin(), demTiles.end());
+        // 195 nor does it prefetch heights for ground the mesh does not draw
+        std::erase_if(panTiles, [&](const OverscaledTileID& id) { return !drawnFrom.contains(id.toUnwrapped()); });
         // The mesh is cut to the view; the ground under the eye and the center often lie outside.
         for (const auto& extra : alsoCovered) {
             addUnlessCovered(extra);
@@ -220,6 +231,17 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
             if (std::find(idealTiles.begin(), idealTiles.end(), wanted) == idealTiles.end()) {
                 idealTiles.push_back(wanted);
             }
+        }
+    }
+
+    // 245: the mesh dilates its cover by the ground rising into view; a photo must lie under it.
+    if (type == SourceType::Raster) {
+        for (const auto& ground : parameters.drapedGround) {
+            if (ground.canonical.z < zoomRange.min) {
+                continue;
+            }
+            const auto z = std::min(ground.canonical.z, zoomRange.max);
+            addUnlessCovered(OverscaledTileID(z, ground.wrap, ground.canonical.scaledTo(z)));
         }
     }
 
@@ -242,7 +264,17 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     };
     auto getTileFn = [&](const OverscaledTileID& tileID) -> Tile* {
         auto it = tiles.find(tileID);
-        return it == tiles.end() ? nullptr : it->second.get();
+        if (it != tiles.end()) {
+            return it->second.get();
+        }
+        // 245: a cached tile is drawable at once; left there, the ground under a tile still
+        // loading stays blank though its parent had been drawn a moment before.
+        if (cacheEnabled && cache.has(tileID)) {
+            if (auto cached = cache.pop(tileID)) {
+                return tiles.emplace(tileID, std::move(cached)).first->second.get();
+            }
+        }
+        return nullptr;
     };
 
     // The min and max zoom for TileRange are based on the updateRenderables
@@ -258,6 +290,10 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                                   parameters.tileLodMode == TileLodMode::Adaptive;
         int32_t maxZoom = variableZoom ? zoomRange.max : std::min(tileZoom, static_cast<int32_t>(zoomRange.max));
         tileRange = util::TileRange::fromLatLngBounds(*bounds, zoomRange.min, maxZoom);
+        // 227: such a tile is refused below, and looking for stand-ins for it walked parents and
+        // children for every tile of the view past each region's bounds, every frame.
+        util::keepTilesIn(idealTiles, *tileRange);
+        util::keepTilesIn(panTiles, *tileRange);
     }
     auto createTileFn = [&](const OverscaledTileID& tileID) -> Tile* {
         if (tileRange && !tileRange->contains(tileID.canonical)) {

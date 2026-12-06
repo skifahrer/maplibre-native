@@ -298,9 +298,9 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // Hand the exact cover to RenderTerrain so its mesh matches this pool
         terrain->setFrameMeshCover(demTileIDs);
         // ...and to the DEM source, which loads the levels the mesh is drawn at.
-        util::setTerrainMeshCover({demTileIDs.begin(), demTileIDs.end()});
+        orchestrator.setTerrainMeshCover({demTileIDs.begin(), demTileIDs.end()});
     } else {
-        util::setTerrainMeshCover({});
+        orchestrator.setTerrainMeshCover({});
         drapesHeldBack.clear();
         drapeGrowthHeldBack = false;
         // The pool persists across frames, so release the drape targets when
@@ -890,8 +890,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         observer->onTerrainSightGroundChanged(0.0, 0.0, std::numeric_limits<double>::quiet_NaN());
     }
 
-    // Hand the map side a fresh copy of the terrain heights whenever the loaded DEM tiles change
-    // (RenderTerrain::updateElevationIndex), and null when terrain goes away.
+    // Hand the map side a fresh copy of the terrain heights whenever the loaded DEM tiles or the mesh
+    // tiles drawn change (RenderTerrain::updateElevationIndex), and null when terrain goes away.
     {
         std::shared_ptr<const TerrainElevationIndex> elevationIndex;
         if (auto* indexed = orchestrator.getRenderTerrain()) {

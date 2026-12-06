@@ -388,6 +388,7 @@ void Texture2D::createTexture() {
         stats.numCreatedTextures++;
         stats.numActiveTextures++;
         stats.memTextures += getDataSize();
+        if (isRasterTile()) stats.memRasterTextures += getDataSize();
     });
 
     textureDirty = false;
@@ -447,6 +448,7 @@ void Texture2D::destroyTexture(bool deferred) {
         context.threadSafeAccessRenderingStats([&](gfx::RenderingStats& stats) {
             stats.numActiveTextures--;
             stats.memTextures -= Texture2D::getDataSize();
+            if (isRasterTile()) stats.memRasterTextures -= Texture2D::getDataSize();
         });
     }
 }

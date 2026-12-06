@@ -48,8 +48,9 @@ Terrain rendering enables draping the map over 3D elevation data from Digital El
 - **Layer Draping**: background, fill, line, raster, hillshade, and color-relief
   layers render into per-tile render targets draped over the terrain mesh
 - **Elevated Layers**: symbol, circle, heatmap, and fill-extrusion layers sample the
-  DEM in their vertex shaders and are displaced by the terrain elevation. **Caveat:
-  fill-extrusion elevation is GL/WebGPU only** - see the backend parity section.
+  DEM in their vertex shaders and are displaced by the terrain elevation, on all four
+  backends. The wall pattern of a patterned fill-extrusion is still shifted against
+  maplibre-gl-js.
   **Heatmap caveat:** kernels are elevated by their centre only, and the colour-ramp
   composite is still a screen-space pass that draws over everything.
   **Circle and heatmap occlusion:** a circle or heatmap kernel whose centre is behind terrain is
@@ -423,9 +424,8 @@ only calls `setTexture` when `parameters.terrain` exists, and `get_elevation`
 early-returns on `dem_enabled == 0`, so the declared-but-unbound argument is
 never sampled.
 
-The **pattern** FE variants still do not elevate, on any backend - GL's
-`fill_extrusion_pattern.vertex.glsl` has no `u_dem` either, so Metal matches.
-Worth closing on all four backends together rather than diverging here.
+*(Superseded by #5103: the pattern FE variants now elevate on every backend. Their wall
+pattern is still shifted against maplibre-gl-js.)*
 
 *(Historical analysis below, kept for the record.)*
 
@@ -1832,6 +1832,23 @@ mapView.terrainSkirtLength = .none     // no skirts, for a transparent backgroun
 Set it after the style has loaded (`mapView(_:didFinishLoading:)`); loading a style replaces the
 terrain. A style whose JSON has a `terrain` object starts with it set.
 
+The map also answers the height of the drawn ground and takes the camera from an eye position, on
+Android and iOS:
+
+```kotlin
+val height: Double? = map.getTerrainElevation(LatLng(45.9763, 7.6586)) // null until the DEM has loaded
+map.setFieldOfView(60.0) // set before the eye position
+map.setCameraFromEye(center, centerAltitude, eye, eyeAltitude)
+```
+
+```swift
+let height = mapView.terrainElevation(at: coordinate)?.doubleValue
+mapView.fieldOfView = 60
+mapView.setCenter(center, centerAltitude: 2700, fromEyeCoordinate: eye, eyeAltitude: 3100)
+```
+
+The mdBook page `docs/mdbook/src/terrain.md` and the Android and iOS example pages describe these for users.
+
 ### Saving and restoring the camera
 
 With terrain on, gestures move the camera's centre up onto the terrain under it
@@ -1874,9 +1891,11 @@ off, so the layer draws on screen in the main pass, after the terrain mesh (`TER
 with the mesh's depth in the attached depth buffer. A layer that sets its own depth test is hidden by
 the terrain in front of it. Its `projectionMatrix` is GL clip space; off GL the layer applies the
 mesh's remap, z' = (z + w) / 2, itself. `CustomLayerRenderParameters` carries the terrain
-exaggeration (0 with terrain off), and on Metal the packed depth texture `RenderTerrain::renderDepth`
-draws before the main pass (null until it has drawn); iOS hands them over as
-`MLNStyleLayerDrawingContext.terrainExaggeration` and `MLNCustomStyleLayer.terrainDepthTexture`.
+exaggeration (0 with terrain off), and the packed depth texture `RenderTerrain::renderDepth` draws
+before the main pass (null until it has drawn): `terrainDepthTexture` on the Metal parameters, the
+texture name on `style::gl::CustomLayerRenderParameters`, and the image view, sampler and layout on the
+Vulkan ones. iOS hands them over as `MLNStyleLayerDrawingContext.terrainExaggeration` and
+`MLNCustomStyleLayer.terrainDepthTexture`. WebGPU has no custom layers yet, and the default layer manager registers them on OpenGL and Vulkan only.
 
 ## References
 

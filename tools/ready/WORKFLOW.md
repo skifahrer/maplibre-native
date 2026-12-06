@@ -1,0 +1,149 @@
+# Workflow
+
+The detail behind CLAUDE.md's shared rules, the same in all nine repos (rikimaps, maptiles,
+ferrostar, maplibre-native, mapicons, schemas, traffic-signs, mapeditor-fe, maps-core) and held to
+the hash CLAUDE.md names, like the rest of `tools/ready/` but `custom/`.
+
+## Booking
+
+- Branch `<kind>/<description>`, kind one of `feature`, `bug` (or `bugfix`), `hang`, `perf`,
+  `plan`, `docs`, `dependency`, `chore`, `workflow`, `action`, pushed with an empty
+  `chore: book ticket` commit.
+- `workflow/` and `action/` hold only changes to GitHub workflows, actions and `.github/` scripts.
+  Ready runs no lint, build or unit part for them, only their validation, all on Linux: actionlint
+  on the workflows, the GitHub Actions schema on each `action.yml`, the scripts' tests. So a cloud
+  session takes them to `Ready.`, and CI runs the pipeline itself.
+- A draft PR titled with a sentence on the work; its description starts `Before ready:` and the
+  checks to run. Its number is the ticket: never guess one. Book in each repo the work changes.
+- Labels: `booked` and the place it was booked, one of:
+  - `cloud` (light blue): a cloud session; the description keeps a `Session:` line with the
+    session's link or id.
+  - `mac` (near white), or `local`, the same: a Mac.
+  - `workflow` (light grey): a GitHub workflow opened it.
+
+## States
+
+A PR carries one state label beside its place. `tools/ready/ready.py --state <state>` swaps it,
+taking the one before off; `--paint` makes and colours every label in a repo. Each has a colour of
+its own, like a traffic light: from red through orange and amber to yellow-green, never purple or
+blue, and only the marks are full green:
+
+| State | Meaning |
+|---|---|
+| `blocked` | waits on something outside the PR |
+| `bug fixing` | ready or CI found a fault, being fixed |
+| `booked` | booked, coding not started |
+| `investigating` | finding out what is wrong or what to do |
+| `coding` | the change and its tests are being written |
+| `coded` | written, checks not yet run |
+| `testing` | tests running |
+| `benchmarking` | benchmarks running |
+| `ready` | waiting for ready |
+| `ready running` | ready is running |
+| `waiting for mac` | what is left needs a Mac runner (left by a run off a Mac) |
+| `waiting for ci` | a Mac ran all it can; CI or another machine runs the rest |
+
+Marking takes the state off and adds the green `done-basic` or `done-full`.
+
+## Handing over
+
+An agent near its limit, or told to finish, commit and push so another can take over, leaves the
+PR for taking instead of half-marking it:
+
+1. Commit and push everything, red tests included, and keep the state label current.
+2. Add a `Continuation:` paragraph to the description, before the `@skifahrer` line and with no
+   blank line inside it: what is done, what is left, the next step, and anything half-made (a
+   failing test, a check not yet run).
+3. Run `tools/ready/ready.py --hand-over`: it labels the PR `take me` (near black, a flag beside
+   the state), and refuses while the description has no `Continuation:` paragraph.
+
+An agent taking it over finds it by the label (`gh api "repos/{owner}/{repo}/issues?labels=take%20me"`),
+checks its branch out and runs `tools/ready/ready.py --take-over`: it takes `take me` off and shows
+the `Continuation:` paragraph, which is where to start. A cloud session adds its own `Session:` line
+beside the first; the place label stays where the PR was booked. It keeps the paragraph current
+while it works and drops it once nothing is left; marking takes a forgotten `take me` off, and ready
+warns while one is on.
+
+## Other PRs
+
+Agents work side by side, so each keeps an eye on the others' PRs: when it starts, before each
+ready run, while it waits or is blocked, and at least every half hour of a long task.
+`tools/ready/ready.py --others` lists the open PRs of all nine repos with their state, and for
+this repo how many of the branch's files each changes too. Look for:
+
+- a PR that fixes what fails or blocks yours (a broken test, a check, a pin): wait for it, or build
+  on its branch, instead of fixing the same thing twice;
+- a PR changing the same files: merge the default branch in early, and say so in yours.
+
+## Merging what unblocks
+
+Only skifahrer merges, but for one case. When a PR fixes what blocks the others (as #4193 fixed
+the tests that held three runners until it was merged), the agent that sees it merge it once it is
+ready and labelled `done-full`, without waiting:
+
+    tools/ready/ready.py --merge-unblocking 4193 --because "it fixes the unit tests #4190, #4192 and #4197 wait on"
+
+It refuses a draft, a PR without `done-full`, one GitHub does not call mergeable, and an empty
+reason; it merges, then comments on the PR `Merged automatically because …`. Then the blocked PRs
+merge the default branch in and run ready again.
+
+## Ready
+
+`tools/ready/ready.py` checks the branch, its commits and the PR's words, then the repo's own checks
+in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what it names.
+
+- First of all it fetches the default branch and stops on a merge conflict with it, naming the
+  files; it asks again before the lint, build and unit parts, in case it moved meanwhile, and
+  before a long check that asks (`merges_first`, or `core.still_merges` in a repo's own part:
+  rikimaps' Release build, after the clean build's minutes). Merge
+  `origin/<default>` in (never rebase), fix, push and run again.
+- Every CLAUDE.md git tracks stays under 180 lines, since each agent reads it whole: a longer one
+  fails the branch part. Move detail to this file, a skill or a doc, and keep the rule a line.
+- Watch a run instead of waiting on it blind: start it in the background and look every minute
+  that it is still alive (`ps`) and still moving, its output or the newest log in `.build/ready/`
+  growing. A step ready says takes long (a build) may be quiet for minutes while its log grows; one
+  whose process and log have both stood still for five minutes is stuck: stop it, find out why
+  from its log, fix that, and run again. Never leave a stuck run to its limit.
+- Ends `Ready.`: mark the PR ready with `--mark`, labelled `done-full`, without waiting for CI.
+- `--basic` runs all but what needs a simulator (in rikimaps it builds Debug on from the last
+  build, leaving Release to the full run). Ending `Basic ready.`, its `--mark` marks the PR ready
+  too, labelled `done-basic`; a later full run adds `done-full`.
+- `--docs` is the run for a branch that changes Markdown alone: the branch part, then a fault for
+  any other file it changed, loading none of the repo's checks. Ending `Ready.`, its `--mark`
+  labels the PR `done-full`, since docs have nothing more to run. Without it a run finds docs
+  alone too and skips the parts.
+- Exit 2 names what is left for another machine. Without `gh`, pass `--request` the PR's JSON.
+- A whole run labels the PR `ready running`, then `ready`, `bug fixing` or, with checks left,
+  `waiting for mac` off a Mac and `waiting for ci` on one. A marked PR that passes keeps no state.
+- `--branch`, `--lint`, `--build` and `--unit` run one part for a quicker look, never `Ready.`;
+  `--list` names the checks the changes reach.
+- It warns, without stopping, when a cloud PR lacks its `Session:` line, a PR carries two states,
+  or a Mac's PR waits for a Mac.
+
+## Tests
+
+A crash fix or a new feature is tested at its edges, not only on the path it fixes or adds:
+
+- The crash itself: the exact input that crashed, in a test that fails without the fix.
+- Boundaries: empty, one and many; nil; zero, negative, the smallest and largest values, NaN and
+  infinity; a coordinate on the antimeridian or a pole; the first and last zoom.
+- Bad input: truncated, corrupt or missing files, tiles, rows and JSON; an empty, a very long and
+  a non-ASCII string.
+- Failures: each error it throws or returns, a platform's `unsupported`, a network or sync failure.
+- Order and repetition: called twice, out of order, cancelled, or from two threads at once where
+  its state is shared.
+- Each platform it builds for, where their code differs.
+
+A rule with many inputs gets a table of cases, one row each, so a missing edge shows.
+
+## Plans
+
+- A plan's code is three letters from its name (a routing update `RTU`), unique across the nine
+  repos: it writes `Code: RTU` under its title, taken only when no plan in any repo has it.
+- Steps are `<code>-<NNN><runner>`, numbered from `001`, runner `C` for a cloud session or `M` for
+  a Mac: `RTU-123C`. A step a cloud session can do, leaving a Mac only to check it, is `C`.
+- Each step says what it must achieve and the way proposed to get there; the plan groups the steps
+  that can run in parallel.
+- A PR may take several steps and names each in its description.
+- Under its title a plan keeps `Status:`, and by each step the PR that did it. The PR merging the
+  last step writes `Status: **done**` with the date; a plan without it is still open.
