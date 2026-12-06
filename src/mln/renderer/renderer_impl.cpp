@@ -298,9 +298,9 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // Hand the exact cover to RenderTerrain so its mesh matches this pool
         terrain->setFrameMeshCover(demTileIDs);
         // ...and to the DEM source, which loads the levels the mesh is drawn at.
-        util::setTerrainMeshCover({demTileIDs.begin(), demTileIDs.end()});
+        orchestrator.setTerrainMeshCover({demTileIDs.begin(), demTileIDs.end()});
     } else {
-        util::setTerrainMeshCover({});
+        orchestrator.setTerrainMeshCover({});
         drapesHeldBack.clear();
         drapeGrowthHeldBack = false;
         // The pool persists across frames, so release the drape targets when

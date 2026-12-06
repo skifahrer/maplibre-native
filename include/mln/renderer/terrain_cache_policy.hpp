@@ -153,6 +153,50 @@ inline bool drapeRevisionChanged(const std::vector<std::size_t>& now, const std:
     return false;
 }
 
+/// 230 Why a drape target is painted again.
+enum class DrapeRepaint : uint8_t {
+    New,      ///< never painted, or its texture was lost
+    Zoom,     ///< the camera crossed an integer zoom
+    Far,      ///< it turned far or near
+    Revision, ///< a draped layer's style revision changed
+    Upgrade,  ///< 236 a layer gained content or finer tiles under it
+    Tiles,    ///< the tiles under it changed otherwise
+    Data,     ///< 236 the same tiles carry new data
+};
+
+/// 236 Whether a layer group covers the drape better in `now` than in `baked`.
+inline bool drapeFallbackImproved(const std::vector<DrapeGroupFallback>& now,
+                                  const std::vector<DrapeGroupFallback>& baked) {
+    if (now.size() != baked.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < now.size(); ++i) {
+        const auto n = now[i].deficit;
+        const auto b = baked[i].deficit;
+        if (n >= 0 && (b < 0 || n < b)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The first change that tells `now` from `baked`, in the order of DrapeRepaint.
+inline DrapeRepaint drapeRepaintCause(bool painted,
+                                      double zoomNow,
+                                      double zoomBaked,
+                                      bool farNow,
+                                      bool farBaked,
+                                      bool revisionChanged,
+                                      bool sameTiles = false,
+                                      bool improved = false) {
+    if (!painted) return DrapeRepaint::New;
+    if (zoomNow != zoomBaked) return DrapeRepaint::Zoom;
+    if (farNow != farBaked) return DrapeRepaint::Far;
+    if (revisionChanged) return DrapeRepaint::Revision;
+    if (sameTiles) return DrapeRepaint::Data;
+    return improved ? DrapeRepaint::Upgrade : DrapeRepaint::Tiles;
+}
+
 /// What one draped layer group would render into a drape target, gathered tile by tile from the
 /// tiles the group draws on and the tiles its layer has no data on. Tiles that do not overlap the
 /// target are ignored.
@@ -183,6 +227,8 @@ public:
 
     /// Ancestors count only while the target's own tile is not drawn: the tile masks clip them away.
     std::size_t contentHash() const { return exactDrawn ? hash : hash + ancestorHash; }
+    /// 236 contentHash without the data drawn on the tiles: which tiles, drawn or empty.
+    std::size_t tilesHash() const { return exactDrawn ? tiles : tiles + ancestorTiles; }
 
     DrapeGroupFallback fallback() const {
         // Only the coarsest standalone fallback counts as lost detail; when an exact or deeper
@@ -216,6 +262,7 @@ private:
         util::hash_combine(tileHash, tile.canonical.x);
         util::hash_combine(tileHash, tile.canonical.y);
         util::hash_combine(tileHash, drawn);
+        (ancestor ? ancestorTiles : tiles) += tileHash;
         util::hash_combine(tileHash, dataID);
         (ancestor ? ancestorHash : hash) += tileHash;
     }
@@ -227,6 +274,8 @@ private:
     std::optional<uint8_t> bestAncestorZoom;
     std::size_t hash = 0;
     std::size_t ancestorHash = 0;
+    std::size_t tiles = 0;
+    std::size_t ancestorTiles = 0;
 };
 
 } // namespace terrain

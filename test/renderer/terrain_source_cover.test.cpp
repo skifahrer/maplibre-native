@@ -8,6 +8,7 @@
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
 #include <mln/renderer/render_terrain.hpp>
+#include <mln/renderer/renderer.hpp>
 #include <mln/style/layer.hpp>
 #include <mln/style/style.hpp>
 #include <mln/style/types.hpp>
@@ -204,6 +205,8 @@ public:
         return nearest;
     }
 
+    std::vector<UnwrappedTileID> meshCover() { return frontend.getRenderer()->getTerrainMeshCover(); }
+
     // The map centre in normalized web-mercator.
     std::array<double, 2> mapCentre() const {
         const LatLng centre = *map.getCameraOptions({}).center;
@@ -271,14 +274,14 @@ TEST(TerrainSourceCover, TheDEMSourceLoadsTheMeshCover) {
     TerrainSourceCoverTest test({.demMinZoom = 0, .demMaxZoom = 13, .mode = TerrainLoadMode::Performance});
     test.settleDEM();
     const size_t cap = terrainLoadBudget(TerrainLoadMode::Performance).maxMeshTiles;
-    const auto cover = util::terrainMeshCover();
+    const auto cover = test.meshCover();
     ASSERT_FALSE(cover.empty());
     EXPECT_LE(cover.size(), cap);
 
     test.demTiles.clear();
     test.map.jumpTo(CameraOptions().withBearing(40.0));
     test.settleDEM();
-    const auto turned = util::terrainMeshCover();
+    const auto turned = test.meshCover();
     // 137 The ground under the eye is loaded as well: it is often behind the view the mesh covers.
     // 172 So is the ground under the centre, whose height the centre clamp needs (upstream #5039).
     const auto eye = test.cameraGround();
@@ -308,11 +311,9 @@ TEST(TerrainSourceCover, TheDEMLoadsTheGroundUnderTheEyeAndUnderTheCentre) {
     EXPECT_TRUE(loaded(test.mapCentre())) << "the ground under the centre";
 }
 
-// The mesh draws each of its tiles from the DEM tile of the same id or an ancestor of it. Here the
-// DEM is as deep as the vector source, so its whole cover holds far more tiles than the cap allows,
-// the far ones to the horizon where the mesh is a few coarse tiles: heights held in memory for
-// ground nothing draws (the Photo Planner's preview at the ground, vtm#4101: 173 of 192). The DEM
-// asks only for the tiles the mesh draws from.
+// 221 The mesh draws each of its tiles from the DEM tile of the same id or an ancestor of it.
+// Before the first frame had drawn a mesh, the DEM loaded the whole view, the far tiles to the
+// horizon included (upstream #5165's test).
 TEST(TerrainSourceCover, TheDEMSourceLoadsOnlyTheTilesTheMeshDrawsFrom) {
     TerrainSourceCoverTest test({.demMinZoom = 13, .demMaxZoom = 13, .mode = TerrainLoadMode::Performance});
     test.settleDEM();
@@ -321,8 +322,8 @@ TEST(TerrainSourceCover, TheDEMSourceLoadsOnlyTheTilesTheMeshDrawsFrom) {
     EXPECT_LE(test.demTiles.size(), 2 * meshTiles);
 }
 
-// The ground the mesh draws still has its height: a far pixel on the plateau the DEM describes is
-// picked at the DEM's height.
+// 221 The ground the mesh draws still has its height: a far pixel on the plateau the DEM
+// describes is picked at the DEM's height.
 TEST(TerrainSourceCover, AFarPickOnDrawnGroundStillGetsItsHeight) {
     TerrainSourceCoverTest test({.demMinZoom = 13, .demMaxZoom = 13, .mode = TerrainLoadMode::Performance});
     test.settleDEM();
@@ -356,10 +357,10 @@ struct MeshDetail {
     uint8_t nearestTheCamera = 0;
 };
 
-MeshDetail meshDetail(const std::array<double, 2>& ground) {
+MeshDetail meshDetail(const std::vector<UnwrappedTileID>& cover, const std::array<double, 2>& ground) {
     MeshDetail detail;
     double nearest = std::numeric_limits<double>::max();
-    for (const UnwrappedTileID& tile : util::terrainMeshCover()) {
+    for (const UnwrappedTileID& tile : cover) {
         detail.finest = std::max(detail.finest, tile.canonical.z);
         const double scale = static_cast<double>(1u << tile.canonical.z);
         const double dx = (tile.canonical.x + 0.5) / scale + tile.wrap - ground[0];
@@ -380,8 +381,8 @@ TEST(TerrainSourceCover, CloseUpIsFinerUnderTheCameraOnTheSameCap) {
     const auto detailIn = [](TerrainLoadMode mode) {
         TerrainSourceCoverTest test({.demMinZoom = 0, .demMaxZoom = 12, .mode = mode, .pitch = 75.0, .zoom = 18.0});
         test.settleDEM();
-        EXPECT_LE(util::terrainMeshCover().size(), terrainLoadBudget(mode).maxMeshTiles);
-        return meshDetail(test.cameraGround());
+        EXPECT_LE(test.meshCover().size(), terrainLoadBudget(mode).maxMeshTiles);
+        return meshDetail(test.meshCover(), test.cameraGround());
     };
     const MeshDetail performance = detailIn(TerrainLoadMode::Performance);
     const MeshDetail closeUp = detailIn(TerrainLoadMode::CloseUp);
@@ -394,12 +395,12 @@ TEST(TerrainSourceCover, CloseUpIsFinerUnderTheCameraOnTheSameCap) {
 TEST(TerrainSourceCover, AStillCameraKeepsItsMeshAndItsDEM) {
     TerrainSourceCoverTest test({.demMinZoom = 0, .demMaxZoom = 13, .mode = TerrainLoadMode::Balanced});
     test.settleDEM();
-    const auto settled = util::terrainMeshCover();
+    const auto settled = test.meshCover();
     ASSERT_FALSE(settled.empty());
     test.demTiles.clear();
     for (int frame = 0; frame < 20; ++frame) {
         test.render(1);
-        ASSERT_EQ(util::terrainMeshCover(), settled) << "frame " << frame;
+        ASSERT_EQ(test.meshCover(), settled) << "frame " << frame;
     }
     EXPECT_TRUE(test.demTiles.empty()) << test.demTiles.size() << " DEM tiles asked for again";
 }
@@ -409,7 +410,7 @@ TEST(TerrainSourceCover, AStillCameraKeepsItsMeshAndItsDEM) {
 TEST(TerrainSourceCover, ASmallPanKeepsTheGroundNearestTheCameraFineInEveryFrame) {
     TerrainSourceCoverTest test({.demMinZoom = 0, .demMaxZoom = 13, .mode = TerrainLoadMode::Balanced, .pitch = 75.0});
     test.settleDEM();
-    const MeshDetail before = meshDetail(test.cameraGround());
+    const MeshDetail before = meshDetail(test.meshCover(), test.cameraGround());
     ASSERT_EQ(before.nearestTheCamera, before.finest) << "the settled mesh is coarse nearest the camera";
 
     const LatLng centre = *test.map.getCameraOptions({}).center;
@@ -417,12 +418,12 @@ TEST(TerrainSourceCover, ASmallPanKeepsTheGroundNearestTheCameraFineInEveryFrame
         test.map.jumpTo(
             CameraOptions().withCenter(LatLng{centre.latitude() + step * 0.0004, centre.longitude() - step * 0.0002}));
         test.render(1);
-        const MeshDetail now = meshDetail(test.cameraGround());
+        const MeshDetail now = meshDetail(test.meshCover(), test.cameraGround());
         EXPECT_EQ(now.nearestTheCamera, before.finest)
             << "step " << step << ": the ground nearest the camera went coarse";
     }
     test.settleDEM();
-    EXPECT_EQ(meshDetail(test.cameraGround()).nearestTheCamera, before.finest);
+    EXPECT_EQ(meshDetail(test.meshCover(), test.cameraGround()).nearestTheCamera, before.finest);
 }
 
 // Past the height model's edge a DEM tile comes back empty and leaves the mesh. Forgotten once the
@@ -431,11 +432,11 @@ TEST(TerrainSourceCover, AtTheEdgeOfTheDEMAStillCameraKeepsItsMesh) {
     TerrainSourceCoverTest test(
         {.demMinZoom = 0, .demMaxZoom = 16, .mode = TerrainLoadMode::Balanced, .pitch = 55.0, .demEndsAt = -120.66});
     test.render(100);
-    const auto settled = util::terrainMeshCover();
+    const auto settled = test.meshCover();
     ASSERT_FALSE(settled.empty());
     for (int frame = 0; frame < 20; ++frame) {
         test.render(1);
-        ASSERT_EQ(util::terrainMeshCover(), settled) << "frame " << frame;
+        ASSERT_EQ(test.meshCover(), settled) << "frame " << frame;
     }
 }
 

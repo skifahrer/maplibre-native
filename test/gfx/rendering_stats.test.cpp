@@ -60,3 +60,18 @@ TEST(RenderingStats, TerrainCountersAddUp) {
     EXPECT_EQ(total.numDrapeTargetsResized, 2);
     EXPECT_EQ(total.drapeTexelsRendered, int64_t{4096} * 4096 * 200) << "past 2^31, so 64 bits";
 }
+
+// 226 the raster tiles' texture bytes add up like every texture's, past 2^31
+TEST(RenderingStats, RasterTextureBytesAddUp) {
+    gfx::RenderingStats total;
+    gfx::RenderingStats frame;
+    frame.memTextures = int64_t{3} << 30;
+    frame.memRasterTextures = int64_t{3} << 29;
+    total += frame;
+    total += frame;
+    EXPECT_EQ(total.memRasterTextures, int64_t{3} << 30);
+    EXPECT_LE(total.memRasterTextures, total.memTextures);
+#ifndef NDEBUG
+    EXPECT_NE(frame.toString(" ").find("memRasterTextures"), std::string::npos);
+#endif
+}

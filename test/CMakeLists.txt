@@ -50,6 +50,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_fill_outline_drape.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_pattern_crossfade.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_resolution.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_second_map.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_orbit.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/raster_layer_frames.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_zoom_out.test.cpp
@@ -158,6 +159,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/util/hash.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/http_timeout.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/image.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/util/ktx2_image.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/mapbox.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/mat3.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/memory.test.cpp

@@ -190,6 +190,9 @@ RenderTarget::DrapeCoverage RenderTarget::computeDrapeCoverage(RenderOrchestrato
         std::size_t groupHash = group.contentHash();
         util::hash_combine(groupHash, layerHash);
         coverage.contentHash += groupHash;
+        std::size_t groupTiles = group.tilesHash();
+        util::hash_combine(groupTiles, layerHash);
+        coverage.tilesHash += groupTiles;
         coverage.groups.push_back(fallback);
         // The layer's style revision: an app animating a draped layer (a line-gradient
         // reveal) changes its look without changing which tiles cover the target. Counted only
@@ -206,6 +209,33 @@ RenderTarget::DrapeCoverage RenderTarget::computeDrapeCoverage(RenderOrchestrato
         coverage.groupRevisions.push_back(revisionHash);
     });
     return coverage;
+}
+
+void RenderTarget::countRepaint(const terrain::DrapeRepaint cause) {
+    auto& stats = context.renderingStats();
+    switch (cause) {
+        case terrain::DrapeRepaint::New:
+            stats.numDrapeRepaintsNew++;
+            break;
+        case terrain::DrapeRepaint::Zoom:
+            stats.numDrapeRepaintsForZoom++;
+            break;
+        case terrain::DrapeRepaint::Far:
+            stats.numDrapeRepaintsForFar++;
+            break;
+        case terrain::DrapeRepaint::Revision:
+            stats.numDrapeRepaintsForRevision++;
+            break;
+        case terrain::DrapeRepaint::Upgrade:
+            stats.numDrapeRepaintsForUpgrade++;
+            break;
+        case terrain::DrapeRepaint::Tiles:
+            stats.numDrapeRepaintsForTiles++;
+            break;
+        case terrain::DrapeRepaint::Data:
+            stats.numDrapeRepaintsForData++;
+            break;
+    }
 }
 
 void RenderTarget::setFar(const bool value) {
@@ -395,6 +425,14 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         }
 
         framesHeld = 0;
+        countRepaint(terrain::drapeRepaintCause(bakedCoverage.totalGroups >= 0,
+                                                coverage.zoom,
+                                                bakedCoverage.zoom,
+                                                coverage.far,
+                                                bakedCoverage.far,
+                                                coverage.revisionChangedFrom(bakedCoverage),
+                                                coverage.tilesHash == bakedCoverage.tilesHash,
+                                                terrain::drapeFallbackImproved(coverage.groups, bakedCoverage.groups)));
         bakedCoverage = coverage;
         bakedSignature = targetSignature;
         holdingForContent = false;

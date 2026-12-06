@@ -149,6 +149,10 @@ void Renderer::dumpDebugLogs() {
     impl->orchestrator.dumpDebugLogs();
 }
 
+std::vector<UnwrappedTileID> Renderer::getTerrainMeshCover() const {
+    return impl->orchestrator.getTerrainMeshCover();
+}
+
 void Renderer::collectPlacedSymbolData(bool enable) {
     impl->orchestrator.collectPlacedSymbolData(enable);
 }

@@ -25,6 +25,7 @@ bool RenderingStats::isZero() const {
                                                           numUniformBuffers,
                                                           numFrameBuffers,
                                                           memTextures,
+                                                          memRasterTextures,
                                                           memBuffers,
                                                           memIndexBuffers,
                                                           memVertexBuffers,
@@ -60,6 +61,7 @@ RenderingStats& RenderingStats::operator+=(const RenderingStats& r) {
     numUniformUpdates += r.numUniformUpdates;
     uniformUpdateBytes += r.uniformUpdateBytes;
     memTextures += r.memTextures;
+    memRasterTextures += r.memRasterTextures;
     memBuffers += r.memBuffers;
     memIndexBuffers += r.memIndexBuffers;
     memVertexBuffers += r.memVertexBuffers;
@@ -67,6 +69,13 @@ RenderingStats& RenderingStats::operator+=(const RenderingStats& r) {
     stencilClears += r.stencilClears;
     stencilUpdates += r.stencilUpdates;
     numDrapeTargetsRendered += r.numDrapeTargetsRendered;
+    numDrapeRepaintsNew += r.numDrapeRepaintsNew;
+    numDrapeRepaintsForZoom += r.numDrapeRepaintsForZoom;
+    numDrapeRepaintsForFar += r.numDrapeRepaintsForFar;
+    numDrapeRepaintsForRevision += r.numDrapeRepaintsForRevision;
+    numDrapeRepaintsForTiles += r.numDrapeRepaintsForTiles;
+    numDrapeRepaintsForData += r.numDrapeRepaintsForData;
+    numDrapeRepaintsForUpgrade += r.numDrapeRepaintsForUpgrade;
     numDrapeTargetsMade += r.numDrapeTargetsMade;
     numDrapeTargetsFreed += r.numDrapeTargetsFreed;
     numDrapeTargetsResized += r.numDrapeTargetsResized;
@@ -134,6 +143,7 @@ std::string RenderingStats::toString(std::string_view sep) const {
     optionalStatLine(ss, numUniformUpdates, "numUniformUpdates", sep);
     optionalStatLine(ss, uniformUpdateBytes, "uniformUpdateBytes", sep);
     optionalStatLine(ss, memTextures, "memTextures", sep);
+    optionalStatLine(ss, memRasterTextures, "memRasterTextures", sep);
     optionalStatLine(ss, memBuffers, "memBuffers", sep);
     optionalStatLine(ss, memIndexBuffers, "memIndexBuffers", sep);
     optionalStatLine(ss, memVertexBuffers, "memVertexBuffers", sep);
@@ -141,6 +151,13 @@ std::string RenderingStats::toString(std::string_view sep) const {
     optionalStatLine(ss, stencilClears, "stencilClears", sep);
     optionalStatLine(ss, stencilUpdates, "stencilUpdates", sep);
     optionalStatLine(ss, numDrapeTargetsRendered, "numDrapeTargetsRendered", sep);
+    optionalStatLine(ss, numDrapeRepaintsNew, "numDrapeRepaintsNew", sep);
+    optionalStatLine(ss, numDrapeRepaintsForZoom, "numDrapeRepaintsForZoom", sep);
+    optionalStatLine(ss, numDrapeRepaintsForFar, "numDrapeRepaintsForFar", sep);
+    optionalStatLine(ss, numDrapeRepaintsForRevision, "numDrapeRepaintsForRevision", sep);
+    optionalStatLine(ss, numDrapeRepaintsForTiles, "numDrapeRepaintsForTiles", sep);
+    optionalStatLine(ss, numDrapeRepaintsForData, "numDrapeRepaintsForData", sep);
+    optionalStatLine(ss, numDrapeRepaintsForUpgrade, "numDrapeRepaintsForUpgrade", sep);
     optionalStatLine(ss, numDrapeTargetsMade, "numDrapeTargetsMade", sep);
     optionalStatLine(ss, numDrapeTargetsFreed, "numDrapeTargetsFreed", sep);
     optionalStatLine(ss, numDrapeTargetsResized, "numDrapeTargetsResized", sep);
@@ -361,6 +378,7 @@ void RenderingStatsView::update(style::Style& style, const gfx::RenderingStats& 
     printMemory(ss, "Uniform buffer updates", stats.uniformUpdateBytes, options.verbose);
 
     printMemory(ss, "Texture memory", stats.memTextures, true);
+    printMemory(ss, "Raster tile texture memory", stats.memRasterTextures, true);
     printMemory(ss, "Buffer memory", stats.memBuffers, true);
     printMemory(ss, "Index buffer memory", stats.memIndexBuffers, true);
     printMemory(ss, "Vertex buffer memory", stats.memVertexBuffers, true);

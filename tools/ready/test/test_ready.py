@@ -4,6 +4,7 @@
 python3 tools/ready/test/test_ready.py
 """
 
+import colorsys
 import hashlib
 import importlib
 import os
@@ -11,12 +12,15 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 branch = importlib.import_module("branch")
 core = importlib.import_module("core")
 ready = importlib.import_module("ready")
+states = importlib.import_module("states")
+pipeline = importlib.import_module("pipeline")
 
 BY = branch.AUTHOR
 GOOD_BODY = "Before ready: tools/ready.py --mark\n\nOpens the store in memory.\n\n@skifahrer\n"
@@ -29,6 +33,10 @@ class JudgingTests(unittest.TestCase):
         self.assertIsNone(branch.branch_fault("bug/buildings-stand-at-zoom-17"))
         # 3538 a hang fix books on a hang branch
         self.assertIsNone(branch.branch_fault("hang/tones-off-main"))
+        # 3981 bugfix/ beside bug/, and docs/ and plan/ as before
+        for kind in ("bugfix", "docs", "plan"):
+            with self.subTest(kind):
+                self.assertIsNone(branch.branch_fault(f"{kind}/the-store-opens"))
         for wrong in ("master", "main", "", "claude/fix-things", "bug/", "buildings"):
             with self.subTest(wrong):
                 self.assertIsNotNone(branch.branch_fault(wrong))
@@ -91,8 +99,29 @@ class JudgingTests(unittest.TestCase):
         self.assertEqual(len(branch.pull_request_faults(3199, "The store opens", GOOD_BODY)), 1)
         no_mention = GOOD_BODY.replace("@skifahrer", "")
         self.assertEqual(len(branch.pull_request_faults(3199, "3199 The store opens", no_mention)), 1)
+        self.assertEqual(len(branch.pull_request_faults(3199, "3199 Generated with Claude", GOOD_BODY)), 1)
+
+    # 3955 Claude in the description is named, and the pull request can still be ready
+    def test_claude_in_the_description_is_a_warning(self):
         named = GOOD_BODY.replace("@skifahrer", "🤖 Generated with [Claude Code](https://claude.com)\n\n@skifahrer")
-        self.assertEqual(len(branch.pull_request_faults(3199, "3199 The store opens", named)), 1)
+        self.assertEqual(branch.pull_request_faults(3199, "3199 The store opens", named), [])
+        # 3958 a mention of Claude no longer warns
+        self.assertEqual(branch.pull_request_warnings(named, "mac"), [])
+
+    # 3955 a cloud PR keeps its session's link, which alone is no warning; 3958 or its id alone
+    def test_a_cloud_description_keeps_its_session(self):
+        # 3976 the PR's place label decides, not the machine ready runs on
+        self.assertEqual(branch.place_of([{"name": "mac"}, {"name": "done-full"}]), "mac")
+        self.assertEqual(branch.place_of(["local"]), "mac")
+        self.assertIsNone(branch.place_of(["cloud", "mac"]))
+        session = GOOD_BODY.replace("@skifahrer", "Session: https://claude.ai/code/session_01J3\n\n@skifahrer")
+        self.assertEqual(branch.pull_request_warnings(session, "cloud"), [])
+        bare = GOOD_BODY.replace("@skifahrer", "Session: session_01J3\n\n@skifahrer")
+        self.assertEqual(branch.pull_request_warnings(bare, "cloud"), [])
+        other = GOOD_BODY.replace("@skifahrer", "Session: https://example.com/session_01J3\n\n@skifahrer")
+        self.assertEqual(len(branch.pull_request_warnings(other, "cloud")), 1)
+        self.assertEqual(branch.pull_request_warnings(GOOD_BODY, "mac"), [])
+        self.assertEqual(len(branch.pull_request_warnings(GOOD_BODY, "cloud")), 1)
 
     # 3728 the next agent learns from the first line what to run before ready
     def test_a_description_starts_with_the_checks_to_run_before_ready(self):
@@ -117,23 +146,31 @@ class JudgingTests(unittest.TestCase):
         self.assertEqual(branch.label_faults([{"name": "local"}, {"name": "mac"}]), [])
         self.assertEqual(len(branch.label_faults(["cloud", "local"])), 1)
 
-    # 3889 the missing label is named for where this machine is
+    # 3968 a PR a workflow opened says so, and is still one place
+    def test_workflow_is_a_place(self):
+        self.assertEqual(branch.label_faults(["workflow"]), [])
+        self.assertEqual(len(branch.label_faults(["workflow", "cloud"])), 1)
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "CLAUDE_CODE_REMOTE": "true"}):
+            self.assertEqual(branch.booked_here(), "workflow")
+
+    # 3889 the missing label is named for where this machine is; 3968 whether CI runs it or not
     def test_a_missing_label_names_the_one_for_this_machine(self):
         self.assertIn("`cloud`", branch.label_faults(None, here="cloud")[0].split(":")[-1])
-        saved = os.environ.get("CLAUDE_CODE_REMOTE")
-        try:
-            os.environ["CLAUDE_CODE_REMOTE"] = "true"
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "CLAUDE_CODE_REMOTE": "true"}):
             self.assertEqual(branch.booked_here(), "cloud")
-            del os.environ["CLAUDE_CODE_REMOTE"]
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "CLAUDE_CODE_REMOTE": ""}):
             self.assertEqual(branch.booked_here(), "mac")
-        finally:
-            if saved is not None:
-                os.environ["CLAUDE_CODE_REMOTE"] = saved
 
-    # 3745 the footer the GitHub tools add names Claude as well
+    # 3745 the footer the GitHub tools add names Claude as well; 3958 which no longer warns
     def test_the_github_tools_footer_names_claude(self):
         footer = "It opens.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n\n@skifahrer"
-        self.assertEqual(len(branch.pull_request_faults(3199, "3199 It opens", "Before ready: x\n\n" + footer)), 1)
+        self.assertEqual(branch.pull_request_warnings("Before ready: x\n\n" + footer, "mac"), [])
+
+    # 3955 the footer the GitHub tools put after the mention does not hide it
+    def test_a_footer_after_the_mention_is_no_fault(self):
+        footer = "\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n"
+        self.assertEqual(branch.pull_request_faults(3199, "3199 The store opens", GOOD_BODY + footer), [])
+        self.assertEqual(len(branch.pull_request_faults(3199, "3199 The store opens", "Before ready: x" + footer)), 2)
         self.assertTrue(branch.NAMES_CLAUDE.search("Generated by [Claude Code]"))
 
     def test_a_booking_description_is_not_ready(self):
@@ -255,6 +292,105 @@ class CheckTests(unittest.TestCase):
             os.unlink(file.name)
 
 
+class ClaudeMdTests(unittest.TestCase):
+    """4061 every CLAUDE.md is read whole by each agent, so it stays under 180 lines."""
+
+    # 4061 179 lines pass, 180 fail, and a nested CLAUDE.md is held too
+    def test_a_long_claude_md_fails(self):
+        self.assertEqual(branch.claude_md_faults({"CLAUDE.md": 179}), [])
+        faults = branch.claude_md_faults({"CLAUDE.md": 180, "Wasm/CLAUDE.md": 240, "docs/CLAUDE.md": 12})
+        self.assertEqual([fault.split()[0] for fault in faults], ["CLAUDE.md", "Wasm/CLAUDE.md"])
+
+    # 4061 the files git tracks are counted where they are
+    def test_the_tracked_files_are_counted(self):
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "Wasm"))
+            for path, lines in (("CLAUDE.md", 3), ("Wasm/CLAUDE.md", 200)):
+                with open(os.path.join(root, path), "w", encoding="utf-8") as file:
+                    file.write("rule\n" * lines)
+            with (
+                mock.patch.object(core, "ROOT", root),
+                mock.patch.object(core, "git", lambda *_: "CLAUDE.md\nWasm/CLAUDE.md"),
+            ):
+                self.assertEqual(branch.claude_md_sizes(), {"CLAUDE.md": 3, "Wasm/CLAUDE.md": 200})
+
+    # 4061 this repo's own CLAUDE.md is within the limit
+    def test_this_repo_s_claude_md_is_short_enough(self):
+        self.assertEqual(branch.claude_md_faults(branch.claude_md_sizes()), [])
+
+
+class MergeTests(unittest.TestCase):
+    """4061 a branch that conflicts with the default branch names the files and how to fix it."""
+
+    def setUp(self):
+        self.saved = core.run, core.git
+        core.git = lambda *_: ""
+
+    def tearDown(self):
+        core.run, core.git = self.saved
+
+    def test_a_clean_merge_has_no_faults(self):
+        core.run = lambda *_a, **_k: (0, "4b825dc\n")
+        self.assertEqual(branch.merge_faults("master"), [])
+
+    def test_a_conflict_names_its_files(self):
+        core.run = lambda *_a, **_k: (1, "4b825dc\na.py\nb/c.swift\n\nAuto-merging a.py\nCONFLICT (content)\n")
+        faults = branch.merge_faults("master")
+        self.assertEqual(faults[0], "conflicts with origin/master in a.py, b/c.swift")
+        self.assertIn("never rebase", faults[1])
+
+    # 4061 git failing to merge at all stops the run too, with git's words
+    def test_a_failing_merge_tree_is_a_fault(self):
+        core.run = lambda *_a, **_k: (128, "fatal: not a valid object name origin/master\n")
+        self.assertIn("fatal: not a valid object name", branch.merge_faults("master")[0])
+
+
+class MergeGuardTests(unittest.TestCase):
+    """4066 a long check asks again whether the branch merges before it starts."""
+
+    def setUp(self):
+        self.ran = []
+        self.saved = core.run, core.MERGE_GUARD
+        core.run = lambda command, **_: self.ran.append(command[0]) or (0, "")
+
+    def tearDown(self):
+        core.run, core.MERGE_GUARD = self.saved
+
+    def test_without_a_guard_it_merges(self):
+        core.MERGE_GUARD = None
+        self.assertTrue(core.still_merges(core.Report()))
+
+    def test_a_conflict_starts_no_check_that_asks(self):
+        asked = []
+        core.MERGE_GUARD = lambda _report: asked.append(1) or False
+        report = core.Report()
+        with mock.patch("builtins.print"):
+            core.run_checks(
+                report,
+                ["a.py"],
+                [core.Check("quick", ["ruff"]), core.Check("release", ["xcodebuild"], merges_first=True)],
+            )
+        self.assertEqual((self.ran, asked, report.failed), (["ruff"], [1], ["release"]))
+
+    def test_a_check_that_asks_runs_when_it_merges(self):
+        core.MERGE_GUARD = lambda _report: True
+        with mock.patch("builtins.print"):
+            core.run_checks(core.Report(), ["a.py"], [core.Check("release", ["xcodebuild"], merges_first=True)])
+        self.assertEqual(self.ran, ["xcodebuild"])
+
+    # 4066 ready points the guard at the default branch it read
+    def test_ready_sets_the_guard(self):
+        with (
+            mock.patch.object(branch, "default_branch", lambda: "main"),
+            mock.patch.object(branch, "merge_faults", lambda base: [f"conflicts with origin/{base}"]),
+            mock.patch("builtins.print"),
+        ):
+            self.assertEqual(ready.main(["--lint"]), 1)
+            report = core.Report()
+            self.assertFalse(core.still_merges(report))
+        self.assertEqual(report.failed, ["still merges into main"])
+
+
 class TimingTests(unittest.TestCase):
     """3614 a step says how long it took, stops at its limit, and the tests show as they run."""
 
@@ -305,7 +441,18 @@ class SharedTests(unittest.TestCase):
     # 3843 the shared files are the core, the parts and these tests; a repo's own go in custom/
     def test_the_shared_files_are_these(self):
         names = [os.path.relpath(path, HERE) for path in shared_files()]
-        expected = ["branch.py", "build.py", "core.py", "lint.py", "ready.py", "test/test_ready.py", "unit.py"]
+        expected = [
+            "WORKFLOW.md",
+            "branch.py",
+            "build.py",
+            "core.py",
+            "lint.py",
+            "pipeline.py",
+            "ready.py",
+            "states.py",
+            "test/test_ready.py",
+            "unit.py",
+        ]
         self.assertEqual(names, expected)
 
     # 3728 every repo carries its own checks beside the shared ones
@@ -326,7 +473,8 @@ def shared_files():
     found = []
     for folder, folders, files in os.walk(HERE):
         folders[:] = sorted(name for name in folders if name not in ("custom", "__pycache__"))
-        found += [os.path.join(folder, name) for name in sorted(files) if name.endswith(".py")]
+        # 3971 the workflow the shared rules lean on is held to the hash with the code
+        found += [os.path.join(folder, name) for name in sorted(files) if name.endswith((".py", ".md"))]
     return sorted(found, key=lambda path: os.path.relpath(path, HERE))
 
 
@@ -382,6 +530,23 @@ class PartTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             ready.parse(["--basic", "--lint"])
 
+    # 4111 docs is the whole run for Markdown alone, so it can mark; with basic or a part it is refused
+    def test_docs_is_every_part(self):
+        args = ready.parse(["--docs", "--mark"])
+        self.assertTrue(args.whole and args.docs and args.mark)
+        for other in ("--basic", "--lint", "--branch", "--paint"):
+            with self.subTest(other), self.assertRaises(SystemExit):
+                ready.parse(["--docs", other])
+
+    # 4111 a docs run fails on any file not a doc, and passes on docs alone with nothing run
+    def test_docs_fail_on_a_file_not_a_doc(self):
+        report = core.Report()
+        ready.check_parts(report, core.PARTS, ["CLAUDE.md", "tools/lint.sh"], ["tools/lint.sh"], None, docs=True)
+        self.assertEqual(report.failed, ["docs alone"])
+        report = core.Report()
+        ready.check_parts(report, core.PARTS, ["CLAUDE.md"], [], None, docs=True)
+        self.assertEqual(report.failed, [])
+
     def test_some_parts_alone_are_never_ready(self):
         args = ready.parse(["--lint"])
         self.assertEqual(ready.part_verdict(core.Report(), args), 0)
@@ -408,34 +573,404 @@ class MarkTests(unittest.TestCase):
     def setUp(self):
         self.asked = []
         self.failing = set()
-        self.saved = core.run, ready.shutil.which
+        self.finished = []
+        self.saved = core.run, ready.shutil.which, states.finish
         core.run = lambda command, **_: self.asked.append(command[1:3]) or (int(command[2] in self.failing), "")
         ready.shutil.which = lambda _name: "/usr/bin/gh"
+        states.finish = lambda number, label: self.finished.append((number, label)) or 0
 
     def tearDown(self):
-        core.run, ready.shutil.which = self.saved
+        core.run, ready.shutil.which, states.finish = self.saved
 
     # 3889
     def test_a_draft_is_marked_ready_then_labelled(self):
-        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "basic"), 0)
-        self.assertEqual(self.asked, [["pr", "ready"], ["pr", "edit"]])
+        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "done-basic"), 0)
+        self.assertEqual((self.asked, self.finished), ([["pr", "ready"]], [("7", "done-basic")]))
 
-    # 3889 a PR the basic run marked is only labelled `full` by the full one
+    # 3889 a PR the basic run marked is only labelled `done-full` by the full one
     def test_a_ready_pull_request_is_only_labelled(self):
-        self.assertEqual(ready.mark({"number": 7, "isDraft": False}, "full"), 0)
-        self.assertEqual(self.asked, [["pr", "edit"]])
+        self.assertEqual(ready.mark({"number": 7, "draft": False}, "done-full"), 0)
+        self.assertEqual((self.asked, self.finished), ([], [("7", "done-full")]))
 
-    # 3889 a repo without the label gets it, and the PR is labelled again
-    def test_a_missing_label_is_made_first(self):
-        self.failing = {"edit"}
-        ready.mark({"number": 7, "isDraft": False}, "full")
-        self.assertEqual(self.asked, [["pr", "edit"], ["label", "create"], ["pr", "edit"]])
+    # 3955 a cloud session's gh cannot `gh pr ready`, so its proxy's REST marks it
+    def test_a_cloud_session_marks_ready_over_rest(self):
+        self.failing = {"ready"}
+        # 3968 a cloud session, not a workflow, whichever runs the test
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "CLAUDE_CODE_REMOTE": "true"}):
+            self.assertEqual(ready.mark({"number": 7, "draft": True}, "done-basic"), 0)
+        self.assertEqual(self.asked, [["pr", "ready"], ["api", "-X"]])
+        self.assertEqual(self.finished, [("7", "done-basic")])
 
     # 3889 without gh both are left to do by hand, by name
     def test_without_gh_it_is_left_by_hand(self):
         ready.shutil.which = lambda _name: None
-        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "basic"), 0)
+        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "done-basic"), 0)
+        self.assertEqual((self.asked, self.finished), ([], []))
+
+
+class PipelineTests(unittest.TestCase):
+    """4013 a workflow/ or action/ branch is checked by its pipeline's validation alone."""
+
+    def setUp(self):
+        self.ran = []
+        self.saved = core.run, core.tool_path, core.git
+        core.run = lambda command, **_: self.ran.append(command[0]) or (0, "")
+        core.tool_path = lambda _requirement: ("/venv", "")
+        exists = mock.patch.object(core.os.path, "exists", return_value=True)
+        exists.start()
+        self.addCleanup(exists.stop)
+
+    def tearDown(self):
+        core.run, core.tool_path, core.git = self.saved
+
+    def test_workflow_and_action_are_branch_kinds(self):
+        for name in ("workflow/nightly-at-two", "action/cache-key"):
+            with self.subTest(name):
+                self.assertIsNone(branch.branch_fault(name))
+                self.assertTrue(pipeline.is_pipeline(name))
+        self.assertFalse(pipeline.is_pipeline("feature/workflow-editor"))
+
+    def test_each_pipeline_file_reaches_its_validation(self):
+        report = core.Report()
+        changed = [".github/workflows/ci.yml", ".github/actions/cache/action.yml", ".github/scripts/plan.py"]
+        pipeline.check(report, changed)
+        self.assertEqual(self.ran, ["actionlint", "check-jsonschema", "python3"])
+        self.assertEqual(report.failed, [])
+
+    def test_a_pipeline_branch_holds_nothing_else(self):
+        report = core.Report()
+        pipeline.check(report, [".github/workflows/ci.yml", "src/app.py"])
+        self.assertEqual(report.failed, ["pipeline only"])
+        self.assertEqual(
+            pipeline.outside(["react-native/.github/actions/setup/action.yml", "tools/x.py"]), ["tools/x.py"]
+        )
+
+    def test_ready_runs_the_pipeline_in_place_of_the_parts(self):
+        ran_parts = []
+        saved = (branch.check, branch.default_branch, branch.changed_paths, core.load_custom, ready.PARTS)
+        branch.check = lambda *_: None
+        branch.default_branch = lambda: "master"
+        branch.changed_paths = lambda _base: [".github/workflows/ci.yml"]
+        core.load_custom = lambda: None
+        core.git = lambda *arguments: "workflow/nightly" if arguments[0] == "branch" else ""
+        ready.PARTS = {part: mock.Mock(check=lambda *_, part=part: ran_parts.append(part)) for part in core.PARTS}
+        merging = mock.patch.object(branch, "merge_faults", lambda _base: [])
+        merging.start()
+        try:
+            self.assertEqual(ready.main([]), 0)
+            listed = ready.listing([".github/workflows/ci.yml"], None, "workflow/nightly")
+        finally:
+            branch.check, branch.default_branch, branch.changed_paths, core.load_custom, ready.PARTS = saved
+            merging.stop()
+        self.assertEqual((ran_parts, self.ran), ([], ["actionlint"]))
+        self.assertEqual(listed, ["pipeline: workflows"])
+
+
+class StateTests(unittest.TestCase):
+    """3955 a pull request is in one state, its label in a palette from red to green."""
+
+    def setUp(self):
+        self.asked = []
+        self.labels = []
+        self.saved = core.run, states.shutil.which
+        states.shutil.which = lambda _name: "/usr/bin/gh"
+
+        def run(command, **_):
+            self.asked.append(command[2:])
+            listing = command[2:3] == ["repos/{owner}/{repo}/issues/7/labels"] and "--jq" in command
+            return 0, "\n".join(self.labels) if listing else ""
+
+        core.run = run
+
+    def tearDown(self):
+        core.run, states.shutil.which = self.saved
+
+    def deleted(self):
+        return [asked[2].rsplit("/", 1)[-1] for asked in self.asked if asked[:2] == ["-X", "DELETE"]]
+
+    # 3955 red first, green last; 3980 every state its own colour, and none passes for done
+    # 4055 a traffic light: no purple or blue, the hue only climbs from red towards green
+    def test_the_palette_runs_from_red_to_green(self):
+        def hue(name):
+            red, green, blue = (int(states.colour(name)[at : at + 2], 16) / 255 for at in (0, 2, 4))
+            return colorsys.rgb_to_hls(red, green, blue)[0] * 360
+
+        self.assertEqual(states.LABELS[0][0], "blocked")
+        self.assertEqual(states.LABELS[-1][0], "done-full")
+        self.assertAlmostEqual(hue("blocked"), 0, delta=1)
+        self.assertEqual(len(states.HUES), len(states.NAMES))
+        for name in states.NAMES:
+            with self.subTest(name):
+                self.assertFalse(90 <= hue(name) <= 160, "a state as green as done")
+        for name in ("done-basic", "done-full"):
+            self.assertAlmostEqual(hue(name), 122, delta=5)
+        self.assertEqual(len({states.colour(name) for name, _ in states.LABELS}), len(states.LABELS))
+        steps = [hue(name) for name in states.NAMES]
+        self.assertEqual(steps, sorted(set(steps)), "the states step from red towards green in order")
+        self.assertLess(steps[-1], 90, "a state past yellow-green, towards blue")
+
+    # 3968 where a PR was booked has a colour of its own: cloud light blue, a Mac near white
+    def test_the_places_have_their_colours(self):
+        self.assertEqual(states.colour("cloud"), "a5d8ff")
+        self.assertEqual(states.colour("mac"), states.colour("local"))
+        self.assertEqual(states.colour("workflow"), "d0d7de")
+        self.assertEqual({name for name, _ in states.PLACES}, {"cloud", "mac", "local", "workflow"})
+
+    # 3968 painting renames `basic` and `full`, so the PRs that carry them keep them
+    def test_an_old_mark_is_renamed(self):
+        core.run = lambda command, **_: (
+            self.asked.append(command[2:]) or (int(command[4:5] == ["repos/{owner}/{repo}/labels/done-full"]), "")
+        )
+        self.assertEqual(states.paint("done-full"), 0)
+        renamed = self.asked[-1]
+        self.assertEqual(renamed[:3], ["-X", "PATCH", "repos/{owner}/{repo}/labels/full"])
+        self.assertIn("new_name=done-full", renamed)
+
+    # 3968 painting reaches every state, mark and place; 4055 and `take me`
+    def test_painting_reaches_every_label(self):
+        states.paint_all()
+        painted = {asked[2].rsplit("/", 1)[-1] for asked in self.asked}
+        self.assertEqual(len(painted), len(states.EVERY))
+        self.assertIn("workflow", painted)
+        self.assertIn("take%20me", painted)
+
+    # 4055 `take me` is a flag beside the state, in a colour no state or place has
+    def test_take_me_is_a_flag_of_its_own_colour(self):
+        self.assertNotIn(states.TAKE_ME, states.NAMES)
+        others = {states.colour(name) for name, _ in states.LABELS + states.PLACES}
+        self.assertNotIn(states.colour(states.TAKE_ME), others)
+
+    # 4055 the continuation is its paragraph, up to the next blank line
+    def test_the_continuation_is_read_from_the_description(self):
+        body = "Before ready: x\n\nDoes y.\n\nContinuation: half done\n- next: tests\n\n@skifahrer"
+        self.assertEqual(states.continuation(body), "Continuation: half done\n- next: tests")
+        last = "Continuation: at the end\n- left: all"
+        self.assertEqual(states.continuation(last), last)
+        self.assertIsNone(states.continuation("Before ready: x\n\n@skifahrer"))
+        self.assertIsNone(states.continuation(None))
+
+    # 4055 no hand-over without a continuation, so a taker always finds one
+    def test_a_hand_over_needs_a_continuation(self):
+        self.assertEqual(states.hand_over(7, "Before ready: x\n\n@skifahrer"), 1)
         self.assertEqual(self.asked, [])
+        self.assertEqual(states.hand_over(7, "Continuation: left the tests"), 0)
+        self.assertIn(["repos/{owner}/{repo}/issues/7/labels", "-f", "labels[]=take me"], self.asked)
+
+    # 4055 taking over takes `take me` off and shows the continuation
+    def test_a_take_over_takes_the_flag_off(self):
+        self.labels = ["cloud", "coding", "take me"]
+        with mock.patch("builtins.print") as shown:
+            self.assertEqual(states.take_over(7, "Continuation: left the tests"), 0)
+        shown.assert_called_with("Continuation: left the tests")
+        self.assertEqual(self.deleted(), ["take%20me"])
+        self.asked, self.labels = [], ["cloud"]
+        with mock.patch("builtins.print"):
+            states.take_over(7, "")
+        self.assertEqual(self.deleted(), [])
+
+    # 3955 the states the rules name, every one with a label
+    def test_every_state_is_named(self):
+        named = {"booked", "investigating", "coding", "coded", "testing", "benchmarking", "ready", "ready running"}
+        named |= {"bug fixing", "waiting for mac", "waiting for ci", "blocked"}
+        self.assertEqual(set(states.NAMES), named)
+        self.assertNotIn("cloud", states.NAMES)
+        self.assertNotIn("mac", states.NAMES)
+
+    # 3955 moving takes the state before off and leaves cloud, mac and the marks
+    def test_a_move_takes_the_state_before_off(self):
+        self.labels = ["cloud", "booked", "investigating", "done-basic"]
+        self.assertEqual(states.move(7, "coding"), 0)
+        self.assertIn(["repos/{owner}/{repo}/issues/7/labels", "-f", "labels[]=coding"], self.asked)
+        self.assertEqual(self.deleted(), ["booked", "investigating"])
+
+    # 3955 a state with a space is a path of its own
+    def test_a_state_with_a_space_is_quoted(self):
+        self.labels = ["ready running"]
+        states.move(7, "waiting for mac")
+        self.assertEqual(self.deleted(), ["ready%20running"])
+        self.assertIn("repos/{owner}/{repo}/labels/waiting%20for%20mac", [asked[2] for asked in self.asked])
+
+    # 3955 a label the repo lacks is made in its colour
+    def test_a_missing_label_is_made_in_its_colour(self):
+        core.run = lambda command, **_: self.asked.append(command[2:]) or (int("PATCH" in command), "")
+        states.paint("coded")
+        made = self.asked[-1]
+        self.assertEqual(made[:3], ["repos/{owner}/{repo}/labels", "-f", "name=coded"])
+        self.assertIn(f"color={states.colour('coded')}", made)
+
+    # 3976 clearing takes every state off and nothing else
+    def test_clearing_takes_only_the_states_off(self):
+        self.labels = ["mac", "ready", "done-full"]
+        self.assertEqual(states.clear(7), 0)
+        self.assertEqual(self.deleted(), ["ready"])
+        self.assertTrue(states.marked(["done-basic"]))
+        self.assertFalse(states.marked(["cloud", "ready"]))
+
+    # 3955 marking leaves no state on
+    def test_finishing_takes_every_state_off(self):
+        self.labels = ["mac", "ready running", "done-basic"]
+        self.assertEqual(states.finish(7, "done-full"), 0)
+        self.assertEqual(self.deleted(), ["ready%20running"])
+
+    # 4055 a marked PR is done, so it is no longer for taking
+    def test_finishing_takes_take_me_off(self):
+        self.labels = ["cloud", "coding", "take me"]
+        states.finish(7, "done-basic")
+        self.assertEqual(self.deleted(), ["coding", "take%20me"])
+
+    def test_an_unknown_state_is_refused(self):
+        with self.assertRaises(ValueError):
+            states.move(7, "done")
+
+    # 3955 without gh it is said, not done
+    def test_without_gh_the_move_is_left_by_hand(self):
+        states.shutil.which = lambda _name: None
+        self.assertEqual(states.move(7, "coding"), 0)
+        self.assertEqual(self.asked, [])
+
+    # 3955 two states at once are named, and stop nothing
+    def test_two_states_at_once_are_a_warning(self):
+        self.assertEqual(states.state_warnings(["cloud", "coding"]), [])
+        self.assertEqual(len(states.state_warnings(["coding", "testing"])), 1)
+        # 3976 a Mac's PR waiting for a Mac is named
+        self.assertEqual(len(states.state_warnings(["mac", "waiting for mac"], "mac")), 1)
+        self.assertEqual(states.state_warnings(["cloud", "waiting for mac"], "cloud"), [])
+        # 4055 a PR still for taking is named
+        self.assertEqual(len(states.state_warnings(["cloud", "coding", "take me"], "cloud")), 1)
+
+
+class RunStateTests(unittest.TestCase):
+    """3955 a whole run says it is running, then how it ended, on the pull request's labels."""
+
+    def setUp(self):
+        self.moves = []
+        self.saved = (
+            states.move,
+            states.clear,
+            branch.check,
+            branch.default_branch,
+            branch.changed_paths,
+            core.load_custom,
+            core.verdict,
+            ready.mark,
+        )
+        states.move = lambda number, state: self.moves.append((number, state)) or 0
+        self.cleared = []
+        states.clear = lambda number: self.cleared.append(number) or 0
+        self.labels = ["cloud"]
+        branch.check = lambda *_: {"number": 7, "draft": True, "labels": self.labels}
+        branch.default_branch = lambda: "master"
+        branch.changed_paths = lambda _base: ["README.md"]
+        core.load_custom = lambda: None
+        self.status = 0
+        core.verdict = lambda _report: self.status
+        ready.mark = lambda request, label: self.moves.append((request["number"], label)) or 0
+        self.conflicts = []
+        self.merging = mock.patch.object(
+            branch, "merge_faults", lambda _base: self.conflicts.pop(0) if self.conflicts else []
+        )
+        self.merging.start()
+        self.addCleanup(self.merging.stop)
+
+    def tearDown(self):
+        (
+            states.move,
+            states.clear,
+            branch.check,
+            branch.default_branch,
+            branch.changed_paths,
+            core.load_custom,
+            core.verdict,
+            ready.mark,
+        ) = self.saved
+
+    def test_each_ending_leaves_its_state(self):
+        for status, state in ((0, "ready"), (1, "bug fixing"), (2, "waiting for mac")):
+            with self.subTest(state), mock.patch.object(core, "PLATFORM", "linux"):
+                self.moves, self.status = [], status
+                self.assertEqual(ready.main([]), status)
+                self.assertEqual(self.moves, [(7, "ready running"), (7, state)])
+
+    # 3976 a Mac that leaves checks leaves them for CI: a Mac never waits for a Mac
+    def test_a_mac_leaves_what_it_cannot_run_to_ci(self):
+        self.status = 2
+        with mock.patch.object(core, "PLATFORM", "darwin"):
+            ready.main([])
+        self.assertEqual(self.moves, [(7, "ready running"), (7, "waiting for ci")])
+        self.assertEqual(states.after_run(1, "darwin"), "bug fixing")
+
+    # 3976 a PR marked done that passes again keeps no state, a failing one says so
+    def test_a_marked_pull_request_that_passes_keeps_no_state(self):
+        self.labels = [{"name": "mac"}, {"name": "done-full"}]
+        self.assertEqual(ready.main([]), 0)
+        self.assertEqual((self.moves, self.cleared), ([(7, "ready running")], [7]))
+        self.moves, self.cleared, self.status = [], [], 1
+        ready.main([])
+        self.assertEqual((self.moves, self.cleared), ([(7, "ready running"), (7, "bug fixing")], []))
+
+    # 4061 a conflict stops the run first: nothing is checked or labelled
+    def test_a_conflict_stops_the_run_first(self):
+        ran = []
+        self.conflicts = [["conflicts with origin/master in a.py"]]
+        core.verdict = lambda report: int(bool(report.failed))
+        with mock.patch.object(branch, "check", lambda *_: ran.append("branch")), mock.patch("builtins.print"):
+            self.assertEqual(ready.main(["--mark"]), 1)
+            self.conflicts = [["conflicts with origin/master in a.py"]]
+            self.assertEqual(ready.main(["--lint"]), 1)
+        self.assertEqual((ran, self.moves), ([], []))
+
+    # 4061 master moved while the branch was checked: the parts do not run, and the PR is bug fixing
+    def test_a_conflict_before_the_parts_stops_them(self):
+        ran = []
+        self.conflicts = [[], ["conflicts with origin/master in a.py"]]
+        core.verdict = lambda report: int(bool(report.failed))
+
+        def parts(*_, **__):
+            ran.append("parts")
+
+        with mock.patch.object(ready, "check_parts", parts), mock.patch("builtins.print"):
+            self.assertEqual(ready.main(["--basic", "--mark"]), 1)
+            self.assertEqual(ready.main([]), 0)
+        self.assertEqual(ran, ["parts"])
+        self.assertEqual(self.moves[:2], [(7, "ready running"), (7, "bug fixing")])
+
+    def test_marking_leaves_the_mark_instead(self):
+        self.assertEqual(ready.main(["--basic", "--mark"]), 0)
+        self.assertEqual(self.moves, [(7, "ready running"), (7, "done-basic")])
+
+    def test_a_part_alone_or_a_request_from_a_file_labels_nothing(self):
+        ready.main(["--lint"])
+        ready.main(["--request", "pr.json"])
+        self.assertEqual(self.moves, [])
+
+    def test_a_state_is_set_alone(self):
+        self.assertEqual(ready.parse(["--state", "coding"]).state, "coding")
+        with self.assertRaises(SystemExit):
+            ready.parse(["--state", "coding", "--mark"])
+        with self.assertRaises(SystemExit):
+            ready.parse(["--state", "done"])
+        self.assertEqual(ready.main(["--state", "testing", "--pr", "9"]), 0)
+        self.assertEqual(self.moves, [(9, "testing")])
+
+    # 4055 handing over and taking over run alone, and read the PR's description
+    def test_a_hand_over_and_a_take_over_run_alone(self):
+        for flags in (["--hand-over", "--mark"], ["--hand-over", "--take-over"], ["--take-over", "--state", "coding"]):
+            with self.subTest(flags), self.assertRaises(SystemExit):
+                ready.parse(flags)
+        handed = []
+        request = {"number": 9, "body": "Continuation: tests"}
+        with mock.patch.object(states, "hand_over", lambda *given: handed.append(given) or 0):
+            with mock.patch.object(ready, "numbered", lambda _number: request):
+                self.assertEqual(ready.main(["--hand-over", "--pr", "9"]), 0)
+            with mock.patch.object(branch, "pull_request", lambda _given: request):
+                self.assertEqual(ready.main(["--hand-over"]), 0)
+        self.assertEqual(handed, [(9, "Continuation: tests")] * 2)
+        with mock.patch.object(states, "take_over", lambda number, _body: handed.append(("taken", number)) or 0):
+            with mock.patch.object(branch, "pull_request", lambda _given: None), mock.patch("builtins.print"):
+                self.assertEqual(ready.main(["--take-over"]), 1)
+            with mock.patch.object(ready, "numbered", lambda _number: request):
+                self.assertEqual(ready.main(["--take-over", "--pr", "9"]), 0)
+        self.assertEqual(handed[-1], ("taken", 9))
 
 
 if __name__ == "__main__":
