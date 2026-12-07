@@ -375,7 +375,7 @@ TEST(Buckets, RasterBucket) {
 }
 
 TEST(Buckets, RasterBucketMaskEmpty) {
-    RasterBucket bucket{nullptr};
+    RasterBucket bucket{std::shared_ptr<PremultipliedImage>{}};
     bucket.setMask({});
     EXPECT_EQ((std::vector<RasterLayoutVertex>{}), bucket.vertices.vector());
     EXPECT_EQ((std::vector<uint16_t>{}), bucket.indices.vector());
@@ -385,7 +385,7 @@ TEST(Buckets, RasterBucketMaskEmpty) {
 }
 
 TEST(Buckets, RasterBucketMaskNoChildren) {
-    RasterBucket bucket{nullptr};
+    RasterBucket bucket{std::shared_ptr<PremultipliedImage>{}};
     bucket.setMask({CanonicalTileID{0, 0, 0}});
 
     // A mask of 0/0/0 doesn't produce buffers since we're instead using the global shared buffers.
@@ -395,7 +395,7 @@ TEST(Buckets, RasterBucketMaskNoChildren) {
 }
 
 TEST(Buckets, RasterBucketMaskTwoChildren) {
-    RasterBucket bucket{nullptr};
+    RasterBucket bucket{std::shared_ptr<PremultipliedImage>{}};
     bucket.setMask({CanonicalTileID{1, 0, 0}, CanonicalTileID{1, 1, 1}});
 
     EXPECT_EQ((std::vector<RasterLayoutVertex>{
@@ -438,7 +438,7 @@ TEST(Buckets, RasterBucketMaskTwoChildren) {
 }
 
 TEST(Buckets, RasterBucketMaskComplex) {
-    RasterBucket bucket{nullptr};
+    RasterBucket bucket{std::shared_ptr<PremultipliedImage>{}};
     bucket.setMask({CanonicalTileID{1, 0, 1},
                     CanonicalTileID{1, 1, 0},
                     CanonicalTileID{2, 2, 3},
