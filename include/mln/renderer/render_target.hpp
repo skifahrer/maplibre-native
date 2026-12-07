@@ -176,12 +176,6 @@ protected:
         bool worseThan(const DrapeCoverage& other) const {
             return terrain::drapeFallbackStrictlyWorse(groups, other.groups);
         }
-        /// 237 Whether this differs from `other` only in the level of detail of complete tiles
-        bool onlyDetailFrom(const DrapeCoverage& other) const {
-            return totalGroups == other.totalGroups && zoom == other.zoom && far == other.far &&
-                   tilesHash != other.tilesHash && !revisionChangedFrom(other) &&
-                   terrain::drapeOnlyDetailChanged(groups, other.groups);
-        }
         /// Whether a layer group's style revision changed between `other` and this.
         bool revisionChangedFrom(const DrapeCoverage& other) const {
             return terrain::drapeRevisionChanged(groupRevisions, other.groupRevisions);
