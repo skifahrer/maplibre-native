@@ -1242,6 +1242,33 @@ TEST(TileCover, FarthestTileMergeAnswersAgainOnlyWhileNothingMoved) {
     EXPECT_EQ(expected, shorter) << "another cover was answered with the last merge";
 }
 
+TEST(TileCover, SourcesWithOneCoverShareTheFramesFarTileMerge) {
+    // 261: every source merged the same far tiles of the frame's one cover again.
+    const std::array<double, 2> origin{{30000.5 / 65536.0, 20000.5 / 65536.0}};
+    const auto tiles = squareOfTiles(40);
+    auto expected = tiles;
+    util::mergeFarthestTiles(expected, 100, origin, 0);
+    util::TileCoverCache frame;
+    std::array<util::FarthestTileMerge, 3> sources;
+    for (auto& source : sources) {
+        auto merged = tiles;
+        frame.mergeFarthest(source, merged, 100, origin, 0);
+        EXPECT_EQ(expected, merged);
+    }
+    EXPECT_EQ(1u, frame.mergesRun()) << "three sources with one cover merged it more than once";
+    auto fewer = tiles;
+    auto fewerExpected = tiles;
+    util::mergeFarthestTiles(fewerExpected, 50, origin, 0);
+    frame.mergeFarthest(sources[0], fewer, 50, origin, 0);
+    EXPECT_EQ(fewerExpected, fewer) << "a lower limit was answered with another source's merge";
+    auto shorter = std::vector<OverscaledTileID>(tiles.begin(), tiles.begin() + 600);
+    auto shorterExpected = shorter;
+    util::mergeFarthestTiles(shorterExpected, 100, origin, 0);
+    frame.mergeFarthest(sources[1], shorter, 100, origin, 0);
+    EXPECT_EQ(shorterExpected, shorter) << "another cover was answered with the shared merge";
+    EXPECT_EQ(3u, frame.mergesRun());
+}
+
 // 227 a bounded source keeps the tiles on its bounds and drops those past them
 TEST(TileCover, KeepTilesInDropsWhatTheBoundsCannotHold) {
     // Slovakia's High Tatras, about 20 by 9 km.

@@ -106,6 +106,8 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
 
 /// One frame's covers, shared by sources asking for the same one.
 /// The key is every input but the frame's camera and detail.
+class FarthestTileMerge;
+
 class TileCoverCache {
 public:
     std::vector<OverscaledTileID> cover(const TileCoverParameters& state,
@@ -113,7 +115,25 @@ public:
                                         Range<uint8_t> zoomRange,
                                         const std::optional<uint8_t>& overscaledZ = std::nullopt);
 
+    /// Merges far tiles as FarthestTileMerge does, once per distinct input this frame.
+    void mergeFarthest(FarthestTileMerge& memo,
+                       std::vector<OverscaledTileID>& tiles,
+                       size_t maxTiles,
+                       const std::array<double, 2>& origin,
+                       uint8_t minZoom);
+
+    /// How many merges this frame ran rather than reused.
+    size_t mergesRun() const { return merges.size(); }
+
 private:
+    struct Merge {
+        std::vector<OverscaledTileID> input;
+        std::vector<OverscaledTileID> output;
+        size_t limit;
+        std::array<double, 2> from;
+        uint8_t zoomFloor;
+    };
+    std::vector<Merge> merges;
     using Key = std::tuple<uint8_t,
                            uint8_t,
                            uint8_t,
