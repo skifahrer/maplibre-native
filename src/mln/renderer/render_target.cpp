@@ -388,16 +388,6 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
             return RenderResult::Skipped;
         }
 
-        // 237 A complete drape whose tiles swapped for children or a parent as the camera turned
-        // keeps its texture, taking the new tiles as what it baked, so their next data repaints.
-        if (coverage.onlyDetailFrom(bakedCoverage)) {
-            bakedCoverage = coverage;
-            bakedSignature = targetSignature;
-            holdingForContent = false;
-            context.renderingStats().numDrapeDetailKept++;
-            return RenderResult::Skipped;
-        }
-
         // Otherwise the content did change. Keep what is already baked when the new
         // content would be strictly worse (fewer draped layers with content, or
         // coarser ancestor fallbacks): while browsing, a tile's content briefly
