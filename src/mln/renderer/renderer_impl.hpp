@@ -84,7 +84,8 @@ private:
     std::map<UnwrappedTileID, uint32_t> drapeSides(const RenderTerrain& terrain,
                                                    const std::set<UnwrappedTileID>& tiles,
                                                    const TransformState& state,
-                                                   TerrainLoadMode mode);
+                                                   TerrainLoadMode mode,
+                                                   double share);
     std::set<UnwrappedTileID> drapesHeldBack;
     bool drapeGrowthHeldBack = false;
     TexturePool texturePool{drapeTileSize * drapeQualityFactor};

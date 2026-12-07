@@ -759,6 +759,17 @@ uint8_t Map::getFarDrapeLevels() const {
     return impl->farDrapeLevels;
 }
 
+void Map::setDrapeTexelShare(double share) {
+    const double kept = share > 0.0 && share < 1.0 ? share : 1.0;
+    if (impl->drapeTexelShare == kept) return;
+    impl->drapeTexelShare = kept;
+    impl->onUpdate();
+}
+
+double Map::getDrapeTexelShare() const {
+    return impl->drapeTexelShare;
+}
+
 void Map::setTerrainSkirtLength(TerrainSkirtLength length) {
     impl->terrainSkirtLength = length;
 }

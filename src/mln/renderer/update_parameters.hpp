@@ -68,6 +68,8 @@ public:
     TerrainLoadMode terrainLoadMode = TerrainLoadMode::Quality;
     TerrainSkirtLength terrainSkirtLength = TerrainSkirtLength::Auto;
     uint8_t farDrapeLevels = 0;
+    /// 262 The share of the load mode's drape budget the drapes may hold, 1 for all of it.
+    double drapeTexelShare = 1.0;
     // Debug: when set, RenderTerrain logs the camera eye's clearance over the terrain
     // (ABOVE-GROUND ...). Off by default; the per-frame elevation sampling is skipped entirely
     // when off, so it has no cost unless explicitly enabled (Map::setDebugAboveGroundLog).

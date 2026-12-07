@@ -1122,6 +1122,10 @@ public:
 }
 
 - (void)didReceiveMemoryWarning {
+  [self reduceMemoryUse];
+}
+
+- (void)reduceMemoryUse {
   MLNAssertIsMainThread();
 
   if (!self.dormant && _rendererFrontend) {
@@ -3411,6 +3415,14 @@ static void *windowScreenContext = &windowScreenContext;
 
 - (NSUInteger)farDrapeLevels {
   return _mbglMap->getFarDrapeLevels();
+}
+
+- (void)setDrapeTexelShare:(double)drapeTexelShare {
+  _mbglMap->setDrapeTexelShare(drapeTexelShare);
+}
+
+- (double)drapeTexelShare {
+  return _mbglMap->getDrapeTexelShare();
 }
 
 - (void)setTerrainLoadMode:(MLNTerrainLoadMode)terrainLoadMode {
