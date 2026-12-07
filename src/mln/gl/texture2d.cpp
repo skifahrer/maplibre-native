@@ -11,7 +11,15 @@ namespace gl {
 Texture2D::Texture2D(gl::Context& context_)
     : context(context_) {}
 
-Texture2D::~Texture2D() = default;
+Texture2D::~Texture2D() {
+    countRasterBytes(0);
+}
+
+void Texture2D::countRasterBytes(std::size_t bytes) noexcept {
+    auto& stats = context.renderingStats();
+    stats.memRasterTextures += static_cast<int64_t>(bytes) - static_cast<int64_t>(rasterBytes);
+    rasterBytes = bytes;
+}
 
 Texture2D& Texture2D::setSamplerConfiguration(const SamplerState& samplerState_) noexcept {
     samplerState = samplerState_;
@@ -76,6 +84,7 @@ void Texture2D::allocateTexture() {
     // Create a new texture object
     auto obj = context.createUniqueTexture(size, pixelFormat, channelType);
     texture = std::make_unique<UniqueTexture>(std::move(obj));
+    countRasterBytes(isRasterTile() ? getDataSize() : 0);
 }
 
 void Texture2D::updateTextureData(const void* data) noexcept {
