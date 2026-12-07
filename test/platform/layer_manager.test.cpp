@@ -24,15 +24,18 @@ bool managerStillWorks() {
     return manager->createLayer("background", "probe", &emptyObject, error) != nullptr;
 }
 
+#if GTEST_HAS_DEATH_TEST
 // 255 Registered first, so it runs after any static made later is destroyed.
 void askAfterStaticsAreGone() {
     std::_Exit(managerStillWorks() ? 0 : 1);
 }
+#endif
 
 } // namespace
 
 // 255 A worker laying out a tile in exit() got a null factory from a dead manager.
 TEST(LayerManager, OutlivesExitForThreadsStillLayingOutTiles) {
+#if GTEST_HAS_DEATH_TEST
     // A fresh process, so the manager is made after the handler is registered.
     GTEST_FLAG_SET(death_test_style, "threadsafe");
     EXPECT_EXIT(
@@ -43,6 +46,9 @@ TEST(LayerManager, OutlivesExitForThreadsStillLayingOutTiles) {
         },
         ::testing::ExitedWithCode(0),
         "");
+#else
+    GTEST_SKIP() << "this platform's gtest has no death tests to run a process's exit in";
+#endif
 }
 
 // 255 Leaking the manager still leaves one instance.
