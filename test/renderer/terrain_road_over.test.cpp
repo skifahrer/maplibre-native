@@ -63,7 +63,7 @@ struct Scene {
     bool drawnOver = false;
     bool hidden = false;
     double pitch = 0.0;
-    std::string fillDash;
+    std::string fillDash{};
     double metres = 0.0;
     double zoom = 16.9;
     int maxzoom = 16;
