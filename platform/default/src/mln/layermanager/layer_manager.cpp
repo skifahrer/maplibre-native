@@ -118,8 +118,9 @@ LayerFactory* LayerManagerDefault::getFactory(const std::string& type) noexcept 
 
 // static
 LayerManager* LayerManager::get() noexcept {
-    static LayerManagerDefault instance;
-    return &instance;
+    // Never destroyed: workers may still lay out tiles through it during exit().
+    static auto* const instance = new LayerManagerDefault();
+    return instance;
 }
 
 #if defined(MBGL_LAYER_LINE_DISABLE_ALL) || defined(MBGL_LAYER_SYMBOL_DISABLE_ALL) || \
