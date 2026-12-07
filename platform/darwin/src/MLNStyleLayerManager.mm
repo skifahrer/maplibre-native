@@ -145,8 +145,9 @@ LayerFactory* LayerManagerDarwin::getFactory(const mln::style::LayerTypeInfo* in
 
 // static
 LayerManagerDarwin* LayerManagerDarwin::get() noexcept {
-  static LayerManagerDarwin impl;
-  return &impl;
+  // Never destroyed: workers may still lay out tiles through it during exit().
+  static auto* const impl = new LayerManagerDarwin();
+  return impl;
 }
 
 // static

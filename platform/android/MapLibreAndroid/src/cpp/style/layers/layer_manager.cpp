@@ -164,8 +164,9 @@ LayerFactory* LayerManagerAndroid::getFactory(const mln::style::LayerTypeInfo* i
 
 // static
 LayerManagerAndroid* LayerManagerAndroid::get() noexcept {
-    static LayerManagerAndroid impl;
-    return &impl;
+    // Never destroyed: workers may still lay out tiles through it during exit().
+    static auto* const impl = new LayerManagerAndroid();
+    return impl;
 }
 
 } // namespace android

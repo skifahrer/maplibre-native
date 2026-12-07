@@ -21,6 +21,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/math/clamp.test.cpp
     ${PROJECT_SOURCE_DIR}/test/math/minmax.test.cpp
     ${PROJECT_SOURCE_DIR}/test/math/wrap.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/platform/layer_manager.test.cpp
     ${PROJECT_SOURCE_DIR}/test/platform/settings.test.cpp
     ${PROJECT_SOURCE_DIR}/test/plugin/plugin.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/dynamic_texture_atlas.test.cpp
