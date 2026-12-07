@@ -76,6 +76,7 @@ RenderingStats& RenderingStats::operator+=(const RenderingStats& r) {
     numDrapeRepaintsForTiles += r.numDrapeRepaintsForTiles;
     numDrapeRepaintsForData += r.numDrapeRepaintsForData;
     numDrapeRepaintsForUpgrade += r.numDrapeRepaintsForUpgrade;
+    numDrapeDetailKept += r.numDrapeDetailKept;
     numDrapeTargetsMade += r.numDrapeTargetsMade;
     numDrapeTargetsFreed += r.numDrapeTargetsFreed;
     numDrapeTargetsResized += r.numDrapeTargetsResized;
@@ -158,6 +159,7 @@ std::string RenderingStats::toString(std::string_view sep) const {
     optionalStatLine(ss, numDrapeRepaintsForTiles, "numDrapeRepaintsForTiles", sep);
     optionalStatLine(ss, numDrapeRepaintsForData, "numDrapeRepaintsForData", sep);
     optionalStatLine(ss, numDrapeRepaintsForUpgrade, "numDrapeRepaintsForUpgrade", sep);
+    optionalStatLine(ss, numDrapeDetailKept, "numDrapeDetailKept", sep);
     optionalStatLine(ss, numDrapeTargetsMade, "numDrapeTargetsMade", sep);
     optionalStatLine(ss, numDrapeTargetsFreed, "numDrapeTargetsFreed", sep);
     optionalStatLine(ss, numDrapeTargetsResized, "numDrapeTargetsResized", sep);
