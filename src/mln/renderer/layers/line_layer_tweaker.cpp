@@ -97,7 +97,7 @@ OverTerrain overTerrainData(const LayerGroupBase& layerGroup,
                             const PaintParameters& parameters,
                             gfx::Drawable& drawable,
                             bool hiddenByTerrain,
-                            mat4& matrix) {
+                            [[maybe_unused]] mat4& matrix) {
     OverTerrain over;
     if (layerGroup.shouldRenderToTerrain()) {
         return over;
