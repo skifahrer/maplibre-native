@@ -1093,9 +1093,9 @@ TEST(TileCover, CacheKeysOnTheLimitTheGroundAndTheDetailOrigin) {
 
 // 265 peak walked a cover per source zoom range, 28 a frame; one fits every minzoom it can.
 TEST(TileCover, CacheSharesACoverAcrossMinzoomsAndUnwalkedMaxzooms) {
-    const std::vector<Range<uint8_t>> ranges{
-        {0, 14}, {0, 16}, {11, 15}, {12, 16}, {2, 12}, {2, 16}, {3, 16}, {4, 14}, {4, 16}, {6, 14},
-        {6, 15}, {8, 14}, {8, 16}, {9, 14}, {5, 14}, {0, 18}, {12, 14}, {10, 16}, {7, 16}, {1, 15}};
+    const std::vector<Range<uint8_t>> ranges{{0, 14}, {0, 16}, {11, 15}, {12, 16}, {2, 12}, {2, 16}, {3, 16},
+                                             {4, 14}, {4, 16}, {6, 14},  {6, 15},  {8, 14}, {8, 16}, {9, 14},
+                                             {5, 14}, {0, 18}, {12, 14}, {10, 16}, {7, 16}, {1, 15}};
     HighGround ground;
     for (const double pitch : {0.0, 60.0, 75.0}) {
         for (const bool raised : {false, true}) {
