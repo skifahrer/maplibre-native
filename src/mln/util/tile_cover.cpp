@@ -665,6 +665,23 @@ std::vector<OverscaledTileID> TileCoverCache::cover(const TileCoverParameters& s
     return found->second;
 }
 
+void TileCoverCache::mergeFarthest(FarthestTileMerge& memo,
+                                   std::vector<OverscaledTileID>& tiles,
+                                   size_t maxTiles,
+                                   const std::array<double, 2>& origin,
+                                   uint8_t minZoom) {
+    // 261: sources sharing a cover merged the same far tiles each, 4.3 % of a peak frame.
+    for (const auto& merge : merges) {
+        if (merge.limit == maxTiles && merge.from == origin && merge.zoomFloor == minZoom && merge.input == tiles) {
+            tiles = merge.output;
+            return;
+        }
+    }
+    auto input = tiles;
+    memo.apply(tiles, maxTiles, origin, minZoom);
+    merges.push_back({std::move(input), tiles, maxTiles, origin, minZoom});
+}
+
 std::vector<UnwrappedTileID> tileCover(const LatLngBounds& bounds_, uint8_t z) {
     if (bounds_.isEmpty() || bounds_.south() > util::LATITUDE_MAX || bounds_.north() < -util::LATITUDE_MAX) {
         return {};
