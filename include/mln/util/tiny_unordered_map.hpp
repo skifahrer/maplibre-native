@@ -3,12 +3,16 @@
 #include <algorithm>
 #include <array>
 #include <optional>
+#if MLN_USE_UNORDERED_DENSE
+#include <ankerl/unordered_dense.h>
+#else
 #include <unordered_map>
+#endif
 
 namespace mln {
 namespace util {
 
-/// A wrapper around `unordered_map` which uses linear search below some threshold of size.
+/// A wrapper around a hash map which uses linear search below some threshold of size.
 ///
 /// Currently an immutable map, not allowing insert or delete, but could be extended to allow that, with extra cost when
 /// transitioning over the threshold value, of course. The mapped values can be modified via reference accessors, just
@@ -27,8 +31,15 @@ template <typename Key,
           typename Hash = std::hash<Key>,
           typename KeyEqual = std::equal_to<Key>,
           typename Allocator = std::allocator<std::pair<const Key, T>>>
-struct TinyUnorderedMap : private std::unordered_map<Key, T, Hash, KeyEqual, Allocator> {
+struct TinyUnorderedMap
+#if MLN_USE_UNORDERED_DENSE
+    // A flat table: rebuilt each frame for every layer, a node-based one allocated a node per tile.
+    : private ankerl::unordered_dense::map<Key, T, Hash, KeyEqual> {
+    using Super = ankerl::unordered_dense::map<Key, T, Hash, KeyEqual>;
+#else
+    : private std::unordered_map<Key, T, Hash, KeyEqual, Allocator> {
     using Super = std::unordered_map<Key, T, Hash, KeyEqual, Allocator>;
+#endif
 
 public:
     using value_type = typename Super::value_type;
@@ -170,7 +181,7 @@ public:
                               other.values.begin(),
                               other.values.begin() + linearSize);
         }
-        return std::operator==(*this, other);
+        return static_cast<const Super&>(*this) == static_cast<const Super&>(other);
     }
 
 private:
