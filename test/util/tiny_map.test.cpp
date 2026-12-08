@@ -238,6 +238,43 @@ void testCustomComp() {
     EXPECT_TRUE(map2[2]);
     EXPECT_TRUE(map2[3]);
 }
+// 269 a layer rebuilds its map each frame from the last one's values, then swaps and clears
+TEST(TinyMap, RebuiltFromTheLastFramesValuesAcrossTheThreshold) {
+    using Map = TinyUnorderedMap<OverscaledTileID, int, 4>;
+    const auto tiles = [](uint32_t from, uint32_t count) {
+        std::vector<OverscaledTileID> ids;
+        for (uint32_t i = from; i < from + count; ++i) ids.emplace_back(10, 0, CanonicalTileID(10, i, i));
+        return ids;
+    };
+    Map current;
+    Map next;
+    const auto frame = [&](const std::vector<OverscaledTileID>& ids) {
+        next.assign(ids.begin(), ids.end(), [&](const OverscaledTileID& id) {
+            const auto old = current.find(id);
+            return std::make_pair(id, old ? old->get() + 1 : 0);
+        });
+        current.swap(next);
+        next.clear();
+    };
+    for (const auto& [from, count] :
+         std::vector<std::pair<uint32_t, uint32_t>>{{0, 100}, {50, 100}, {140, 3}, {141, 200}}) {
+        const auto before = current;
+        frame(tiles(from, count));
+        ASSERT_EQ(count, current.size());
+        EXPECT_TRUE(next.empty());
+        for (const auto& id : tiles(from, count)) {
+            const auto was = before.find(id);
+            ASSERT_TRUE(current.find(id));
+            EXPECT_EQ(was ? was->get() + 1 : 0, current.find(id)->get()) << util::toString(id);
+        }
+        EXPECT_FALSE(current.find(OverscaledTileID(10, 0, CanonicalTileID(10, from + count, from + count))));
+    }
+    // Values are changed in place, and a map equals its copy whichever store it uses.
+    current.find(tiles(141, 1)[0])->get() = 7;
+    EXPECT_EQ(7, current.find(tiles(141, 1)[0])->get());
+    EXPECT_TRUE(Map(current) == current);
+}
+
 TEST(TinyMap, CustomComp) {
     testCustomComp<0>();
     testCustomComp<2>();
