@@ -9,6 +9,7 @@
 #include <mln/tile/tile_observer.hpp>
 
 #include <mln/util/mat4.hpp>
+#include <mln/util/containers.hpp>
 #include <mln/util/feature.hpp>
 #include <mln/util/range.hpp>
 #include <mln/util/tile_cover.hpp>
@@ -81,6 +82,8 @@ private:
 
     std::map<OverscaledTileID, std::unique_ptr<Tile>> tiles;
     TileCache cache;
+    // Kept between frames so that its buffer, not a node per tile, is what an update reuses.
+    mln::unordered_set<OverscaledTileID> retain;
 
     std::map<UnwrappedTileID, std::reference_wrapper<Tile>> renderedTiles; // Sorted by tile id.
     TileObserver* observer = nullptr;

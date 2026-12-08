@@ -255,7 +255,7 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     // tile cover. They may not yet be in use because they're still loading. In
     // addition to that, we also need to retain all tiles that we're actively
     // using, e.g. as a replacement for tile that aren't loaded yet.
-    std::set<OverscaledTileID> retain;
+    retain.clear();
 
     auto retainTileFn = [&](Tile& tile, TileNecessity necessity) -> void {
         if (retain.emplace(tile.id).second) {
@@ -398,30 +398,20 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         cache.setSize(0);
     }
 
-    // Remove stale tiles. This goes through the (sorted!) tiles map and retain
-    // set in lockstep and removes items from tiles that don't have the
-    // corresponding key in the retain set.
-    {
-        auto tilesIt = tiles.begin();
-        auto retainIt = retain.begin();
-        while (tilesIt != tiles.end()) {
-            if (retainIt == retain.end() || tilesIt->first < *retainIt) {
-                // Remove the tile from the map.
-                // If it requires re-layout, discard it asynchronously, otherwise keep it in the cache
-                const auto key = tilesIt->first;
-                if (std::unique_ptr<Tile> tile = std::move(tiles.extract(tilesIt++).mapped())) {
-                    if (needsRelayout) {
-                        cache.deferredRelease(std::move(tile));
-                    } else {
-                        tile->setNecessity(TileNecessity::Optional);
-                        cache.add(key, std::move(tile));
-                    }
-                }
+    // Remove stale tiles: those the update did not retain.
+    for (auto tilesIt = tiles.begin(); tilesIt != tiles.end();) {
+        if (retain.contains(tilesIt->first)) {
+            ++tilesIt;
+            continue;
+        }
+        // If it requires re-layout, discard it asynchronously, otherwise keep it in the cache
+        const auto key = tilesIt->first;
+        if (std::unique_ptr<Tile> tile = std::move(tiles.extract(tilesIt++).mapped())) {
+            if (needsRelayout) {
+                cache.deferredRelease(std::move(tile));
             } else {
-                if (!(*retainIt < tilesIt->first)) {
-                    ++tilesIt;
-                }
-                ++retainIt;
+                tile->setNecessity(TileNecessity::Optional);
+                cache.add(key, std::move(tile));
             }
         }
     }
