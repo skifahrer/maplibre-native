@@ -169,6 +169,20 @@ int32_t coveringZoomLevel(double zoom, style::SourceType type, uint16_t size) no
     }
 }
 
+Range<uint8_t> coverZooms(const TileCoverParameters& state, uint8_t z, Range<uint8_t> zoomRange) {
+    const bool adaptiveLod = state.tileLodMode == TileLodMode::Adaptive;
+    // GL JS puts the Mercator cover on the variable-zoom function whenever terrain is
+    // present, not only past a pitch threshold, so selecting Adaptive is itself the opt-in.
+    const bool allowVariableZoom = adaptiveLod || state.transformState.getPitch() > state.tileLodPitchThreshold;
+    const bool variableZoomMode = state.tileLodMode == TileLodMode::Distance || adaptiveLod;
+    // Adaptive goes no finer than the zoom the view asks for: under a steep pitch gl-js's
+    // function sends the ground at the camera to the source's max zoom, and a few hundred such
+    // tiles cost more than a tile budget allows.
+    const uint8_t adaptiveMax = std::min<uint8_t>(zoomRange.max, static_cast<uint8_t>(z + state.nearDetail));
+    const uint8_t maxZoom = (variableZoomMode && allowVariableZoom) ? (adaptiveLod ? adaptiveMax : zoomRange.max) : z;
+    return {allowVariableZoom ? zoomRange.min : z, maxZoom};
+}
+
 std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
                                         uint8_t z,
                                         const Range<uint8_t> zoomRange,
@@ -205,18 +219,12 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
     const double numTiles = std::pow(2.0, z);
     const double worldSize = Projection::worldSize(transform.getScale());
     const bool adaptiveLod = state.tileLodMode == TileLodMode::Adaptive;
-    // GL JS puts the Mercator cover on the variable-zoom function whenever terrain is
-    // present, not only past a pitch threshold, so selecting Adaptive is itself the opt-in.
-    const bool allowVariableZoom = adaptiveLod || transform.getPitch() > state.tileLodPitchThreshold;
-    const uint8_t minZoom = allowVariableZoom ? zoomRange.min : z;
-    const bool variableZoomMode = state.tileLodMode == TileLodMode::Distance || adaptiveLod;
-    // Adaptive goes no finer than the zoom the view asks for: under a steep pitch gl-js's
-    // function sends the ground at the camera to the source's max zoom, and a few hundred such
-    // tiles cost more than a tile budget allows. Only the ground within kNearDetailMetres of the
-    // camera, or nearer than the centre, may go state.nearDetail levels finer.
+    const Range<uint8_t> walked = coverZooms(state, z, zoomRange);
+    const uint8_t minZoom = walked.min;
+    const uint8_t maxZoom = walked.max;
+    // Only the ground within kNearDetailMetres of the camera, or nearer than the centre, may go
+    // state.nearDetail levels finer (coverZooms).
     constexpr double kNearDetailMetres = 1500.0;
-    const uint8_t adaptiveMax = std::min<uint8_t>(zoomRange.max, static_cast<uint8_t>(z + state.nearDetail));
-    const uint8_t maxZoom = (variableZoomMode && allowVariableZoom) ? (adaptiveLod ? adaptiveMax : zoomRange.max) : z;
     const uint8_t overscaledZoom = std::max(overscaledZ.value_or(z), maxZoom);
     const bool flippedY = transform.getViewportMode() == ViewportMode::FlippedY;
 
@@ -510,6 +518,12 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
             shouldSplitTile = *longestDim * state.tileLodScale < distToSplit;
         }
 
+        // 265: a flat tile out of view hides its quadrants too, so a deeper minzoom need not split
+        // it; this keeps a cover the same for every minzoom at or below its coarsest tile.
+        if (node.zoom != maxZoom && !shouldSplitTile && node.zoom < minZoom && !node.fullyVisible && !elevated &&
+            frustum.intersectsPrecise(node.aabb, true) == IntersectionResult::Separate) {
+            continue;
+        }
         // Have we reached the target depth or is the tile too far away to be any split further?
         if (node.zoom == maxZoom || (!shouldSplitTile && node.zoom >= minZoom)) {
             // Perform precise intersection test between the frustum and aabb.
@@ -647,9 +661,9 @@ std::vector<OverscaledTileID> TileCoverCache::cover(const TileCoverParameters& s
                                                     uint8_t z,
                                                     Range<uint8_t> zoomRange,
                                                     const std::optional<uint8_t>& overscaledZ) {
+    const auto walked = coverZooms(state, z, zoomRange);
     const Key key{z,
-                  zoomRange.min,
-                  zoomRange.max,
+                  walked.max,
                   overscaledZ ? int16_t{*overscaledZ} : int16_t{-1},
                   state.roundZoom,
                   state.nearDetail,
@@ -658,11 +672,21 @@ std::vector<OverscaledTileID> TileCoverCache::cover(const TileCoverParameters& s
                   state.coarserPastTheLimit,
                   state.elevationProvider,
                   state.tileLodOrigin};
-    auto found = covers.find(key);
-    if (found == covers.end()) {
-        found = covers.emplace(key, tileCover(state, z, zoomRange, overscaledZ)).first;
+    auto& made = covers[key];
+    // 265: a deeper minzoom changes only tiles coarser than it, so a cover with none fits.
+    for (const auto& one : made) {
+        if (one.minZoom <= walked.min && one.coarsest >= walked.min) return one.tiles;
     }
-    return found->second;
+    Cover fresh{.minZoom = walked.min, .tiles = tileCover(state, z, zoomRange, overscaledZ)};
+    for (const auto& tile : fresh.tiles) fresh.coarsest = std::min(fresh.coarsest, tile.canonical.z);
+    made.push_back(std::move(fresh));
+    return made.back().tiles;
+}
+
+size_t TileCoverCache::coversMade() const {
+    size_t count = 0;
+    for (const auto& [key, made] : covers) count += made.size();
+    return count;
 }
 
 void TileCoverCache::mergeFarthest(FarthestTileMerge& memo,

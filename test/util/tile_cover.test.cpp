@@ -1091,6 +1091,47 @@ TEST(TileCover, CacheKeysOnTheLimitTheGroundAndTheDetailOrigin) {
     expectFresh("another detail origin");
 }
 
+// 265 peak walked a cover per source zoom range, 28 a frame; one fits every minzoom it can.
+TEST(TileCover, CacheSharesACoverAcrossMinzoomsAndUnwalkedMaxzooms) {
+    const std::vector<Range<uint8_t>> ranges{
+        {0, 14}, {0, 16}, {11, 15}, {12, 16}, {2, 12}, {2, 16}, {3, 16}, {4, 14}, {4, 16}, {6, 14},
+        {6, 15}, {8, 14}, {8, 16}, {9, 14}, {5, 14}, {0, 18}, {12, 14}, {10, 16}, {7, 16}, {1, 15}};
+    HighGround ground;
+    for (const double pitch : {0.0, 60.0, 75.0}) {
+        for (const bool raised : {false, true}) {
+            for (const size_t limit : {size_t{0}, size_t{40}}) {
+                Transform transform;
+                transform.resize({1024, 768});
+                transform.setMaxPitch(85.0);
+                transform.jumpTo(CameraOptions().withCenter(LatLng{49.16, 20.01}).withZoom(13.5).withPitch(pitch));
+                util::TileCoverParameters params{transform.getState()};
+                params.tileLodMode = TileLodMode::Adaptive;
+                params.nearDetail = util::nearDetailLevels();
+                params.elevationProvider = raised ? &ground : nullptr;
+                params.tileLimit = limit;
+                params.tileLimitOrigin = {{0.5557, 0.3540}};
+                params.coarserPastTheLimit = limit > 0;
+                util::TileCoverCache cache;
+                size_t asked = 0;
+                for (const uint8_t z : {uint8_t{12}, uint8_t{14}}) {
+                    for (const auto& range : ranges) {
+                        if (range.min > z) continue;
+                        const auto zoom = std::min(z, range.max);
+                        ++asked;
+                        EXPECT_EQ(util::tileCover(params, zoom, range), cache.cover(params, zoom, range))
+                            << "pitch " << pitch << (raised ? " raised" : " flat") << " limit " << limit << " z"
+                            << int(zoom) << " range " << int(range.min) << "-" << int(range.max);
+                    }
+                }
+                if (pitch > 0.0) {
+                    EXPECT_LT(cache.coversMade() * 3, asked * 2)
+                        << "pitch " << pitch << (raised ? " raised" : " flat") << " limit " << limit;
+                }
+            }
+        }
+    }
+}
+
 // 128 Buildings past where the 3D ground ended stood in the sky to the horizon.
 TEST(TileCover, KeepTilesWithinDropsTilesPastTheGround) {
     // Origin at the corner of z2 tile (1,1): its four neighbours touch it, the rest are farther.

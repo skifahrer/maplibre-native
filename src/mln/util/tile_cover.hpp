@@ -8,6 +8,7 @@
 #include <mln/util/tile_range.hpp>
 
 #include <array>
+#include <limits>
 #include <map>
 #include <vector>
 #include <memory>
@@ -106,6 +107,9 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
 
 /// One frame's covers, shared by sources asking for the same one.
 /// The key is every input but the frame's camera and detail.
+/// The coarsest and finest zoom a cover walks between for a source's zoom range.
+Range<uint8_t> coverZooms(const TileCoverParameters& state, uint8_t z, Range<uint8_t> zoomRange);
+
 class FarthestTileMerge;
 
 class TileCoverCache {
@@ -122,6 +126,9 @@ public:
                        const std::array<double, 2>& origin,
                        uint8_t minZoom);
 
+    /// How many covers this frame walked rather than reused.
+    size_t coversMade() const;
+
     /// How many merges this frame ran rather than reused.
     size_t mergesRun() const { return merges.size(); }
 
@@ -134,8 +141,12 @@ private:
         uint8_t zoomFloor;
     };
     std::vector<Merge> merges;
+    struct Cover {
+        uint8_t minZoom;
+        uint8_t coarsest = std::numeric_limits<uint8_t>::max();
+        std::vector<OverscaledTileID> tiles;
+    };
     using Key = std::tuple<uint8_t,
-                           uint8_t,
                            uint8_t,
                            int16_t,
                            bool,
@@ -145,7 +156,7 @@ private:
                            bool,
                            const TileElevationProvider*,
                            std::optional<std::array<double, 2>>>;
-    std::map<Key, std::vector<OverscaledTileID>> covers;
+    std::map<Key, std::vector<Cover>> covers;
 };
 
 /// Keep only the tiles whose (elevation-aware) bounds intersect the view frustum.
