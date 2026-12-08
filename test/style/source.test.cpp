@@ -1272,6 +1272,43 @@ TEST(Source, CachedParentStandsInForALoadingTile) {
     }
 }
 
+// 266 the retained set is kept between updates: a tile it held last frame must still leave
+TEST(Source, TilesRetainedLastFrameLeaveForTheCache) {
+    SourceTest test;
+    VectorSource initialized("source", Tileset{{"tiles"}});
+    initialized.loadDescription(*test.fileSource);
+    LoadingTileSource source{initialized.baseImpl, test.threadPool};
+    source.loads = [](const OverscaledTileID&) {
+        return true;
+    };
+    LineLayer layer("id", "source");
+    std::vector<Immutable<LayerProperties>> layers{
+        makeMutable<LineLayerProperties>(staticImmutableCast<LineLayer::Impl>(layer.baseImpl))};
+    const auto look = [&](LatLng centre) {
+        test.transform.jumpTo(CameraOptions().withCenter(centre).withZoom(4));
+        test.transformState = test.transform.getState();
+        static_cast<RenderSource&>(source).update(initialized.baseImpl, layers, true, false, test.tileParameters());
+        std::set<OverscaledTileID> held;
+        for (const auto& [id, tile] : source.getTilePyramid().getTiles()) held.insert(id);
+        return held;
+    };
+
+    // Far apart at zoom 4, the two views share no tile, so neither keeps the other's.
+    const auto equator = look(LatLng(0, 0));
+    const auto north = look(LatLng(70, 120));
+    const auto back = look(LatLng(0, 0));
+    ASSERT_FALSE(equator.empty());
+    ASSERT_FALSE(north.empty());
+    for (const auto& id : equator) {
+        EXPECT_FALSE(north.contains(id)) << util::toString(id);
+        EXPECT_TRUE(source.getTilePyramid().getTiles().contains(id)) << util::toString(id);
+    }
+    for (const auto& id : north) {
+        EXPECT_FALSE(back.contains(id)) << util::toString(id);
+        EXPECT_TRUE(source.getTilePyramid().getCache().getTiles().contains(id)) << util::toString(id);
+    }
+}
+
 // 245 ground the terrain mesh draws past the view's cover gets a raster tile, or its drape is bare
 TEST(Source, DrapedGroundGetsARasterTile) {
     SourceTest test;

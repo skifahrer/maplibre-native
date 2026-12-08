@@ -2,13 +2,13 @@
 
 #include <mln/tile/tile_id.hpp>
 #include <mln/tile/tile_necessity.hpp>
+#include <mln/util/containers.hpp>
 #include <mln/util/range.hpp>
 
 #include <map>
 #include <optional>
 #include <tuple>
 #include <type_traits>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -29,7 +29,7 @@ void updateRenderables(GetTileFn getTile,
                        const PrefetchedTileMap& prefetchedTiles,
                        const Range<uint8_t>& zoomRange,
                        const std::optional<uint8_t>& maxParentOverscaleFactor = std::nullopt) {
-    std::unordered_set<OverscaledTileID> checked;
+    mln::unordered_set<OverscaledTileID> checked;
 
     // The renderable tiles of `prefetchedTiles` by the tiles they lie under, so that finding the
     // ones under an ideal tile takes a lookup, not a walk of every tile there is. Built when a
