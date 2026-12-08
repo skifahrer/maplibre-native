@@ -64,6 +64,7 @@ public:
 private:
     void allocateTexture();
     void updateTextureData(const void* data = nullptr) noexcept;
+    void countRasterBytes(std::size_t bytes) noexcept;
 
 private:
     gl::Context& context;
@@ -77,6 +78,7 @@ private:
     Size size{0, 0};
     bool samplerStateDirty{false};
     bool storageDirty{false};
+    std::size_t rasterBytes{0};
 
     int32_t boundTextureUnit{-1};
     int32_t boundLocation{-1};
