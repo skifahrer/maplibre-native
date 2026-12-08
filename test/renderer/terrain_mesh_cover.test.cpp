@@ -770,6 +770,22 @@ TEST(TerrainMeshCover, ARidgeHidesTheLowerGroundBehindIt) {
     EXPECT_EQ(out, std::set<UnwrappedTileID>{z14(0, -3)});
 }
 
+// 267 due south a tile's corners straddle the compass's +-180 degrees, where its arc wraps
+TEST(TerrainMeshCover, ARidgeDueSouthHidesTheLowerGroundBehindIt) {
+    const std::set<UnwrappedTileID> cover{z14(0, 1), z14(0, 3)};
+    const auto out = hidden(cover, 1600, {{z14(0, 1), {2000, 2200}}, {z14(0, 3), {1000, 1500}}});
+    EXPECT_EQ(out, std::set<UnwrappedTileID>{z14(0, 3)});
+    EXPECT_TRUE(hidden(cover, 1600, {{z14(0, 1), {2000, 2200}}, {z14(0, 3), {1000, 3200}}}).empty());
+}
+
+// 267 the quarters around the eye's own quarter, sharing corners, hide the ground on every side
+TEST(TerrainMeshCover, HighGroundAroundTheEyeHidesTheLowerGroundOnEverySide) {
+    const std::set<UnwrappedTileID> cover{z14(0, 0), z14(0, -2), z14(0, 2), z14(2, 0), z14(-2, 0)};
+    std::map<UnwrappedTileID, Range<double>> heights{{z14(0, 0), {2000, 2200}}};
+    for (const auto& id : cover) heights.emplace(id, Range<double>{1000, 1500});
+    EXPECT_EQ(hidden(cover, 1600, heights), (std::set<UnwrappedTileID>{z14(0, -2), z14(0, 2), z14(2, 0), z14(-2, 0)}));
+}
+
 // 136 the ridge's nearest quarters, 1.2 km off, stand over a 2600 m peak 6 km beyond
 TEST(TerrainMeshCover, APeakTallerThanTheRidgeShowsOverIt) {
     const std::set<UnwrappedTileID> cover{z14(0, -1), z14(0, -3)};

@@ -639,30 +639,40 @@ std::set<UnwrappedTileID> RenderTerrain::hiddenBehindNearer(
         Range<double> height;
         bool holdsEye;
     };
-    const auto ground = [&](const UnwrappedTileID& id, const Range<double>& height) {
-        const double scale = static_cast<double>(1u << id.canonical.z);
-        const double x0 = static_cast<double>(id.canonical.x) / scale + id.wrap;
-        const double y0 = static_cast<double>(id.canonical.y) / scale;
-        const double x1 = x0 + 1.0 / scale;
-        const double y1 = y0 + 1.0 / scale;
+    struct Corner {
+        double distance;
+        double angle;
+    };
+    const auto corner = [&](double x, double y) {
+        const double dx = x - eye[0];
+        const double dy = y - eye[1];
+        return Corner{std::hypot(dx, dy), std::atan2(dx, -dy)};
+    };
+    // Corners in the order NW, NE, SW, SE; the first one's compass angle is the arc's reference.
+    const auto fromCorners = [&](const UnwrappedTileID& id,
+                                 const Range<double>& height,
+                                 double x0,
+                                 double y0,
+                                 double x1,
+                                 double y1,
+                                 const std::array<Corner, 4>& corners) {
         const bool holdsEye = eye[0] >= x0 && eye[0] <= x1 && eye[1] >= y0 && eye[1] <= y1;
         const double nx = std::clamp(eye[0], x0, x1) - eye[0];
         const double ny = std::clamp(eye[1], y0, y1) - eye[1];
-        double farthest = 0.0;
-        double first = 0.0;
+        const double first = corners[0].angle;
+        double farthest = corners[0].distance;
         double low = 0.0;
         double high = 0.0;
-        const std::array<std::array<double, 2>, 4> corners{{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}}};
-        for (size_t i = 0; i < corners.size(); ++i) {
-            const double dx = corners[i][0] - eye[0];
-            const double dy = corners[i][1] - eye[1];
-            farthest = std::max(farthest, std::hypot(dx, dy));
-            const double angle = std::atan2(dx, -dy);
-            if (i == 0) {
-                first = angle;
-                continue;
+        for (size_t i = 1; i < corners.size(); ++i) {
+            farthest = std::max(farthest, corners[i].distance);
+            // Both angles lie in [-pi, pi], so one turn brings the difference into it as
+            // std::remainder would; subtracting the nearby 2 pi is exact (Sterbenz).
+            double turn = corners[i].angle - first;
+            if (turn > M_PI) {
+                turn -= 2.0 * M_PI;
+            } else if (turn < -M_PI) {
+                turn += 2.0 * M_PI;
             }
-            const double turn = std::remainder(angle - first, 2.0 * M_PI);
             low = std::min(low, turn);
             high = std::max(high, turn);
         }
@@ -674,6 +684,15 @@ std::set<UnwrappedTileID> RenderTerrain::hiddenBehindNearer(
                       (start + high - low) / kStep,
                       height,
                       holdsEye};
+    };
+    const auto ground = [&](const UnwrappedTileID& id, const Range<double>& height) {
+        const double scale = static_cast<double>(1u << id.canonical.z);
+        const double x0 = static_cast<double>(id.canonical.x) / scale + id.wrap;
+        const double y0 = static_cast<double>(id.canonical.y) / scale;
+        const double x1 = x0 + 1.0 / scale;
+        const double y1 = y0 + 1.0 / scale;
+        return fromCorners(
+            id, height, x0, y0, x1, y1, {corner(x0, y0), corner(x1, y0), corner(x0, y1), corner(x1, y1)});
     };
 
     std::vector<Ground> tiles;
@@ -697,14 +716,34 @@ std::set<UnwrappedTileID> RenderTerrain::hiddenBehindNearer(
     };
     std::priority_queue<const Ground*, std::vector<const Ground*>, decltype(later)> waiting(later);
     const auto hides = [&](const Ground& shown) {
-        const uint32_t side = 1u << kCellLevels;
+        constexpr uint32_t side = 1u << kCellLevels;
         const auto& parent = shown.id.canonical;
+        const auto z = static_cast<uint8_t>(parent.z + kCellLevels);
+        const double scale = static_cast<double>(1u << z);
+        // Neighbouring cells share corners. These dyadic coordinates are exact, so each is the
+        // corner the cell's own x0 + 1 / scale would reach.
+        std::array<double, side + 1> xs;
+        std::array<double, side + 1> ys;
+        for (uint32_t i = 0; i <= side; ++i) {
+            xs[i] = static_cast<double>((parent.x << kCellLevels) + i) / scale + shown.id.wrap;
+            ys[i] = static_cast<double>((parent.y << kCellLevels) + i) / scale;
+        }
+        std::array<std::array<Corner, side + 1>, side + 1> grid;
+        for (uint32_t y = 0; y <= side; ++y) {
+            for (uint32_t x = 0; x <= side; ++x) {
+                grid[y][x] = corner(xs[x], ys[y]);
+            }
+        }
         for (uint32_t y = 0; y < side; ++y) {
             for (uint32_t x = 0; x < side; ++x) {
-                const CanonicalTileID cell(static_cast<uint8_t>(parent.z + kCellLevels),
-                                           (parent.x << kCellLevels) + x,
-                                           (parent.y << kCellLevels) + y);
-                auto part = ground(UnwrappedTileID(shown.id.wrap, cell), heights(cell).value_or(shown.height));
+                const CanonicalTileID cell(z, (parent.x << kCellLevels) + x, (parent.y << kCellLevels) + y);
+                auto part = fromCorners(UnwrappedTileID(shown.id.wrap, cell),
+                                        heights(cell).value_or(shown.height),
+                                        xs[x],
+                                        ys[y],
+                                        xs[x + 1],
+                                        ys[y + 1],
+                                        {grid[y][x], grid[y][x + 1], grid[y + 1][x], grid[y + 1][x + 1]});
                 if (!part.holdsEye) {
                     cells.push_back(part);
                     waiting.push(&cells.back());
