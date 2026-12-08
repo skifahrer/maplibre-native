@@ -56,7 +56,6 @@
 #include <mln/gfx/vertex_attribute.hpp> // VertexAttributeArray for the a_instance attribute
 
 #include <algorithm>
-#include <deque>
 #include <queue>
 #include <iterator>
 #include <array>
@@ -710,11 +709,10 @@ std::set<UnwrappedTileID> RenderTerrain::hiddenBehindNearer(
         return horizon[((bucket % kBuckets) + kBuckets) % kBuckets];
     };
     // Shown ground, farthest last, waiting until a tile wholly beyond it is asked about.
-    std::deque<Ground> cells;
-    const auto later = [](const Ground* a, const Ground* b) {
-        return a->farthest > b->farthest;
-    };
-    std::priority_queue<const Ground*, std::vector<const Ground*>, decltype(later)> waiting(later);
+    std::vector<Ground> cells;
+    // The farthest point travels with the index, so ordering the heap never reads a cell.
+    using Waiting = std::pair<double, size_t>;
+    std::priority_queue<Waiting, std::vector<Waiting>, std::greater<>> waiting;
     const auto hides = [&](const Ground& shown) {
         constexpr uint32_t side = 1u << kCellLevels;
         const auto& parent = shown.id.canonical;
@@ -745,16 +743,16 @@ std::set<UnwrappedTileID> RenderTerrain::hiddenBehindNearer(
                                         ys[y + 1],
                                         {grid[y][x], grid[y][x + 1], grid[y + 1][x], grid[y + 1][x + 1]});
                 if (!part.holdsEye) {
+                    waiting.emplace(part.farthest, cells.size());
                     cells.push_back(part);
-                    waiting.push(&cells.back());
                 }
             }
         }
     };
     std::set<UnwrappedTileID> hidden;
     for (const auto& tile : tiles) {
-        while (!waiting.empty() && waiting.top()->farthest <= tile.nearest) {
-            const Ground& near = *waiting.top();
+        while (!waiting.empty() && waiting.top().first <= tile.nearest) {
+            const Ground& near = cells[waiting.top().second];
             waiting.pop();
             // A sight line past it crosses it somewhere between its nearest and farthest point.
             const double rise = near.height.min - eyeAltitude;

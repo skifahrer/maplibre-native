@@ -786,6 +786,25 @@ TEST(TerrainMeshCover, HighGroundAroundTheEyeHidesTheLowerGroundOnEverySide) {
     EXPECT_EQ(hidden(cover, 1600, heights), (std::set<UnwrappedTileID>{z14(0, -2), z14(0, 2), z14(2, 0), z14(-2, 0)}));
 }
 
+// 270 a ring of high ground on every side releases its cells in order and hides the lower ring beyond
+TEST(TerrainMeshCover, ARingOfHighGroundHidesTheLowerRingBeyondIt) {
+    std::set<UnwrappedTileID> cover;
+    std::map<UnwrappedTileID, Range<double>> heights;
+    std::set<UnwrappedTileID> beyond;
+    for (int32_t dy = -3; dy <= 3; ++dy) {
+        for (int32_t dx = -3; dx <= 3; ++dx) {
+            const int32_t ring = std::max(std::abs(dx), std::abs(dy));
+            if (ring == 1) heights.emplace(z14(dx, dy), Range<double>{2000, 2200});
+            if (ring == 3) {
+                heights.emplace(z14(dx, dy), Range<double>{1000, 1500});
+                beyond.insert(z14(dx, dy));
+            }
+            if (ring == 1 || ring == 3) cover.insert(z14(dx, dy));
+        }
+    }
+    EXPECT_EQ(hidden(cover, 1600, heights), beyond);
+}
+
 // 136 the ridge's nearest quarters, 1.2 km off, stand over a 2600 m peak 6 km beyond
 TEST(TerrainMeshCover, APeakTallerThanTheRidgeShowsOverIt) {
     const std::set<UnwrappedTileID> cover{z14(0, -1), z14(0, -3)};
