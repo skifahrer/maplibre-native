@@ -278,7 +278,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // permanent blankness in single-frame still renders (the render tests).
         terrain->prepareSource(orchestrator);
         const std::set<UnwrappedTileID> demTileIDs = terrain->computeMeshCover(state, updateParameters);
-        const auto sides = drapeSides(*terrain, demTileIDs, state, updateParameters->terrainLoadMode);
+        const auto sides = drapeSides(
+            *terrain, demTileIDs, state, updateParameters->terrainLoadMode, updateParameters->drapeTexelShare);
         uint8_t nearestZoom = 0;
         for (const auto& id : demTileIDs) {
             nearestZoom = std::max(nearestZoom, id.canonical.z);
@@ -291,7 +292,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             coverTexels += std::size_t{sides.at(id)} * sides.at(id);
         }
         // Targets leaving the cover stay in a reserve, so turning back finds them drawn
-        const std::size_t texelBudget = drapeTexelBudget(updateParameters->terrainLoadMode);
+        const std::size_t texelBudget = drapeTexelBudget(updateParameters->terrainLoadMode,
+                                                         updateParameters->drapeTexelShare);
         context.renderingStats().numDrapeTargetsFreed += static_cast<int>(
             texturePool.removeStaleRenderTargets(demTileIDs, keptDrapeTexels(texelBudget, coverTexels)));
         frameDrapeTargetCount = demTileIDs.size();
@@ -935,7 +937,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 std::map<UnwrappedTileID, uint32_t> Renderer::Impl::drapeSides(const RenderTerrain& terrain,
                                                                const std::set<UnwrappedTileID>& tiles,
                                                                const TransformState& state,
-                                                               TerrainLoadMode mode) {
+                                                               TerrainLoadMode mode,
+                                                               double share) {
     // Each tile drapes at the density it shows at on screen, so the ground in front of the camera
     // is as sharp as the 2D map; one far off, a few pixels tall, takes the smallest target.
     struct Wanted {
@@ -967,7 +970,7 @@ std::map<UnwrappedTileID, uint32_t> Renderer::Impl::drapeSides(const RenderTerra
         texels += std::size_t{side} * side;
     }
     // Over the budget, the largest give way first, a step at a time.
-    const std::size_t budget = drapeTexelBudget(mode);
+    const std::size_t budget = drapeTexelBudget(mode, share);
     while (texels > budget) {
         auto largest = std::max_element(wanted.begin(), wanted.end(), [](const Wanted& a, const Wanted& b) {
             return a.side < b.side || (a.side == b.side && a.edge > b.edge);

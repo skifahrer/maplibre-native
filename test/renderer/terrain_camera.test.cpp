@@ -2402,6 +2402,31 @@ TEST(TerrainCounters, FarDrapeLevelsAreTheMaps) {
     EXPECT_EQ(test.map.getFarDrapeLevels(), 3);
 }
 
+// 262 the drapes' share is the map's to set, all of the budget by default, and kept in (0, 1]
+TEST(TerrainCounters, DrapeTexelShareIsTheMaps) {
+    TerrainCameraTest test;
+    EXPECT_EQ(test.map.getDrapeTexelShare(), 1.0);
+    test.map.setDrapeTexelShare(0.5);
+    EXPECT_EQ(test.map.getDrapeTexelShare(), 0.5);
+    for (const double whole : {0.0, -1.0, 2.0}) {
+        test.map.setDrapeTexelShare(whole);
+        EXPECT_EQ(test.map.getDrapeTexelShare(), 1.0) << whole;
+    }
+}
+
+// 262 a small share keeps no drape for tiles that left the view, so turning back draws them anew
+TEST(TerrainCounters, ASmallShareKeepsNoDrapesBehind) {
+    TerrainCameraTest test;
+    test.map.setDrapeTexelShare(1e-6);
+    const auto first = renderFrames(test, 8);
+    ASSERT_GT(first.numDrapeTargetsMade, 0) << "no drape target was made";
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{-30.0, -120.0}));
+    const auto away = renderFrames(test, 8);
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{47.2692, 11.4041}));
+    const auto back = renderFrames(test, 8);
+    EXPECT_GT(back.numDrapeTargetsMade, away.numDrapeTargetsMade) << "a small share kept the old drapes";
+}
+
 // 197 the worker makes the slopes, so a hillshade over terrain draws no prepare pass
 TEST(TerrainCounters, HillshadeDrawsNoPreparePass) {
     TerrainCameraTest test;

@@ -289,6 +289,12 @@ public:
     void setFarDrapeLevels(uint8_t levels);
     uint8_t getFarDrapeLevels() const;
 
+    /// 262 The share of the terrain load mode's drape budget the drapes may hold, so an app
+    /// short of memory can keep fewer texels; 1, the default, is all of it. A share outside
+    /// (0, 1] is taken as 1.
+    void setDrapeTexelShare(double share);
+    double getDrapeTexelShare() const;
+
     /// Whether the map centre rides the terrain surface rather than sea level. Off by
     /// default; with it on the center altitude follows the rendered terrain height under the
     /// centre, so pitching over tall ground keeps the camera above it instead of sinking

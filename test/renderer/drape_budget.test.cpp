@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 using namespace mln;
 
 // 158 with nothing set, every mode keeps the budget it had
@@ -51,4 +53,31 @@ TEST(DrapeBudget, KeptDrapesHaveAReserve) {
     EXPECT_EQ(keptDrapeTexels(800, 200), 600u);
     EXPECT_EQ(keptDrapeTexels(800, 750), 100u);
     EXPECT_EQ(keptDrapeTexels(800, 900), 100u) << "a cover over the budget left nothing to keep";
+}
+
+// 262 a share keeps that part of the budget; one outside (0, 1) keeps all of it
+TEST(DrapeBudget, AShareKeepsThatPart) {
+    const std::size_t budget = std::size_t{64} << 20;
+    EXPECT_EQ(sharedDrapeTexels(budget, 0.5), std::size_t{32} << 20);
+    EXPECT_EQ(sharedDrapeTexels(budget, 0.25), std::size_t{16} << 20);
+    for (const double whole :
+         {1.0, 0.0, -0.5, 1.5, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+        EXPECT_EQ(sharedDrapeTexels(budget, whole), budget) << whole;
+    }
+}
+
+// 262 the smallest share still leaves one target at the pool's tile size, and never more than all
+TEST(DrapeBudget, AShareLeavesOneTarget) {
+    EXPECT_EQ(sharedDrapeTexels(std::size_t{64} << 20, 1e-9), leastDrapeTexels);
+    EXPECT_EQ(sharedDrapeTexels(std::size_t{512} * 512, 0.5), std::size_t{512} * 512)
+        << "a budget under one target was cut further";
+    EXPECT_EQ(sharedDrapeTexels(0, 0.5), 0u);
+}
+
+// 262 the share cuts the mode's own budget, and a run's forced one
+TEST(DrapeBudget, AShareCutsTheModesBudget) {
+    for (const auto mode : {TerrainLoadMode::Quality, TerrainLoadMode::Balanced}) {
+        EXPECT_EQ(drapeTexelBudget(mode, 0.5), drapeTexelBudget(mode) / 2);
+        EXPECT_EQ(drapeTexelBudget(mode, 1.0), drapeTexelBudget(mode));
+    }
 }

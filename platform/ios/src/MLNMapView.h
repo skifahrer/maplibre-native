@@ -694,6 +694,27 @@ MLN_EXPORT
 @property (nonatomic, assign) NSUInteger farDrapeLevels;
 
 /**
+ The share of the terrain load mode's drape budget the terrain drapes may hold.
+
+ An app short of memory sets a share under 1 so the drapes keep fewer texels, drawn a little less
+ sharp. A value outside (0, 1] is taken as 1. Has no effect when terrain is not enabled.
+
+ The default value of this property is 1: the whole budget.
+
+ This property is experimental and subject to change.
+ */
+@property (nonatomic, assign) double drapeTexelShare;
+
+/**
+ Lets go of what a memory warning lets go of: the terrain drapes and the caches the map can
+ rebuild, which are drawn again from the tiles on the next frames.
+
+ The map does this on its own when the system warns of low memory; call it when the app finds
+ its memory short before the system does.
+ */
+- (void)reduceMemoryUse;
+
+/**
  Moves the map centre onto the 3D terrain under it without moving the camera.
 
  The centre slides along the line of sight up to the ground and the zoom level

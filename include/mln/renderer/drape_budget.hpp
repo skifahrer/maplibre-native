@@ -58,4 +58,21 @@ inline std::size_t drapeTexelBudget(TerrainLoadMode mode) {
     return drapeTexelBudget(mode, forced);
 }
 
+/// The smallest budget a share leaves: one drape target at the pool's tile size, 1024².
+constexpr std::size_t leastDrapeTexels = std::size_t{1} << 20;
+
+/// 262 What `share` of `budget` the drapes may hold; a share outside (0, 1) keeps it whole.
+inline std::size_t sharedDrapeTexels(std::size_t budget, double share) {
+    if (!(share > 0.0 && share < 1.0)) {
+        return budget;
+    }
+    const auto shared = static_cast<std::size_t>(static_cast<double>(budget) * share);
+    return std::max(std::min(shared, budget), std::min(leastDrapeTexels, budget));
+}
+
+/// 262 The mode's budget, or a run's, cut to the share the map asks for while memory is short.
+inline std::size_t drapeTexelBudget(TerrainLoadMode mode, double share) {
+    return sharedDrapeTexels(drapeTexelBudget(mode), share);
+}
+
 } // namespace mln
