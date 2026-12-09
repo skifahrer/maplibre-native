@@ -1482,3 +1482,32 @@ TEST(UpdateRenderables, LoadedTilesDeeperThanTheChildrenStillStandInForIdealTile
     EXPECT_EQ((RenderTileAction{{10, 1, 3}, *under0}), rendered[0]);
     EXPECT_EQ((RenderTileAction{{10, 7, 1}, *under1}), rendered[1]);
 }
+
+// 273 the index of tiles held is keyed on the tile above at its own zoom: a tile whose x and y
+// equal the ideal tile's at another zoom lies elsewhere and does not stand in for it.
+TEST(UpdateRenderables, TilesHeldStandInOnlyUnderTheTileAboveThem) {
+    ActionLog log;
+    MockSource source;
+    auto getTileData = getTileDataFn(log, source.dataTiles);
+    auto createTileData = createTileDataFn(log, source.dataTiles);
+    auto retainTileData = retainTileDataFn(log);
+    auto renderTile = renderTileFn(log);
+
+    source.idealTiles.emplace(OverscaledTileID{8, 0, {8, 1, 1}});
+    auto* under = source.createTileData(OverscaledTileID{10, 0, {10, 4, 4}});
+    under->renderable = true;
+    auto* sameNumbersDeeper = source.createTileData(OverscaledTileID{10, 0, {10, 1, 1}});
+    sameNumbersDeeper->renderable = true;
+    auto* sameNumbersOneDown = source.createTileData(OverscaledTileID{9, 0, {9, 1, 1}});
+    sameNumbersOneDown->renderable = true;
+
+    algorithm::updateRenderables(
+        getTileData, createTileData, retainTileData, renderTile, source.idealTiles, source.dataTiles, source.zoomRange);
+
+    std::vector<RenderTileAction> rendered;
+    for (const auto& entry : log) {
+        if (entry.is<RenderTileAction>()) rendered.push_back(entry.get<RenderTileAction>());
+    }
+    ASSERT_EQ(1u, rendered.size());
+    EXPECT_EQ((RenderTileAction{{10, 4, 4}, *under}), rendered[0]);
+}

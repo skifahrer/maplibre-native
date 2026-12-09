@@ -5,9 +5,7 @@
 #include <mln/util/containers.hpp>
 #include <mln/util/range.hpp>
 
-#include <map>
 #include <optional>
-#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -43,8 +41,8 @@ void updateRenderables(GetTileFn getTile,
         OverscaledTileID id;
         PrefetchedTile* tile;
     };
-    using UnderKey = std::tuple<int16_t, uint8_t, uint32_t, uint32_t>;
-    std::map<UnderKey, std::vector<Prefetched>> prefetchedUnder;
+    // Keyed on the tile above, at its own zoom: only looked up, so a hash, not a sorted map.
+    mln::unordered_map<OverscaledTileID, std::vector<Prefetched>> prefetchedUnder;
     bool prefetchedIndexed = false;
     const auto indexPrefetched = [&](const OverscaledTileID& id, PrefetchedTile* tile) {
         const auto& c = id.canonical;
@@ -53,7 +51,7 @@ void updateRenderables(GetTileFn getTile,
         // when it is an overscaled one, and of every zoom-0 tile.
         for (uint8_t a = 0; a <= c.z; ++a) {
             const auto shift = static_cast<uint32_t>(c.z - a);
-            prefetchedUnder[{id.wrap, a, c.x >> shift, c.y >> shift}].push_back({id, tile});
+            prefetchedUnder[OverscaledTileID(a, id.wrap, a, c.x >> shift, c.y >> shift)].push_back({id, tile});
         }
     };
     const auto createAndIndex = [&](const OverscaledTileID& id) {
@@ -186,10 +184,8 @@ void updateRenderables(GetTileFn getTile,
                             indexPrefetched(prefetchedTileEntry.first, prefetchedTileEntry.second.get());
                         }
                     }
-                    const auto under = prefetchedUnder.find({idealDataTileID.wrap,
-                                                             idealDataTileID.canonical.z,
-                                                             idealDataTileID.canonical.x,
-                                                             idealDataTileID.canonical.y});
+                    const auto under = prefetchedUnder.find(
+                        OverscaledTileID(idealDataTileID.canonical.z, idealDataTileID.wrap, idealDataTileID.canonical));
                     if (under != prefetchedUnder.end()) {
                         for (const auto& candidate : under->second) {
                             const UnwrappedTileID prefetchedRenderTileID = candidate.id.toUnwrapped();
