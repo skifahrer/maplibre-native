@@ -1,11 +1,11 @@
 #pragma once
 
 #include <mln/tile/tile_id.hpp>
+#include <mln/util/containers.hpp>
 #include <mln/util/range.hpp>
 #include <mln/util/tile_cover.hpp>
 
 #include <optional>
-#include <unordered_map>
 
 namespace mln {
 
@@ -54,7 +54,7 @@ private:
     double exaggeration;
     std::optional<float> plane;
     /// Every source's cover asks about the same tiles in a frame, each an ancestor walk.
-    mutable std::unordered_map<CanonicalTileID, std::optional<Range<double>>> answers;
+    mutable mln::unordered_map<CanonicalTileID, std::optional<Range<double>>> answers;
 };
 
 } // namespace mln

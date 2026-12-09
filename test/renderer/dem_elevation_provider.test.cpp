@@ -9,6 +9,7 @@
 #include <mln/renderer/image_manager.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/render_source.hpp>
+#include <mln/renderer/sources/render_raster_dem_source.hpp>
 #include <mln/renderer/tile_parameters.hpp>
 #include <mln/style/layers/hillshade_layer.hpp>
 #include <mln/style/layers/hillshade_layer_impl.hpp>
@@ -28,6 +29,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 
 using namespace mln;
 using namespace mln::style;
@@ -525,4 +527,59 @@ TEST(DEMElevationProvider, ATileWithNoGroundInItReachesDownToSeaLevel) {
 
     EXPECT_EQ(span({0, 2400}, {0, 2400}), test.elevation(edge, 928.0f));
     EXPECT_EQ(span({1100, 2600}, {1100, 2600}), test.elevation(inside, 928.0f));
+}
+
+// 274 past the source's limit on cell ranges, those of tiles no longer held are dropped while the
+// map is walked. The drop comes while the last view's tiles arrive: those already in read their
+// cells after it, as they do where nothing was ever dropped.
+TEST(DEMElevationProvider, TilesInViewKeepTheirCellRangesWhenOthersAreDropped) {
+    const auto setUp = [](TerrainSourcesTest& test) {
+        test.servedDEMZoom = 12;
+        test.elevationOf = [](const CanonicalTileID&) {
+            return Range<int32_t>{100, 900}; // 900 in the tile's first pixel only
+        };
+    };
+    const auto served = [](const TerrainSourcesTest& test) {
+        std::set<CanonicalTileID> tiles;
+        for (const auto& [request, count] : test.requests) {
+            if (request.first == demURL && request.second.z == 12) tiles.insert(request.second);
+        }
+        return tiles.size();
+    };
+    const CanonicalTileID target(12, 3000, 1500);
+    const std::vector<CanonicalTileID> view{
+        target, {12, 2999, 1500}, {12, 3000, 1499}, {12, 2999, 1499}}; // what loadAround shows
+    // A cell away from the first pixel of each tile, which alone holds the high point.
+    const auto inside = [](const CanonicalTileID& tile) {
+        return CanonicalTileID(14, (tile.x * 4) + 2, (tile.y * 4) + 2);
+    };
+    const auto cells = [](const TerrainSourcesTest& test, const CanonicalTileID& tile) {
+        return static_cast<const RenderRasterDEMSource&>(*test.demRenderSource).getCellElevationRange(tile);
+    };
+
+    TerrainSourcesTest fresh;
+    setUp(fresh);
+    fresh.loadAround(target);
+
+    TerrainSourcesTest test;
+    setUp(test);
+    // Up to 509 to 511 tiles with cells, apart views adding four each and a view one tile on from
+    // the last adding two; the view of the target then crosses the 512 kept.
+    uint32_t x = 1000;
+    while (served(test) < 509) {
+        if (served(test) + 4 <= 511) {
+            x += 6;
+        } else {
+            x += 1;
+        }
+        test.loadAround(CanonicalTileID(12, x, 1400));
+    }
+    ASSERT_LE(served(test), 511u);
+    test.loadAround(target);
+    ASSERT_GE(served(test), 513u);
+    for (const auto& tile : view) {
+        const auto expected = cells(fresh, inside(tile));
+        ASSERT_EQ((Range<int32_t>{100, 100}), expected) << util::toString(tile); // its cells, not {100, 900}
+        EXPECT_EQ(expected, cells(test, inside(tile))) << util::toString(tile);
+    }
 }
