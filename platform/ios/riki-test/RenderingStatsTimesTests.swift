@@ -59,9 +59,28 @@ final class RenderingStatsTimesTests: TerrainMapTestCase {
         }
         let times = frames.map(\.gpu).filter { $0 > 0 }
         XCTAssertGreaterThan(times.count, 20, "too few frames with a GPU time")
-        let changes = zip(times, times.dropFirst()).filter { $0.0 != $0.1 }.count
-        XCTAssertGreaterThan(Double(changes), Double(times.count) / 2,
-                             "the GPU time stayed one value over \(times.count - changes) frames")
+        // 275 CI's simulator repeats a GPU time over two or three frames, never over ten.
+        XCTAssertLessThanOrEqual(Self.longestRun(times), 10, "the GPU time stayed one value over many frames")
+        XCTAssertGreaterThanOrEqual(Set(times).count, 5, "the GPU time took too few values")
+    }
+
+    /// The most frames in a row that report the same value.
+    static func longestRun(_ values: [Double]) -> Int {
+        var longest = 0, run = 0, last: Double?
+        for value in values {
+            run = value == last ? run + 1 : 1
+            last = value
+            longest = max(longest, run)
+        }
+        return longest
+    }
+
+    /// 275 the run counted is of one value in a row, not of a value seen anywhere
+    func testLongestRunCountsEqualValuesInARow() {
+        XCTAssertEqual(Self.longestRun([]), 0)
+        XCTAssertEqual(Self.longestRun([1, 1, 2, 2, 2, 1]), 3)
+        XCTAssertEqual(Self.longestRun([1, 2, 1, 2]), 1)
+        XCTAssertEqual(Self.longestRun(Array(repeating: 0.004, count: 12)), 12)
     }
 
     /// 197 a tilted terrain map hands the app its drape targets, re-renders and vertices
