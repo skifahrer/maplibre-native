@@ -209,13 +209,17 @@ void RenderRasterDEMSource::keepElevationRangesOfHeldTiles() {
 }
 
 void RenderRasterDEMSource::keepCellRangesOfHeldTiles() {
-    std::erase_if(cellElevationRanges, [&](const auto& entry) {
-        const auto held = [&](const std::map<OverscaledTileID, std::unique_ptr<Tile>>& tiles) {
-            return std::any_of(
-                tiles.begin(), tiles.end(), [&](const auto& tile) { return tile.first.canonical == entry.first; });
-        };
-        return !held(tilePyramid.getTiles()) && !held(tilePyramid.getCache().getTiles());
-    });
+    const auto held = [&](const CanonicalTileID& id, const std::map<OverscaledTileID, std::unique_ptr<Tile>>& tiles) {
+        return std::any_of(tiles.begin(), tiles.end(), [&](const auto& tile) { return tile.first.canonical == id; });
+    };
+    // A loop, not std::erase_if, which only takes the standard maps.
+    for (auto it = cellElevationRanges.begin(); it != cellElevationRanges.end();) {
+        if (held(it->first, tilePyramid.getTiles()) || held(it->first, tilePyramid.getCache().getTiles())) {
+            ++it;
+        } else {
+            it = cellElevationRanges.erase(it);
+        }
+    }
 }
 
 void RenderRasterDEMSource::onTileChanged(Tile& tile) {

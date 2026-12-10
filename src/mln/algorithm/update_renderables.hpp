@@ -5,9 +5,8 @@
 #include <mln/util/containers.hpp>
 #include <mln/util/range.hpp>
 
-#include <map>
+#include <algorithm>
 #include <optional>
-#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -43,22 +42,31 @@ void updateRenderables(GetTileFn getTile,
         OverscaledTileID id;
         PrefetchedTile* tile;
     };
-    using UnderKey = std::tuple<int16_t, uint8_t, uint32_t, uint32_t>;
-    std::map<UnderKey, std::vector<Prefetched>> prefetchedUnder;
+    // A tile is filed under the tile above it at each zoom an ideal tile has, since only an
+    // ideal tile looks itself up: one sorted list, not a list per key, as it is built per frame.
+    struct Under {
+        OverscaledTileID under;
+        Prefetched prefetched;
+    };
+    std::vector<Under> prefetchedUnder;
+    std::vector<Under> prefetchedLate; // created during the update, after the list was sorted
     bool prefetchedIndexed = false;
-    const auto indexPrefetched = [&](const OverscaledTileID& id, PrefetchedTile* tile) {
+    uint64_t idealZooms = 0;
+    for (const auto& id : idealTileIDs) idealZooms |= uint64_t{1} << (id.canonical.z & 63);
+    const auto indexPrefetched = [&](const OverscaledTileID& id, PrefetchedTile* tile, std::vector<Under>& into) {
         const auto& c = id.canonical;
         if (!tile->isRenderable() || c.z > zoomRange.max) return;
         // Under tile `a` at every zoom up to its own: it is a child of the tile at its own zoom
         // when it is an overscaled one, and of every zoom-0 tile.
         for (uint8_t a = 0; a <= c.z; ++a) {
+            if (!(idealZooms >> a & 1)) continue;
             const auto shift = static_cast<uint32_t>(c.z - a);
-            prefetchedUnder[{id.wrap, a, c.x >> shift, c.y >> shift}].push_back({id, tile});
+            into.push_back({OverscaledTileID(a, id.wrap, a, c.x >> shift, c.y >> shift), {id, tile}});
         }
     };
     const auto createAndIndex = [&](const OverscaledTileID& id) {
         auto* created = createTile(id);
-        if (created && prefetchedIndexed) indexPrefetched(id, created);
+        if (created && prefetchedIndexed) indexPrefetched(id, created, prefetchedLate);
         return created;
     };
 
@@ -183,22 +191,31 @@ void updateRenderables(GetTileFn getTile,
                     if (!prefetchedIndexed) {
                         prefetchedIndexed = true;
                         for (const auto& prefetchedTileEntry : prefetchedTiles) {
-                            indexPrefetched(prefetchedTileEntry.first, prefetchedTileEntry.second.get());
+                            indexPrefetched(
+                                prefetchedTileEntry.first, prefetchedTileEntry.second.get(), prefetchedUnder);
                         }
+                        // Stable, so the tiles under one tile stay in the order of the tile map.
+                        std::stable_sort(prefetchedUnder.begin(),
+                                         prefetchedUnder.end(),
+                                         [](const Under& a, const Under& b) { return a.under < b.under; });
                     }
-                    const auto under = prefetchedUnder.find({idealDataTileID.wrap,
-                                                             idealDataTileID.canonical.z,
-                                                             idealDataTileID.canonical.x,
-                                                             idealDataTileID.canonical.y});
-                    if (under != prefetchedUnder.end()) {
-                        for (const auto& candidate : under->second) {
-                            const UnwrappedTileID prefetchedRenderTileID = candidate.id.toUnwrapped();
-                            if (candidate.tile->isRenderable() && candidate.id.canonical.z <= zoomRange.max &&
-                                candidate.id.isChildOf(idealDataTileID)) {
-                                retainTile(*candidate.tile, TileNecessity::Optional);
-                                renderTile(prefetchedRenderTileID, *candidate.tile);
-                            }
+                    const OverscaledTileID key(
+                        idealDataTileID.canonical.z, idealDataTileID.wrap, idealDataTileID.canonical);
+                    const auto standIn = [&](const Prefetched& candidate) {
+                        const UnwrappedTileID prefetchedRenderTileID = candidate.id.toUnwrapped();
+                        if (candidate.tile->isRenderable() && candidate.id.canonical.z <= zoomRange.max &&
+                            candidate.id.isChildOf(idealDataTileID)) {
+                            retainTile(*candidate.tile, TileNecessity::Optional);
+                            renderTile(prefetchedRenderTileID, *candidate.tile);
                         }
+                    };
+                    auto first = std::lower_bound(
+                        prefetchedUnder.begin(), prefetchedUnder.end(), key, [](const Under& entry, const auto& k) {
+                            return entry.under < k;
+                        });
+                    for (; first != prefetchedUnder.end() && first->under == key; ++first) standIn(first->prefetched);
+                    for (const auto& late : prefetchedLate) {
+                        if (late.under == key) standIn(late.prefetched);
                     }
                 }
             }
