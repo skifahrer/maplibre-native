@@ -2,11 +2,12 @@
 
 #include <mln/renderer/sources/render_tile_source.hpp>
 #include <mln/style/sources/tile_source_impl.hpp>
+#include <mln/util/containers.hpp>
 #include <mln/util/range.hpp>
 
 #include <optional>
-#include <vector>
 #include <unordered_map>
+#include <vector>
 
 namespace mln {
 
@@ -74,11 +75,11 @@ private:
     void keepElevationRangesOfHeldTiles();
 
     /// The range of each tile whose data has arrived.
-    std::unordered_map<CanonicalTileID, Range<int32_t>> elevationRanges;
+    mln::unordered_map<CanonicalTileID, Range<int32_t>> elevationRanges;
     /// For every ancestor of a tile in elevationRanges, down to z0, the range over all of its
     /// descendants in there: what getNearbyElevationRange reads. They only ever widen, until the
     /// next drop below; the z0 entry spans every kept range of a tile below z0.
-    std::unordered_map<CanonicalTileID, Range<int32_t>> descendantElevationRanges;
+    mln::unordered_map<CanonicalTileID, Range<int32_t>> descendantElevationRanges;
     /// Entries of the two maps together, some 60 bytes each, so about 0.5 MB at most. Past this
     /// many, the ranges of tiles the pyramid no longer holds are dropped, and the descendant
     /// ranges rebuilt from those it does. Far more than one view loads, ancestors included, so a
@@ -87,7 +88,7 @@ private:
     static constexpr int32_t cellsPerSide = 8;
     using CellRanges = std::vector<Range<int32_t>>;
     /// The range of each cell of a tile whose data has arrived, rows first.
-    std::unordered_map<CanonicalTileID, CellRanges> cellElevationRanges;
+    mln::unordered_map<CanonicalTileID, CellRanges> cellElevationRanges;
     /// Some 520 bytes each; past this many, those of tiles the pyramid no longer holds go.
     static constexpr std::size_t maxCellRangeEntries = 512;
     void keepCellRangesOfHeldTiles();
