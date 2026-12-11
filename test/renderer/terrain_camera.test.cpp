@@ -43,10 +43,6 @@
 #include <mln/util/feature.hpp>
 #include <map>
 
-#ifdef __ANDROID__
-#include <sys/system_properties.h>
-#endif
-
 using namespace mln;
 
 namespace {
@@ -2346,24 +2342,6 @@ bool isBlue(const Rgb& c) {
     return c[2] > 200 && c[0] < 60 && c[1] < 60;
 }
 
-// APaintTransitionEndsOnTheNewPaint is skipped on Android since #5030
-// (https://github.com/maplibre/maplibre-native/pull/5030): on the Pixel 7 and 7a it sometimes reads
-// back a black or half-bright still. The cause is not found yet, see
-// https://github.com/maplibre/maplibre-native/issues/5174. AZoomGestureHeldStillDoesNotBake failed
-// on a Pixel 7 Pro in the first wait for the drawn fill, which every PaintProbe test starts with
-// (https://github.com/maplibre/maplibre-native/actions/runs/48218138202). The other PaintProbe
-// tests passed on the 7 Pro and the 7a in that run, so only this one is skipped, on these models.
-bool isPixel7() {
-#ifdef __ANDROID__
-    std::array<char, PROP_VALUE_MAX> value{};
-    __system_property_get("ro.product.model", value.data());
-    const std::string model = value.data();
-    return model == "Pixel 7" || model == "Pixel 7 Pro" || model == "Pixel 7a";
-#else
-    return false;
-#endif
-}
-
 struct PaintProbe {
     util::RunLoop loop;
     std::shared_ptr<StubFileSource> fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(),
@@ -2471,15 +2449,6 @@ TEST(TerrainDrape, AFeatureStateChangeEndsOnTheNewPaint) {
     EXPECT_TRUE(isRed(c)) << describe(c);
 }
 
-// A zoom change inside a tile zoom changes what a zoom-dependent paint evaluates to.
-TEST(TerrainDrape, AZoomChangeWithinATileZoomEndsOnTheNewPaint) {
-    PaintProbe p(paintStyleWith(R"(["step", ["zoom"], "#00ff00", 8.5, "#ff0000"])"), true, 8.2);
-    ASSERT_TRUE(isGreen(p.until(isGreen)));
-    p.map.jumpTo(CameraOptions().withZoom(8.9));
-    const Rgb c = p.until(isRed);
-    EXPECT_TRUE(isRed(c)) << describe(c);
-}
-
 // The cost of the fix: a still map bakes no drape targets, with or without a paint that depends on
 // zoom or feature state.
 TEST(TerrainDrape, AStillMapBakesNoDrapeTargets) {
@@ -2493,48 +2462,19 @@ TEST(TerrainDrape, AStillMapBakesNoDrapeTargets) {
     EXPECT_EQ(baked, 0) << "a still map baked drape targets";
 }
 
-// A pinch or a scroll-zoom changes the zoom on every frame. The drape bakes a zoom-dependent layer
-// again once the zoom stops moving, not on each frame of the gesture.
-TEST(TerrainDrape, AZoomGestureBakesAgainOnceItStops) {
-    PaintProbe p(paintStyleWith(R"(["step", ["zoom"], "#00ff00", 8.5, "#ff0000"])"), true, 8.1);
-    ASSERT_TRUE(isGreen(p.until(isGreen)));
-    for (int i = 0; i < 100; ++i) p.pump();
-    const int beforeGesture = p.targetsRendered();
-    int duringGesture = 0;
-    for (int step = 1; step <= 30; ++step) {
-        p.map.jumpTo(CameraOptions().withZoom(8.1 + 0.01 * step));
-        p.pump();
-        if (step == 29) duringGesture = p.targetsRendered();
-    }
-    EXPECT_EQ(duringGesture, beforeGesture) << "the drape was baked during the gesture";
-    p.pump();
-    p.pump();
-    EXPECT_GT(p.targetsRendered(), beforeGesture) << "the drape was not baked once the zoom stopped";
-    EXPECT_LE(p.targetsRendered() - beforeGesture, 40) << "baked more than once for the stop";
-}
-
-// A pinch held still draws frames with no zoom change; the drape waits for the gesture to end.
-TEST(TerrainDrape, AZoomGestureHeldStillDoesNotBake) {
-    if (isPixel7()) {
-        GTEST_SKIP() << "intermittent on Pixel 7 phones: the drape does not read back as drawn "
-                        "(https://github.com/maplibre/maplibre-native/pull/5030, "
-                        "https://github.com/maplibre/maplibre-native/issues/5174)";
-    }
+// 276 a zoom inside a tile zoom keeps the drape the tile zoom baked once the camera stops: upstream
+// bakes every zoom-dependent drape again after each stop, which a still camera showed on TuTuTu
+TEST(TerrainDrape, AZoomWithinATileZoomBakesNoDrapeOnceItStops) {
     PaintProbe p(paintStyleWith(R"(["step", ["zoom"], "#00ff00", 8.5, "#ff0000"])"), true, 8.1);
     ASSERT_TRUE(isGreen(p.until(isGreen)));
     for (int i = 0; i < 100; ++i) p.pump();
     const int before = p.targetsRendered();
-    p.map.setGestureInProgress(true);
-    p.map.jumpTo(CameraOptions().withZoom(8.2));
-    p.pump();
-    for (int i = 0; i < 10; ++i) {
-        p.map.triggerRepaint();
+    for (int step = 1; step <= 10; ++step) {
+        p.map.jumpTo(CameraOptions().withZoom(8.1 + 0.01 * step));
         p.pump();
     }
-    EXPECT_EQ(p.targetsRendered(), before) << "the drape was baked while the gesture held still";
-    p.map.setGestureInProgress(false);
-    for (int i = 0; i < 3; ++i) p.pump();
-    EXPECT_GT(p.targetsRendered(), before) << "the drape was not baked once the gesture ended";
+    for (int i = 0; i < 10; ++i) p.pump();
+    EXPECT_EQ(p.targetsRendered(), before) << "the drape was baked again for a zoom within its tile zoom";
 }
 
 namespace {

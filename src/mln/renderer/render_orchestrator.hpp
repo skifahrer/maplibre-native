@@ -219,8 +219,6 @@ private:
     RendererObserver* observer;
 
     ZoomHistory zoomHistory;
-    /// The zoom changed on the last frame, so a drape has zoom-dependent layers to bake again.
-    bool drapeZoomPending = false;
     TransformState transformState;
 
     std::shared_ptr<GlyphManager> glyphManager;

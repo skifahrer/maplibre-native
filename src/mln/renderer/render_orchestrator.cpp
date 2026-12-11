@@ -490,13 +490,6 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         glyphManager->evict(fontStacks(*layerImpls));
     }
 
-    // A drape bakes a zoom-dependent layer once the camera stops, not on every frame of a gesture:
-    // as in maplibre-gl-js (RenderToTexture.prepareForRender), a zoom-only change waits while the
-    // zoom changes or the map is moving - a gesture held still or an animation - and bakes after.
-    const bool cameraMoving = zoomChanged || updateParameters->transformState.isChanging();
-    const bool drapeZoomSettled = terrainEnabled && drapeZoomPending && !cameraMoving;
-    drapeZoomPending = terrainEnabled && (zoomChanged || (drapeZoomPending && cameraMoving));
-
     // Update layers for class and zoom changes.
     std::unordered_set<std::string> constantsMaskChanged;
     for (RenderLayer& layer : orderedLayers) {
@@ -520,10 +513,6 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         // references the global state.
         const bool globalStateChangedAndMatters = globalStateChanged && !layerAddedOrChanged &&
                                                   (layer.getStyleDependencies() & Dependency::GlobalState);
-
-        if (drapeZoomSettled && (layer.getStyleDependencies() & Dependency::Zoom)) {
-            ++layer.paintRevision;
-        }
 
         if (layerAddedOrChanged || zoomChangedAndMatters || globalStateChangedAndMatters ||
             evaluationParameters.hasCrossfade || layer.hasTransition()) {
@@ -809,9 +798,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         }
         renderTreeParameters->symbolFadeChange = placementController.getPlacement()->symbolFadeChange(
             updateParameters->timePoint);
-        // A gesture's end and an animation's frames bring the frame that bakes; only a stop needs one.
-        renderTreeParameters->needsRepaint = hasTransitions(updateParameters->timePoint) ||
-                                             (drapeZoomPending && !updateParameters->transformState.isChanging());
+        renderTreeParameters->needsRepaint = hasTransitions(updateParameters->timePoint);
     } else {
         MLN_TRACE_ZONE(placement);
 
