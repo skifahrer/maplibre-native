@@ -345,7 +345,6 @@ TEST(TerrainSourceCover, AFarPickOnDrawnGroundStillGetsItsHeight) {
 
 namespace {
 
-
 // Past the pitch threshold the mesh and the DEM source each pick their tiles' zooms, from different
 // zoom ranges: in places the DEM picked the children of a mesh tile. The source kept only the mesh
 // tiles and their ancestors, so it asked for no DEM tile there, and the mesh tile was drawn flat at

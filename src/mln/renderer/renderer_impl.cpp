@@ -688,7 +688,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                 // it is each drape's clear color, and a view that shows through stays clear above it.
                 const Color sky = state.getSkyColor();
                 const bool terrain = orchestrator.getRenderTerrain() != nullptr;
-                color = sky.a > 0                                   ? sky
+                color = sky.a > 0                                ? sky
                         : terrain && backend.showsThroughClear() ? Color()
                                                                  : renderTreeParameters.backgroundColor;
             }

@@ -446,7 +446,9 @@ double TransformState::getDrawDistance() const {
 }
 
 void TransformState::setFog(const Color& color, double startMetres, double endMetres) {
-    const auto metres = [](double value) { return std::isfinite(value) ? std::max(0.0, value) : 0.0; };
+    const auto metres = [](double value) {
+        return std::isfinite(value) ? std::max(0.0, value) : 0.0;
+    };
     fogColor = color;
     fogStart = metres(startMetres);
     fogEnd = std::max(fogStart, metres(endMetres));
