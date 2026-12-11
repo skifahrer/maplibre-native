@@ -1081,6 +1081,7 @@ MLN_DRAWABLES_GL_SOURCE = [
     "src/mln/gl/uniform_buffer_gl.cpp",
     "src/mln/gl/vertex_attribute_gl.cpp",
     "src/mln/shaders/gl/shader_info.cpp",
+    "src/mln/shaders/gl/shader_group_gl.cpp",
     "src/mln/shaders/gl/shader_program_gl.cpp",
 ]
 
@@ -1119,6 +1120,7 @@ MLN_DRAWABLES_MTL_SOURCE = [
     "src/mln/mtl/upload_pass.cpp",
     "src/mln/mtl/vertex_attribute.cpp",
     "src/mln/mtl/vertex_buffer_resource.cpp",
+    "src/mln/shaders/mtl/shader_group.cpp",
     "src/mln/shaders/mtl/shader_program.cpp",
     "src/mln/shaders/mtl/background.cpp",
     "src/mln/shaders/mtl/circle.cpp",
