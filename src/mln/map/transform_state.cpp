@@ -138,6 +138,13 @@ void TransformState::getProjMatrix(mat4& projMatrix, uint16_t nearZ, bool aligne
 
     const double limitedPitch = util::clamp(getPitch(), 0.0, maxMercatorHorizonAngle);
     const double cameraToSeaLevelDistance = cameraToCenterDistance + std::abs(z) / std::cos(limitedPitch);
+    // Ground below sea level lies past the sea-level plane, so a far plane measured to sea level cut
+    // it away: looking from the hills over the Dead Sea, the basin floor was not drawn. Measure to
+    // the lowest ground instead, as gl-js does, and never nearer than before.
+    const double lowestGround = std::min(lowestGroundMeters, 0.0) /
+                                Projection::getMetersPerPixelAtLatitude(getLatLng().latitude(), getZoom());
+    const double cameraToLowestDistance = std::max(
+        cameraToSeaLevelDistance, cameraToCenterDistance + (z - lowestGround) / std::cos(limitedPitch));
 
     // Find the Z distance from the viewport center point
     // [width/2 + offset.x, height/2 + offset.y] to the top edge; to point
@@ -152,7 +159,7 @@ void TransformState::getProjMatrix(mat4& projMatrix, uint16_t nearZ, bool aligne
     const double tanMultiple = util::clamp(tanFovAboveCenter * std::tan(limitedPitch), 0.0, 0.99);
     assert(tanMultiple < 1);
     // Calculate z distance of the farthest fragment that should be rendered.
-    const double furthestDistance = cameraToSeaLevelDistance / (1 - tanMultiple);
+    const double furthestDistance = cameraToLowestDistance / (1 - tanMultiple);
     // Add a bit extra to avoid precision problems when a fragment's distance is exactly `furthestDistance`
     double farZ = furthestDistance * 1.01;
     // The draw distance pulls the far plane in. The tile covers are culled to the same frustum,
@@ -1109,6 +1116,13 @@ void TransformState::setLatLngZoom(const LatLng& latLng, double zoom) {
         0.5 * Cc * std::log((1 + f) / (1 - f)),
     };
     setScalePoint(newScale, point);
+}
+
+void TransformState::setLowestGround(double meters) {
+    if (lowestGroundMeters != meters) {
+        lowestGroundMeters = meters;
+        requestMatricesUpdate = true;
+    }
 }
 
 void TransformState::setCenterAltitude(double alt_m) {
