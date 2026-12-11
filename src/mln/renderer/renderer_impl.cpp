@@ -684,9 +684,13 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             if (parameters.debugOptions & MapDebugOptions::Overdraw) {
                 color = Color::black();
             } else if (!backend.contextIsShared()) {
-                // Only the screen's backdrop: the drapes keep the background as their base.
+                // The app's sky first; else over terrain the background colors the ground, not the sky:
+                // it is each drape's clear color, and a view that shows through stays clear above it.
                 const Color sky = state.getSkyColor();
-                color = sky.a > 0 ? sky : renderTreeParameters.backgroundColor;
+                const bool terrain = orchestrator.getRenderTerrain() != nullptr;
+                color = sky.a > 0                                   ? sky
+                        : terrain && backend.showsThroughClear() ? Color()
+                                                                 : renderTreeParameters.backgroundColor;
             }
             parameters.renderPass = parameters.encoder->createRenderPass(
                 "main buffer",
