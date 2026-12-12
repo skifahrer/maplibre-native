@@ -43,7 +43,10 @@ blue, and only the marks are full green:
 | `waiting for mac` | what is left needs a Mac runner (left by a run off a Mac) |
 | `waiting for ci` | a Mac ran all it can; CI or another machine runs the rest |
 
-Marking takes the state off and adds the green `done-basic` or `done-full`.
+Marking takes the state off and adds the green `done-basic` or `done-full`. Work on the PR again
+(`bug fixing`, `investigating`, `coding` or `coded`, by `--state` or a failed ready run) takes
+both marks off and makes it a draft again, so nothing merges it half done; mark it again after a
+new ready run.
 
 ## Handing over
 
@@ -101,9 +104,18 @@ run before the parts, so it costs seconds, not the minutes of a lint or build.
   `origin/<default>` in (never rebase), fix, push and run again.
 - After each of those merge checks it reads the free disk: a full run on a Mac outside CI stops
   under 15 GB free, since a full disk fails the clean or Release build midway. Free old `.build`
-  trees, DerivedData and simulators, then run again; `--basic`, Linux and CI need no minimum.
+  trees, DerivedData and simulators, then run again. Under 20 GB free such a run goes on but
+  warns: tell the user to start freeing disk before it stops. `--basic`, Linux and CI need no
+  minimum and get no warning, since CI runners have less disk still.
 - Every CLAUDE.md git tracks stays under 180 lines, since each agent reads it whole: a longer one
   fails the branch part. Move detail to this file, a skill or a doc, and keep the rule a line.
+- One run per pull request, whichever tree it starts in: first of all a run claims its PR (repo
+  and branch) in `~/.ready/runs.json`, the file every tree on the machine shares (`READY_RUNS`
+  names another), under a lock so runs started at once never both win. Its entry keeps the
+  folder, pid, flags, the step now running, the last verdict line and when it last moved; the run
+  takes it off as it ends, however it ends. A run started meanwhile for the same PR stops at once
+  with exit 3, naming the one running: wait for it, or stop it if it is stuck. An entry whose
+  process is gone counts for nothing and is taken over. `--runs` lists the runs going on.
 - Watch a run instead of waiting on it blind: start it in the background and look every minute
   that it is still alive (`ps`) and still moving, its output or the newest log in `.build/ready/`
   growing. A step ready says takes long (a build) may be quiet for minutes while its log grows; one

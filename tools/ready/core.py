@@ -31,6 +31,8 @@ BASIC = False
 MERGE_GUARD = None
 # 4282 a full run on a Mac builds clean and in Release, and a full disk fails it midway
 FULL_RUN_FREE_GB = 15
+# under this a full run on a Mac still runs, but the user is told to free disk before it stops
+FULL_RUN_WARN_GB = 20
 
 
 @dataclass
@@ -66,6 +68,22 @@ def disk_faults(free_bytes, platform=None, basic=None, ci=None):
     return [
         f"{free:.1f} GB free, a full run on a Mac needs {FULL_RUN_FREE_GB} GB",
         "free disk (old .build trees, DerivedData, simulators) and run again",
+    ]
+
+
+def disk_warnings(free_bytes, platform=None, basic=None, ci=None):
+    """Free disk near the full run's minimum on a Mac outside CI; basic, Linux and CI runs ignore it."""
+    platform = platform or PLATFORM
+    basic = BASIC if basic is None else basic
+    ci = os.environ.get("GITHUB_ACTIONS") == "true" if ci is None else ci
+    free = free_bytes / 1024**3
+    if platform != "darwin" or basic or ci or not FULL_RUN_FREE_GB <= free < FULL_RUN_WARN_GB:
+        return []
+    return [
+        (
+            f"{free:.1f} GB free, under {FULL_RUN_WARN_GB} GB: tell the user to free disk now"
+            f" (old .build trees, DerivedData, simulators), since a full run stops under {FULL_RUN_FREE_GB} GB"
+        )
     ]
 
 
@@ -175,7 +193,7 @@ def git(*arguments):
 class Report:
     """The checks' verdicts, each numbered in the order it came; `resumed` names those to skip."""
 
-    def __init__(self, clock=time.monotonic, resumed=(), keep=None):
+    def __init__(self, clock=time.monotonic, resumed=(), keep=None, watch=None):
         self.failed = []
         self.left = []
         self.spared = []
@@ -184,6 +202,8 @@ class Report:
         self.skipped = []
         self.resumed = list(resumed)
         self.keep = keep
+        # 4486 told the step now running and each verdict line, for the runs file trees share
+        self.watch = watch
         self.number = 0
         self.clock = clock
         self.started = self.last = clock()
@@ -196,7 +216,15 @@ class Report:
 
     def numbered(self, mark, what):
         self.number += 1
-        return f"{mark} {self.number}. {what}"
+        line = f"{mark} {self.number}. {what}"
+        if self.watch:
+            self.watch(last=line)
+        return line
+
+    def step(self, what):
+        """The step that starts now, told to the watcher."""
+        if self.watch:
+            self.watch(step=what)
 
     def passed(self, what, note=""):
         self.passes.append(what)
@@ -306,6 +334,7 @@ def run_checks(report, paths, checks):
         if check.on_paths and command == check.command:
             continue
         log = re.sub(r"[^a-z0-9]+", "-", check.name.lower()).strip("-") + ".log"
+        report.step(check.name)
         status, output = run(command, log=log, env=env, limit=check.limit)
         report.judge(check.name, [*output.splitlines()[-15:], f"all of it: .build/ready/{log}"] if status != 0 else [])
 
