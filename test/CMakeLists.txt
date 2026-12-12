@@ -65,12 +65,14 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_line_over.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_road_over.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_runtime_layer.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_invalid_source.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/shader_registry.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/layer_min_zoom_tiles.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_cache_policy.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/drape_budget.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_mesh_cover.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/texture_pool.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_ground_background.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_line_edges.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_polygon_clip_edges.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_source_cover.test.cpp

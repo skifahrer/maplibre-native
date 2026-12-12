@@ -284,15 +284,36 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         renderTerrain.reset();
     };
 
+    // A terrain whose source is missing or is not a raster-dem has no elevation to build from: as in
+    // gl-js, warn and draw the map flat, as if the style had no terrain. It takes effect once the
+    // source is there, which is how an app that sets the terrain before it adds the source ends up.
+    const auto terrainSourceImpl = [&](const auto& sources) -> const style::Source::Impl* {
+        const auto& id = (*updateParameters->terrain)->sourceID;
+        const auto it = std::ranges::find_if(*sources, [&](const auto& source) { return source->id == id; });
+        return it != sources->end() ? it->get() : nullptr;
+    };
+    bool terrainUsable = false;
     if (updateParameters->terrain) {
+        const auto* demImpl = terrainSourceImpl(updateParameters->sources);
+        terrainUsable = demImpl && demImpl->type == style::SourceType::RasterDEM;
+        const auto& id = (*updateParameters->terrain)->sourceID;
+        if (terrainUsable) {
+            unusableTerrainSource.clear();
+        } else if (unusableTerrainSource != id) {
+            unusableTerrainSource = id;
+            Log::Warning(Event::Render,
+                         demImpl ? "Terrain source \"" + id + "\" is not a raster-dem source, rendering without terrain"
+                                 : "Terrain source \"" + id + "\" not found, rendering without terrain");
+        }
+    } else {
+        unusableTerrainSource.clear();
+    }
+
+    if (terrainUsable) {
         // 141 A new exaggeration alone keeps the mesh, the drapes and the DEM: rebuilding them
         // cost a slow frame for each step of a relief growing with the tilt.
         const auto& terrainImpl = *updateParameters->terrain;
-        const auto sourceImpl = [&](const auto& sources) -> const style::Source::Impl* {
-            const auto it = std::ranges::find_if(
-                *sources, [&](const auto& source) { return source->id == terrainImpl->sourceID; });
-            return it != sources->end() ? it->get() : nullptr;
-        };
+        const auto sourceImpl = terrainSourceImpl;
         // Whether the DEM is no longer the one the terrain was built from. What the terrain holds comes
         // from the source's tiles, which depend on its tileset (tile URLs, encoding, zoom range, ...)
         // and on nothing else: a setter such as setVolatile makes a new impl with the same tileset,
@@ -498,17 +519,16 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             const auto previousMask = layer.evaluatedProperties->constantsMask();
             const bool wasInTransition = layer.hasTransition();
             layer.evaluate(evaluationParameters);
-            // A drape over terrain bakes a layer once per revision of its style
-            // (RenderLayer::styleRevision), on the frame the style changed. That is the frame a
-            // paint transition starts on, so the drape kept the paint the transition started
-            // from: a raster basemap whose brightness the app changed kept its old look. The
-            // paint a raster layer's transition ends on is another revision. Only a raster
-            // layer's: a fill-pattern layer baked again on this frame comes out without its
-            // pattern (TerrainDrape.APatternDrapedDuringAZoomLevelFadeSettlesOnTheFinalScale),
-            // and every layer ends a transition 300 ms after it is added.
+            // A drape over terrain bakes a layer again when its drapeStamp changes. A raster
+            // layer's transition ends on a new style revision, as well as on the paint revision
+            // below.
             if (wasInTransition && !layer.hasTransition() &&
                 layer.baseImpl->getTypeInfo() == style::RasterLayer::Impl::staticTypeInfo()) {
                 ++layer.styleRevision;
+            }
+            // The evaluated paint moves on each frame of a transition, and ends on its final value.
+            if (wasInTransition) {
+                ++layer.paintRevision;
             }
             if (previousMask != layer.evaluatedProperties->constantsMask()) {
                 constantsMaskChanged.insert(id);
