@@ -240,6 +240,8 @@ private:
     std::unique_ptr<RenderTerrain> renderTerrain;
     // the last frame's mesh, which this renderer's DEM source loads in the next
     std::vector<UnwrappedTileID> terrainMeshCover;
+    // The terrain source a warning was logged for, so it is not logged again every frame.
+    std::string unusableTerrainSource;
 
     CrossTileSymbolIndex crossTileSymbolIndex;
     PlacementController placementController;

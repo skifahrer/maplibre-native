@@ -51,7 +51,7 @@ docstring is one sentence; English. No history, examples, commented-out code or 
 separators. Directives, shebangs and licence headers are exempt.
 
 `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then this sha256 of
-its files: sha256 `4b1641f00d9b485cc69ffcf036acb7c14a6a429f4d943b3a0ef1167e1a42a220`.
+its files: sha256 `64066a4362c471eb00a1e03dd46e4ba5b757aa01d92a8152aa9dfc4ba59f9fe9`.
 
 # MapLibre Native
 

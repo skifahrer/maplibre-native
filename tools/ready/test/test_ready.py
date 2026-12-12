@@ -11,6 +11,8 @@ import io
 import json
 import os
 import re
+import socket
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -24,10 +26,13 @@ ready = importlib.import_module("ready")
 states = importlib.import_module("states")
 pipeline = importlib.import_module("pipeline")
 others = importlib.import_module("others")
+runs = importlib.import_module("runs")
 
 # 4275 a whole run keeps its progress; the tests' runs keep theirs away from the real one
 SCRATCH = tempfile.TemporaryDirectory()
 core.PROGRESS = os.path.join(SCRATCH.name, "progress.json")
+# 4486 and the runs they claim stay out of the home folder's runs file
+runs.FILE = os.path.join(SCRATCH.name, "runs", "runs.json")
 
 BY = branch.AUTHOR
 GB = 1024**3
@@ -419,6 +424,38 @@ class DiskTests(unittest.TestCase):
         with mock.patch.object(core, "PLATFORM", "darwin"), mock.patch.object(core, "BASIC", False):
             self.assertEqual(len(core.disk_faults(1 * GB, ci=False)), 2)
 
+    # under 20 GB a full run on a Mac goes on, but tells the user to free disk
+    def test_a_full_run_on_a_mac_warns_under_20_gb(self):
+        for free, warned in ((14.9, False), (15, True), (19.9, True), (20, False), (200, False)):
+            with self.subTest(free=free):
+                warnings = core.disk_warnings(free * GB, "darwin", basic=False, ci=False)
+                self.assertEqual(bool(warnings), warned)
+        warning = core.disk_warnings(17.25 * GB, "darwin", basic=False, ci=False)[0]
+        self.assertTrue(warning.startswith("17.2 GB free, under 20 GB: tell the user to free disk"))
+
+    # a basic run, CI and Linux have less disk still, so neither the warning nor the stop applies
+    def test_other_runs_are_not_warned(self):
+        for platform, basic, ci in (("darwin", True, False), ("darwin", False, True), ("linux", False, False)):
+            with self.subTest(platform=platform, basic=basic, ci=ci):
+                self.assertEqual(core.disk_warnings(16 * GB, platform, basic=basic, ci=ci), [])
+        with mock.patch.object(core, "PLATFORM", "darwin"), mock.patch.object(core, "BASIC", True):
+            self.assertEqual(core.disk_warnings(16 * GB, ci=False), [])
+
+    # ready warns once, at its first look at the disk, and runs on
+    def test_ready_warns_once_and_goes_on(self):
+        with (
+            mock.patch.object(branch, "merge_faults", lambda _base: []),
+            mock.patch.object(core, "free_bytes", lambda: 16 * GB),
+            mock.patch.object(core, "PLATFORM", "darwin"),
+            mock.patch.object(core, "BASIC", False),
+            mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "false"}),
+            mock.patch("builtins.print"),
+        ):
+            report = core.Report()
+            self.assertTrue(ready.merges(report, "master"))
+            self.assertTrue(ready.merges(report, "master", "still "))
+        self.assertEqual((report.warned, report.failed), (["free disk"], []))
+
     def test_free_bytes_reads_the_repo_s_disk(self):
         self.assertGreater(core.free_bytes(), 0)
 
@@ -482,6 +519,7 @@ class SharedTests(unittest.TestCase):
             "others.py",
             "pipeline.py",
             "ready.py",
+            "runs.py",
             "states.py",
             "test/test_ready.py",
             "unit.py",
@@ -784,8 +822,15 @@ class StateTests(unittest.TestCase):
         self.saved = core.run, states.shutil.which
         states.shutil.which = lambda _name: "/usr/bin/gh"
 
+        self.draft = "true"
+        self.undone = 0
+
         def run(command, **_):
             self.asked.append(command[2:])
+            if command[1:3] == ["pr", "ready"]:
+                return self.undone, ""
+            if command[2:3] == ["repos/{owner}/{repo}/pulls/7"]:
+                return 0, self.draft
             listing = command[2:3] == ["repos/{owner}/{repo}/issues/7/labels"] and "--jq" in command
             return 0, "\n".join(self.labels) if listing else ""
 
@@ -887,10 +932,66 @@ class StateTests(unittest.TestCase):
 
     # 3955 moving takes the state before off and leaves cloud, mac and the marks
     def test_a_move_takes_the_state_before_off(self):
-        self.labels = ["cloud", "booked", "investigating", "done-basic"]
+        self.labels = ["cloud", "ready running", "testing", "done-basic"]
+        self.assertEqual(states.move(7, "waiting for ci"), 0)
+        self.assertIn(["repos/{owner}/{repo}/issues/7/labels", "-f", "labels[]=waiting for ci"], self.asked)
+        self.assertEqual(self.deleted(), ["ready%20running", "testing"])
+
+    # coding or fixing again takes the marks off a done PR, so it reads as not done
+    def test_working_again_takes_the_marks_off(self):
+        for state in states.WORKING:
+            with self.subTest(state=state):
+                self.asked = []
+                self.labels = ["cloud", "ready", "done-basic", "done-full", "take me"]
+                self.assertEqual(states.move(7, state), 0)
+                self.assertEqual(self.deleted(), ["ready", "done-basic", "done-full"])
+
+    # a PR worked on again is a draft again, so it cannot be merged half done
+    def test_working_again_makes_a_ready_pr_a_draft(self):
+        self.labels, self.draft = ["mac", "done-full"], "false"
+        self.assertEqual(states.move(7, "bug fixing"), 0)
+        self.assertIn(["ready", "--undo", "7"], self.asked)
+        self.assertNotIn("repos/{owner}/{repo}/pulls/7/ccr/convert_to_draft", [a[2] for a in self.asked if len(a) > 2])
+
+    # a cloud session's gh has no GraphQL, so its proxy's endpoint makes the draft
+    def test_without_graphql_the_draft_is_made_through_the_proxy(self):
+        self.labels, self.draft, self.undone = ["cloud", "done-basic"], "false", 1
         self.assertEqual(states.move(7, "coding"), 0)
-        self.assertIn(["repos/{owner}/{repo}/issues/7/labels", "-f", "labels[]=coding"], self.asked)
-        self.assertEqual(self.deleted(), ["booked", "investigating"])
+        self.assertIn(["-X", "POST", "repos/{owner}/{repo}/pulls/7/ccr/convert_to_draft"], self.asked)
+
+    def test_a_draft_stays_as_it_is(self):
+        self.labels = ["cloud", "booked"]
+        self.assertEqual(states.move(7, "coding"), 0)
+        self.assertNotIn(["ready", "--undo", "7"], self.asked)
+        self.assertNotIn(["-X", "POST", "repos/{owner}/{repo}/pulls/7/ccr/convert_to_draft"], self.asked)
+
+    # a draft that could not be made is a failed move
+    def test_a_draft_that_fails_fails_the_move(self):
+        self.labels, self.draft, self.undone = ["cloud"], "false", 1
+        saved = core.run
+
+        def refused(command, **kwargs):
+            return (1, "") if "convert_to_draft" in " ".join(command) else saved(command, **kwargs)
+
+        core.run = refused
+        self.assertEqual(states.move(7, "coding"), 1)
+
+    # waiting, testing and the runs leave a done PR done and ready to merge
+    def test_other_states_leave_the_marks_and_the_draft(self):
+        for state in set(states.NAMES) - set(states.WORKING):
+            with self.subTest(state=state):
+                self.asked, self.labels, self.draft = [], ["done-full"], "false"
+                states.move(7, state)
+                self.assertEqual(self.deleted(), [])
+                self.assertNotIn(["ready", "--undo", "7"], self.asked)
+
+    # without gh the unmarking is asked for by hand
+    def test_without_gh_working_again_is_said(self):
+        states.shutil.which = lambda _name: None
+        with mock.patch("builtins.print") as said:
+            self.assertEqual(states.move(7, "coding"), 0)
+        self.assertIn("make it a draft", said.call_args[0][0])
+        self.assertEqual(self.asked, [])
 
     # 3955 a state with a space is a path of its own
     def test_a_state_with_a_space_is_quoted(self):
@@ -1284,6 +1385,207 @@ class RunStateTests(unittest.TestCase):
             with mock.patch.object(ready, "numbered", lambda _number: request):
                 self.assertEqual(ready.main(["--take-over", "--pr", "9"]), 0)
         self.assertEqual(handed[-1], ("taken", 9))
+
+
+def dead_pid():
+    """The pid of a process that has ended."""
+    process = subprocess.Popen([sys.executable, "-c", ""])
+    process.wait()
+    return process.pid
+
+
+class RunsTests(unittest.TestCase):
+    """4486 one ready run per pull request, in a file every tree on the machine shares."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        patch = mock.patch.object(runs, "FILE", os.path.join(self.folder.name, "home", ".ready", "runs.json"))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def written(self):
+        with open(runs.FILE) as file:
+            return json.load(file)
+
+    def write(self, entries):
+        os.makedirs(os.path.dirname(runs.FILE), exist_ok=True)
+        with open(runs.FILE, "w") as file:
+            json.dump(entries, file)
+
+    def other(self, pid=None, host=None, updated=None):
+        return {
+            "pid": os.getppid() if pid is None else pid,
+            "host": host or socket.gethostname(),
+            "folder": "/trees/rikimaps-second",
+            "flags": ["--basic"],
+            "updated": updated or runs.now(),
+            "step": "build",
+            "last": "✔ 4. lint",
+            "pr": 4486,
+        }
+
+    def test_4486_the_pull_request_is_the_repo_and_branch_from_any_remote(self):
+        cases = [
+            ("https://github.com/skifahrer/rikimaps", "skifahrer/rikimaps"),
+            ("https://github.com/skifahrer/rikimaps.git", "skifahrer/rikimaps"),
+            ("git@github.com:skifahrer/rikimaps.git", "skifahrer/rikimaps"),
+            ("http://proxy@127.0.0.1:8080/git/skifahrer/rikimaps/", "skifahrer/rikimaps"),
+            ("rikimaps", "rikimaps"),
+        ]
+        for url, repo in cases:
+            with self.subTest(url):
+                self.assertEqual(runs.repo_of(url), repo)
+        answers = {"remote": "git@github.com:skifahrer/rikimaps.git", "branch": "chore/x"}
+        keys = []
+        for root in ("/trees/rikimaps", "/trees/rikimaps-second", "/trees/rikimaps-third"):
+            with mock.patch.object(core, "ROOT", root), mock.patch.object(core, "git", lambda *a: answers[a[0]]):
+                keys.append(runs.key())
+        self.assertEqual(keys, ["skifahrer/rikimaps:chore/x"] * 3)
+        with mock.patch.object(core, "git", lambda *a: "" if a[0] == "remote" else "chore/x"):
+            self.assertEqual(runs.key(), f"{os.path.basename(core.ROOT)}:chore/x")
+
+    def test_4486_a_claim_writes_the_run_its_step_and_when(self):
+        run = runs.Run("o/r:chore/x", ["--basic"])
+        self.assertIsNone(run.claim())
+        entry = self.written()["o/r:chore/x"]
+        self.assertEqual(
+            (entry["pid"], entry["host"], entry["folder"], entry["flags"], entry["step"], entry["pr"]),
+            (os.getpid(), socket.gethostname(), core.ROOT, ["--basic"], "starting", None),
+        )
+        self.assertLess(runs.seconds_since(entry["updated"]), 5)
+        run.update(pr=7)
+        run.watch(step="lint")
+        run.watch(last="✔ 3. lint")
+        entry = self.written()["o/r:chore/x"]
+        self.assertEqual((entry["pr"], entry["step"], entry["last"]), (7, "lint", "✔ 3. lint"))
+
+    def test_4486_a_second_run_for_the_same_pull_request_is_refused(self):
+        self.write({"o/r:chore/x": self.other()})
+        run = runs.Run("o/r:chore/x", [])
+        self.assertEqual(run.claim()["folder"], "/trees/rikimaps-second")
+        run.update(step="lint")
+        run.release()
+        self.assertEqual(self.written()["o/r:chore/x"]["step"], "build")
+
+    def test_4486_other_pull_requests_run_side_by_side(self):
+        self.write({"o/r:chore/x": self.other()})
+        self.assertIsNone(runs.Run("o/r:chore/y", []).claim())
+        self.assertIsNone(runs.Run("o/other:chore/x", []).claim())
+        self.assertEqual(sorted(self.written()), ["o/other:chore/x", "o/r:chore/x", "o/r:chore/y"])
+
+    def test_4486_a_run_whose_process_is_gone_is_taken_over(self):
+        stale = runs.now().replace(runs.now()[:4], "2000")
+        cases = [
+            ("ended here", self.other(pid=dead_pid()), False),
+            ("no pid", {**self.other(), "pid": None}, False),
+            ("alive here", self.other(), True),
+            ("fresh elsewhere", self.other(pid=dead_pid(), host="another-mac"), True),
+            ("stale elsewhere", self.other(host="another-mac", updated=stale), False),
+            ("no time elsewhere", {**self.other(host="another-mac"), "updated": None}, False),
+            ("not a record", ["x"], False),
+        ]
+        for name, entry, held in cases:
+            with self.subTest(name):
+                self.write({"o/r:chore/x": entry})
+                run = runs.Run("o/r:chore/x", [])
+                self.assertEqual(run.claim() is not None, held)
+                if not held:
+                    self.assertEqual(self.written()["o/r:chore/x"]["pid"], os.getpid())
+                run.release()
+
+    def test_4486_a_broken_or_missing_file_holds_no_run(self):
+        for text in (None, "", "{", "[1, 2]", "null"):
+            with self.subTest(text):
+                if os.path.exists(runs.FILE):
+                    os.remove(runs.FILE)
+                if text is not None:
+                    os.makedirs(os.path.dirname(runs.FILE), exist_ok=True)
+                    with open(runs.FILE, "w") as file:
+                        file.write(text)
+                run = runs.Run("o/r:chore/x", [])
+                self.assertIsNone(run.claim())
+                run.release()
+                self.assertEqual(self.written(), {})
+
+    def test_4486_the_end_of_a_run_takes_only_its_own_entry_off(self):
+        self.write({"o/r:chore/y": self.other()})
+        run = runs.Run("o/r:chore/x", [])
+        run.claim()
+        run.release()
+        run.release()
+        self.assertEqual(list(self.written()), ["o/r:chore/y"])
+        never = runs.Run("o/r:chore/z", [])
+        never.update(step="lint")
+        never.release()
+        self.assertEqual(list(self.written()), ["o/r:chore/y"])
+
+    def test_4486_the_report_tells_each_step_and_verdict(self):
+        told = []
+        report = core.Report(watch=lambda **fields: told.append(fields))
+        quiet = mock.patch.object(core, "run", lambda *_a, **_k: (0, ""))
+        with mock.patch("sys.stdout", new_callable=io.StringIO), quiet:
+            report.step("lint")
+            report.passed("branch")
+            core.run_checks(report, ["a.py"], [core.Check("ruff", ["ruff"])])
+        self.assertEqual(told, [{"step": "lint"}, {"last": "✔ 1. branch"}, {"step": "ruff"}, {"last": "✔ 2. ruff"}])
+        core.Report().step("lint")
+
+    def test_4486_the_listing_names_each_run_and_drops_the_gone(self):
+        self.write({"o/r:chore/x": self.other(), "o/r:chore/gone": self.other(pid=dead_pid())})
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as shown:
+            self.assertEqual(runs.listed(), 0)
+        self.assertIn("o/r:chore/x #4486 (--basic) in /trees/rikimaps-second", shown.getvalue())
+        self.assertIn("step build, last ✔ 4. lint", shown.getvalue())
+        self.assertEqual(list(self.written()), ["o/r:chore/x"])
+        self.write({})
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as shown:
+            runs.listed()
+        self.assertIn("No ready run going on", shown.getvalue())
+        self.assertIn("unknown ago", runs.described("x", {}))
+
+    def test_4486_three_trees_started_at_once_leave_one_running(self):
+        claim = (
+            "import sys, time; sys.path.insert(0, sys.argv[1]); import runs; runs.FILE = sys.argv[2];"
+            "held = runs.Run('o/r:chore/x', []).claim(); print('held' if held else 'won', flush=True);"
+            "time.sleep(0 if held else 3)"
+        )
+        started = [
+            subprocess.Popen([sys.executable, "-c", claim, HERE, runs.FILE], stdout=subprocess.PIPE, text=True)
+            for _ in range(3)
+        ]
+        said = sorted(process.communicate(timeout=30)[0].strip() for process in started)
+        self.assertEqual(said, ["held", "held", "won"])
+
+    def test_4486_ready_claims_first_and_a_held_pull_request_runs_nothing(self):
+        name = "o/r:chore/x"
+        self.write({name: self.other()})
+        checked = mock.Mock(return_value=0)
+        with (
+            mock.patch.object(runs, "key", lambda: name),
+            mock.patch.object(ready, "checked", checked),
+            mock.patch("sys.stderr", new_callable=io.StringIO) as said,
+        ):
+            self.assertEqual(ready.main(["--basic"]), 3)
+        checked.assert_not_called()
+        self.assertIn("ready already runs for this pull request: o/r:chore/x #4486", said.getvalue())
+        self.write({})
+        seen = []
+        with mock.patch.object(runs, "key", lambda: name):
+            with mock.patch.object(ready, "checked", lambda _args, _run: seen.append(self.written()[name]) or 0):
+                self.assertEqual(ready.main(["--basic"]), 0)
+            broken = mock.patch.object(ready, "checked", mock.Mock(side_effect=KeyboardInterrupt))
+            with broken, self.assertRaises(KeyboardInterrupt):
+                ready.main([])
+        self.assertEqual((seen[0]["flags"], self.written()), (["--basic"], {}))
+
+    def test_4486_listing_and_labelling_claim_nothing(self):
+        self.write({"o/r:chore/x": self.other()})
+        with mock.patch.object(runs, "key", lambda: "o/r:chore/x"), mock.patch("builtins.print"):
+            self.assertEqual(ready.main(["--list"]), 0)
+            self.assertEqual(ready.main(["--runs"]), 0)
+        with self.assertRaises(SystemExit), mock.patch("sys.stderr", new_callable=io.StringIO):
+            ready.parse(["--runs", "--mark"])
 
 
 if __name__ == "__main__":
