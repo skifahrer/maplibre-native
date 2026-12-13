@@ -86,7 +86,9 @@ private struct GltfMap: UIViewRepresentable {
     var models: GltfModels
     var status: DemoStatus
 
-    func makeCoordinator() -> Coordinator { Coordinator(status: status) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(status: status)
+    }
 
     func makeUIView(context: Context) -> MLNMapView {
         let mapView = MLNMapView.demoMap(style: "gltf")
