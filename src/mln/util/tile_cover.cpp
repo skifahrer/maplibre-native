@@ -183,7 +183,13 @@ Range<uint8_t> coverZooms(const TileCoverParameters& state, uint8_t z, Range<uin
     return {allowVariableZoom ? zoomRange.min : z, maxZoom};
 }
 
-std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
+namespace {
+
+// The cover of a view. A walk with a tile limit goes nearest first through a heap, and one without
+// goes depth first through a stack. Which one is a template parameter so that the plain walk,
+// which is every cover without a limit, tests for the limit nowhere in its per-node loop.
+template <bool limited>
+std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
                                         uint8_t z,
                                         const Range<uint8_t> zoomRange,
                                         const std::optional<uint8_t>& overscaledZ) {
@@ -266,7 +272,9 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
     // tile down by the amount of the clamp.
     const auto unclampedZ = static_cast<double>(overscaledZ.value_or(z));
     const double requestedCenterZoom = transform.getZoom() + (unclampedZ - std::floor(transform.getZoom()));
-    const util::TileZoomFunction tileZoom(util::rad2deg(transform.getFieldOfView()));
+    // Only the adaptive mode reads the zoom function, whose constructor is mostly pow calls.
+    const std::optional<util::TileZoomFunction> tileZoom =
+        adaptiveLod ? std::optional<util::TileZoomFunction>(util::rad2deg(transform.getFieldOfView())) : std::nullopt;
 
     // Elevation has to reach the frustum in the frustum's own z units. Renderable heights are in
     // meters, and Camera::getWorldToCamera converts them to pixels (pixelsPerMeter) *inside* the
@@ -353,7 +361,7 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
         const double rise = (high - low) * std::exp2(node.zoom);
         const double facing = std::clamp(
             std::max(rise, std::sqrt(1.0 - std::pow(distanceToTile2d / farthest, 2.0))), 1e-6, 1.0);
-        return tileZoom.onItsGround(requestedCenterZoom, nearest, facing, distanceToCenter3d, distanceToCenterZ);
+        return tileZoom->onItsGround(requestedCenterZoom, nearest, facing, distanceToCenter3d, distanceToCenterZ);
     };
 
     // Perform depth-first traversal on tile tree to find visible tiles
@@ -365,7 +373,6 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
     // tile below them can be to `tileLimitOrigin`, and of the visible tiles found, keyed by their
     // own distance. Whatever comes off the heap as a tile is the nearest of those left, so the
     // walk stops at the limit having read only the nodes near the origin.
-    const bool limited = state.tileLimit > 0;
     struct QueueItem {
         double key; // squared distance to the origin: of the nearest point below a node, or of a tile
         bool tile;
@@ -401,7 +408,7 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
         return a.tile && tileIdOf(b.node) < tileIdOf(a.node);
     };
     const auto pushNode = [&](Node node) {
-        if (limited) {
+        if constexpr (limited) {
             const double key = nodeKey(node);
             queue.push_back({key, false, std::move(node)});
             std::push_heap(queue.begin(), queue.end(), later);
@@ -437,13 +444,34 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
 
     pushNode(newRootTile(0));
 
-    while (limited ? !queue.empty() : !stack.empty()) {
-        Node node;
-        if (limited) {
+    const auto moreToWalk = [&]() {
+        if constexpr (limited) {
+            return !queue.empty();
+        } else {
+            return !stack.empty();
+        }
+    };
+    // Built in place from what is popped, not default-constructed and then assigned.
+    const auto popNode = [&]() -> Node {
+        if constexpr (limited) {
             std::pop_heap(queue.begin(), queue.end(), later);
-            QueueItem item = std::move(queue.back());
+            Node node = std::move(queue.back().node);
             queue.pop_back();
-            if (item.tile) {
+            return node;
+        } else {
+            Node node = std::move(stack.back());
+            stack.pop_back();
+            return node;
+        }
+    };
+
+    while (moreToWalk()) {
+        // The nearest tile of a limited walk is a result, not a node to read.
+        if constexpr (limited) {
+            if (queue.front().tile) {
+                std::pop_heap(queue.begin(), queue.end(), later);
+                QueueItem item = std::move(queue.back());
+                queue.pop_back();
                 result.push_back({.id = tileIdOf(item.node), .sqrDist = item.key});
                 if (result.size() >= state.tileLimit) {
                     if (state.coarserPastTheLimit) takeTheRestWhole();
@@ -451,11 +479,8 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
                 }
                 continue;
             }
-            node = std::move(item.node);
-        } else {
-            node = stack.back();
-            stack.pop_back();
         }
+        Node node = popNode();
 
         // Use cached visibility information of ancestor nodes
         bool elevated = false;
@@ -463,10 +488,15 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
             // The flat fast path (frustum.intersects) asserts a zero-elevation box, so
             // an elevated node has to take the 3D path. Nodes stay flat, and keep the
             // cheaper test, until a DEM gives them height via elevatedAABB.
-            const AABB testAABB = elevatedAABB(node);
-            elevated = testAABB.min[2] != 0.0 || testAABB.max[2] != 0.0;
-            const IntersectionResult intersection = elevated ? frustum.intersectsElevated(testAABB)
-                                                             : frustum.intersects(testAABB);
+            // Without elevation every box is flat, and the walk tests node.aabb with no copy.
+            IntersectionResult intersection;
+            if (state.elevationProvider) {
+                const AABB testAABB = elevatedAABB(node);
+                elevated = testAABB.min[2] != 0.0 || testAABB.max[2] != 0.0;
+                intersection = elevated ? frustum.intersectsElevated(testAABB) : frustum.intersects(testAABB);
+            } else {
+                intersection = frustum.intersects(node.aabb);
+            }
 
             if (intersection == IntersectionResult::Separate) continue;
 
@@ -480,7 +510,7 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
             // below, rather than elevatedAABB.
             const vec3 camToTile = node.aabb.distanceXYZ(cameraCoord);
             const double distanceToTile2d = std::hypot(camToTile[0], camToTile[1]) / numTiles;
-            double tileZoomHere = tileZoom(
+            double tileZoomHere = (*tileZoom)(
                 requestedCenterZoom, distanceToTile2d, distanceToCenterZ, distanceToCenter3d);
             // Only ever finer than the centre's plane gives, so no view loses detail to this.
             if (const auto own = zoomOnItsGround(node, distanceToTile2d); own && *own > tileZoomHere) {
@@ -536,23 +566,22 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
             const bool visible = node.fullyVisible || elevated ||
                                  frustum.intersectsPrecise(node.aabb, true) != IntersectionResult::Separate;
             if (visible) {
-                const OverscaledTileID id = {
-                    node.zoom == maxZoom ? overscaledZoom : node.zoom, node.wrap, node.zoom, node.x, node.y};
-                vec3 coordToLoadFirst = (state.tileLodMode == TileLodMode::Distance) ? cameraCoord : centerCoord;
-                const double dx = node.wrap * numTiles + node.x + 0.5 - coordToLoadFirst[0];
-                const double dy = node.y + 0.5 - coordToLoadFirst[1];
-
-                if (limited) {
+                if constexpr (limited) {
                     const double key = tileKey(node);
                     queue.push_back({key, true, std::move(node)});
                     std::push_heap(queue.begin(), queue.end(), later);
                 } else {
+                    const OverscaledTileID id = {
+                        node.zoom == maxZoom ? overscaledZoom : node.zoom, node.wrap, node.zoom, node.x, node.y};
+                    vec3 coordToLoadFirst = (state.tileLodMode == TileLodMode::Distance) ? cameraCoord : centerCoord;
+                    const double dx = node.wrap * numTiles + node.x + 0.5 - coordToLoadFirst[0];
+                    const double dy = node.y + 0.5 - coordToLoadFirst[1];
                     result.push_back({.id = id, .sqrDist = dx * dx + dy * dy});
                 }
             }
         } else {
             std::vector<Node> children = childrenOf(node);
-            if (limited) {
+            if constexpr (limited) {
                 for (auto& child : children) pushNode(std::move(child));
             } else {
                 stack.insert(stack.end(), children.begin(), children.end());
@@ -612,6 +641,16 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
     }
 
     return ids;
+}
+
+} // namespace
+
+std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
+                                        uint8_t z,
+                                        const Range<uint8_t> zoomRange,
+                                        const std::optional<uint8_t>& overscaledZ) {
+    return state.tileLimit > 0 ? coverView<true>(state, z, zoomRange, overscaledZ)
+                               : coverView<false>(state, z, zoomRange, overscaledZ);
 }
 
 std::set<UnwrappedTileID> frustumCull(const TileCoverParameters& state, const std::set<UnwrappedTileID>& tiles) {
