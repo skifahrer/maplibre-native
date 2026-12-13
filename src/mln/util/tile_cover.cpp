@@ -273,8 +273,9 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
     const auto unclampedZ = static_cast<double>(overscaledZ.value_or(z));
     const double requestedCenterZoom = transform.getZoom() + (unclampedZ - std::floor(transform.getZoom()));
     // Only the adaptive mode reads the zoom function, whose constructor is mostly pow calls.
-    const std::optional<util::TileZoomFunction> tileZoom =
-        adaptiveLod ? std::optional<util::TileZoomFunction>(util::rad2deg(transform.getFieldOfView())) : std::nullopt;
+    const std::optional<util::TileZoomFunction> tileZoom = adaptiveLod ? std::optional<util::TileZoomFunction>(
+                                                                             util::rad2deg(transform.getFieldOfView()))
+                                                                       : std::nullopt;
 
     // Elevation has to reach the frustum in the frustum's own z units. Renderable heights are in
     // meters, and Camera::getWorldToCamera converts them to pixels (pixelsPerMeter) *inside* the
