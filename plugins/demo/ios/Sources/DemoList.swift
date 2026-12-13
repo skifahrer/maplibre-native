@@ -1,3 +1,4 @@
+import GltfLayer
 import NgonLayer
 import SwiftUI
 
@@ -29,9 +30,13 @@ struct Demo: Identifiable, Hashable {
         self.destination = { AnyView(RegisteredDemo(title: title, register: register, content: destination)) }
     }
 
-    static func == (lhs: Demo, rhs: Demo) -> Bool { lhs.id == rhs.id }
+    static func == (lhs: Demo, rhs: Demo) -> Bool {
+        lhs.id == rhs.id
+    }
 
-    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
 
     static let all = [
         Demo(
@@ -42,6 +47,14 @@ struct Demo: Identifiable, Hashable {
             systemImage: "hexagon.fill",
             register: NgonLayerPlugin.registerPlugin
         ) { NgonDemoView() },
+        Demo(
+            id: "gltf",
+            title: "glTF models",
+            layerType: "gltf",
+            summary: "3D models from .glb files, each feature drawn as the model its properties name.",
+            systemImage: "cube.fill",
+            register: GltfLayerPlugin.registerPlugin
+        ) { GltfDemoView() },
     ]
 }
 
