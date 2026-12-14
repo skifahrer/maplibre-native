@@ -8,6 +8,7 @@
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
 #include <mln/style/style.hpp>
+#include <mln/style/terrain.hpp>
 #include <mln/util/constants.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/run_loop.hpp>
