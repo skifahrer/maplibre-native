@@ -275,6 +275,8 @@ public:
     TileCoordinate screenCoordinateToTileCoordinate(const ScreenCoordinate&,
                                                     uint8_t atZoom,
                                                     double targetZ = 0.0) const;
+    /// Whether the view ray through a screen point heads down, to meet planes below the eye.
+    bool screenRayDescends(const ScreenCoordinate&) const;
 
     double zoomScale(double zoom) const;
     double scaleZoom(double scale) const;

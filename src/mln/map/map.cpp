@@ -565,6 +565,18 @@ LatLng Map::latLngForPixelOnTerrain(const ScreenCoordinate& pixel) const {
     return latLngForPixel(pixel);
 }
 
+std::optional<TerrainPoint> Map::pickTerrainPoint(const ScreenCoordinate& pixel) const {
+    const auto& index = impl->terrainElevationIndex;
+    if (!index) {
+        return std::nullopt;
+    }
+    return mln::pickTerrainPoint(
+        impl->transform.getState(),
+        pixel,
+        [&](const LatLng& latLng) { return index->getElevation(latLng); },
+        index->getMaxElevation());
+}
+
 std::vector<ScreenCoordinate> Map::pixelsForLatLngsOnTerrain(const std::vector<LatLng>& latLngs) const {
     std::vector<ScreenCoordinate> ret;
     ret.reserve(latLngs.size());

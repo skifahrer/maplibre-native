@@ -8,6 +8,7 @@
 #include <mln/map/mode.hpp>
 #include <mln/map/projection_mode.hpp>
 #include <mln/map/rendered_feature_properties.hpp>
+#include <mln/map/terrain_point.hpp>
 #include <mln/storage/resource_options.hpp>
 #include <mln/util/action_journal_options.hpp>
 #include <mln/util/chrono.hpp>
@@ -176,6 +177,8 @@ public:
     /// Location of the terrain surface under a screen pixel: the nearest surface along its view
     /// ray, so a ridge in front wins.
     LatLng latLngForPixelOnTerrain(const ScreenCoordinate&) const;
+    /// The terrain point a pixel's ray meets first, with its height; nullopt where none is.
+    std::optional<TerrainPoint> pickTerrainPoint(const ScreenCoordinate&) const;
     std::vector<ScreenCoordinate> pixelsForLatLngsOnTerrain(const std::vector<LatLng>&) const;
     std::vector<LatLng> latLngsForPixelsOnTerrain(const std::vector<ScreenCoordinate>&) const;
     /// The map's copy of the terrain heights, or null without terrain. It never changes, so it can

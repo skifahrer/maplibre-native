@@ -165,10 +165,12 @@ std::optional<double> TerrainElevationIndex::getElevation(const LatLng& latLng) 
     return sampleGrid(*tile->grid, inTile.x, inTile.y, plane) * exaggeration;
 }
 
-std::optional<LatLng> pickTerrainSurface(const TransformState& state,
-                                         const ScreenCoordinate& pixel,
-                                         const std::function<std::optional<double>(const LatLng&)>& elevationAt,
-                                         double maxElevation) {
+namespace {
+
+std::optional<TerrainPoint> marchToTerrain(const TransformState& state,
+                                           const ScreenCoordinate& pixel,
+                                           const std::function<std::optional<double>(const LatLng&)>& elevationAt,
+                                           double maxElevation) {
     // TransformState unprojects y-up screen points; queries and the platform views hand us y-down
     ScreenCoordinate flipped = pixel;
     flipped.y = state.getSize().height - pixel.y;
@@ -209,9 +211,36 @@ std::optional<LatLng> pickTerrainSurface(const TransformState& state,
                 below = mid;
             }
         }
-        return state.screenCoordinateToLatLng(flipped, 0.5 * (above + below), LatLng::Wrapped);
+        const double height = 0.5 * (above + below);
+        return TerrainPoint{.latLng = state.screenCoordinateToLatLng(flipped, height, LatLng::Wrapped),
+                            .elevation = height};
     }
     return std::nullopt;
+}
+
+} // namespace
+
+std::optional<LatLng> pickTerrainSurface(const TransformState& state,
+                                         const ScreenCoordinate& pixel,
+                                         const std::function<std::optional<double>(const LatLng&)>& elevationAt,
+                                         double maxElevation) {
+    if (const auto point = marchToTerrain(state, pixel, elevationAt, maxElevation)) {
+        return point->latLng;
+    }
+    return std::nullopt;
+}
+
+std::optional<TerrainPoint> pickTerrainPoint(const TransformState& state,
+                                             const ScreenCoordinate& pixel,
+                                             const std::function<std::optional<double>(const LatLng&)>& elevationAt,
+                                             double maxElevation) {
+    // A ray into the sky unprojects onto the eye, where the march finds the ground below it
+    ScreenCoordinate flipped = pixel;
+    flipped.y = state.getSize().height - pixel.y;
+    if (!state.screenRayDescends(flipped)) {
+        return std::nullopt;
+    }
+    return marchToTerrain(state, pixel, elevationAt, maxElevation);
 }
 
 } // namespace mln

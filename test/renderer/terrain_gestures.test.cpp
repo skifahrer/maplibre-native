@@ -1,0 +1,478 @@
+#include <mln/test/util.hpp>
+#include <mln/test/stub_file_source.hpp>
+#include <mln/test/map_adapter.hpp>
+
+#include <mln/gfx/headless_frontend.hpp>
+#include <mln/map/bound_options.hpp>
+#include <mln/map/camera.hpp>
+#include <mln/map/map_options.hpp>
+#include <mln/map/mode.hpp>
+#include <mln/style/style.hpp>
+#include <mln/util/constants.hpp>
+#include <mln/util/image.hpp>
+#include <mln/util/run_loop.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <numbers>
+#include <optional>
+#include <string>
+
+using namespace mln;
+
+// 282 TNV-001C, TNV-003C (rikimaps' .planning/3d-gestures.md): the pick a gesture holds,
+// and a harness replaying the iOS gestures over synthetic relief to measure them.
+
+namespace {
+
+constexpr uint32_t demTileSize = 64;
+const LatLng peak{47.2692, 11.4041};
+constexpr double metresPerDegree = 111320.0;
+
+enum class Relief {
+    Flat,
+    Cone,
+    Cliff,
+    Valley
+};
+
+const char* reliefName(Relief relief) {
+    switch (relief) {
+        case Relief::Flat:
+            return "flat";
+        case Relief::Cone:
+            return "cone";
+        case Relief::Cliff:
+            return "cliff";
+        case Relief::Valley:
+            return "valley";
+    }
+    return "";
+}
+
+// Metres north and east of the peak.
+std::pair<double, double> offset(const LatLng& at) {
+    return {(at.latitude() - peak.latitude()) * metresPerDegree,
+            (at.longitude() - peak.longitude()) * metresPerDegree * std::cos(util::deg2rad(peak.latitude()))};
+}
+
+LatLng shifted(double north, double east) {
+    return {peak.latitude() + north / metresPerDegree,
+            peak.longitude() + east / (metresPerDegree * std::cos(util::deg2rad(peak.latitude())))};
+}
+
+double heightAt(Relief relief, const LatLng& at) {
+    const auto [north, east] = offset(at);
+    switch (relief) {
+        case Relief::Flat:
+            return 1000.0;
+        case Relief::Cone:
+            return 500.0 + std::max(0.0, 2000.0 * (1.0 - std::hypot(north, east) / 4000.0));
+        case Relief::Cliff:
+            // a wall facing south through the peak, rising 1500 m within about 200 m
+            return 500.0 + 1500.0 / (1.0 + std::exp(-north / 30.0));
+        case Relief::Valley:
+            // running north-south through the peak, 1500 m deep
+            return 2000.0 - 1500.0 * std::exp(-(east * east) / (2.0 * 800.0 * 800.0));
+    }
+    return 0.0;
+}
+
+// Terrain-RGB ("mapbox"): -10000 + (R * 65536 + G * 256 + B) * 0.1, at each pixel's centre.
+std::string makeDEMTile(Relief relief, int32_t x, int32_t y, int8_t z) {
+    PremultipliedImage image({demTileSize, demTileSize});
+    const double tiles = std::pow(2.0, z);
+    for (uint32_t row = 0; row < demTileSize; ++row) {
+        for (uint32_t column = 0; column < demTileSize; ++column) {
+            const double wx = (x + (column + 0.5) / demTileSize) / tiles;
+            const double wy = (y + (row + 0.5) / demTileSize) / tiles;
+            const LatLng at{util::rad2deg(std::atan(std::sinh(std::numbers::pi * (1.0 - 2.0 * wy)))),
+                            wx * 360.0 - 180.0};
+            const auto encoded = static_cast<uint32_t>(std::lround((heightAt(relief, at) + 10000.0) * 10.0));
+            uint8_t* px = image.data.get() + (row * demTileSize + column) * 4;
+            px[0] = static_cast<uint8_t>((encoded >> 16) & 0xFF);
+            px[1] = static_cast<uint8_t>((encoded >> 8) & 0xFF);
+            px[2] = static_cast<uint8_t>(encoded & 0xFF);
+            px[3] = 255;
+        }
+    }
+    return encodePNG(image);
+}
+
+const char* terrainStyle = R"STYLE({
+  "version": 8,
+  "sources": {
+    "dem": {
+      "type": "raster-dem",
+      "tiles": ["http://example.com/{z}-{x}-{y}.png"],
+      "encoding": "mapbox",
+      "maxzoom": 13,
+      "tileSize": 64
+    }
+  },
+  "terrain": {"source": "dem", "exaggeration": 1.0},
+  "layers": []
+})STYLE";
+
+// What the app sets on MLNMapView, and MLNMapView's own constants (MLNMapView.mm).
+constexpr double fingerAnchorPitch = 60.0;
+constexpr double eyePivotPitch = 84.0;
+constexpr double pivotReachPerEyeHeight = 1.0;
+constexpr double zoomRate = 0.6;
+constexpr double decelerationRate = 0.998;
+
+double metresBetween(const LatLng& a, const LatLng& b) {
+    const double north = (b.latitude() - a.latitude()) * metresPerDegree;
+    const double east = (b.longitude() - a.longitude()) * metresPerDegree *
+                        std::cos(util::deg2rad((a.latitude() + b.latitude()) / 2));
+    return std::hypot(north, east);
+}
+
+double pixelsBetween(const ScreenCoordinate& a, const ScreenCoordinate& b) {
+    return std::hypot(a.x - b.x, a.y - b.y);
+}
+
+// How a gesture moved the map, worst over its steps.
+struct Measures {
+    double touchedDrift = 0; // px between the ground first touched and the finger (or fingers' midpoint)
+    double centreSwing = 0;  // px the ground first at the screen centre moved
+    double pitchChange = 0;  // degrees of pitch the fingers did not ask for
+    double clearanceUnder = std::numeric_limits<double>::infinity(); // m, eye over the ground below it
+    double clearanceAhead = std::numeric_limits<double>::infinity(); // m, line of sight over ground, 300 m
+    bool touchedGround = false;
+};
+
+struct GestureTest {
+    util::RunLoop loop;
+    std::shared_ptr<StubFileSource> fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(),
+                                                                                  ClientOptions());
+    Relief relief;
+    // A phone's screen at half its size, a zoom lower, as the terrain camera tests use
+    HeadlessFrontend frontend{{195, 422}, 1};
+    MapAdapter map;
+
+    GestureTest(Relief relief_, const CameraOptions& camera)
+        : relief(relief_),
+          map(frontend,
+              MapObserver::nullObserver(),
+              fileSource,
+              MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize())) {
+        fileSource->tileResponse = [this](const Resource& resource) {
+            Response res;
+            const auto& tile = *resource.tileData;
+            res.data = std::make_shared<std::string>(makeDEMTile(relief, tile.x, tile.y, tile.z));
+            return res;
+        };
+        map.setBounds(BoundOptions().withMaxPitch(85.0));
+        map.getStyle().loadJSON(terrainStyle);
+        map.jumpTo(camera);
+        render(6);
+    }
+
+    void render(int frames) {
+        for (int i = 0; i < frames; ++i) {
+            loop.runOnce();
+            frontend.render(map);
+        }
+    }
+
+    ScreenCoordinate centre() const { return {frontend.getSize().width / 2.0, frontend.getSize().height / 2.0}; }
+
+    double pitch() const { return map.getCameraOptions().pitch.value_or(0); }
+    double bearing() const { return map.getCameraOptions().bearing.value_or(0); }
+    double zoom() const { return map.getCameraOptions().zoom.value_or(0); }
+
+    ScreenCoordinate onScreen(const TerrainPoint& point) const {
+        return map.pixelForLatLng(point.latLng, point.elevation);
+    }
+
+    double groundAt(const LatLng& at) const { return map.getTerrainElevation(at).value_or(heightAt(relief, at)); }
+
+    void measureClearance(Measures& measures) const {
+        const auto eye = map.getFreeCameraOptions().getLocation();
+        const auto camera = map.getCameraOptions();
+        if (!eye || !camera.center) {
+            return;
+        }
+        measures.clearanceUnder = std::min(measures.clearanceUnder, eye->altitude - groundAt(eye->location));
+        // Along the line of sight to the centre, the first 300 m
+        const double centreAltitude = camera.centerAltitude.value_or(0);
+        const double run = metresBetween(eye->location, *camera.center);
+        const double length = std::hypot(run, eye->altitude - centreAltitude);
+        if (length <= 0) {
+            return;
+        }
+        for (double along = 10; along <= std::min(300.0, length); along += 10) {
+            const double share = along / length;
+            const LatLng at{
+                eye->location.latitude() + (camera.center->latitude() - eye->location.latitude()) * share,
+                eye->location.longitude() + (camera.center->longitude() - eye->location.longitude()) * share};
+            const double altitude = eye->altitude + (centreAltitude - eye->altitude) * share;
+            measures.clearanceAhead = std::min(measures.clearanceAhead, altitude - groundAt(at));
+        }
+    }
+
+    // MLNMapView handlePanGesture: anchor at the start, then moveBy each step.
+    Measures pan(const ScreenCoordinate& finger, const ScreenCoordinate& step, int steps) {
+        Measures measures;
+        const auto touched = map.pickTerrainPoint(finger);
+        const double pitchBefore = pitch();
+        map.setGestureInProgress(true);
+        map.anchorCenterOnTerrain();
+        ScreenCoordinate at = finger;
+        for (int i = 0; i < steps; ++i) {
+            map.moveBy(step);
+            render(1);
+            at = {at.x + step.x, at.y + step.y};
+            if (touched) {
+                measures.touchedGround = true;
+                measures.touchedDrift = std::max(measures.touchedDrift, pixelsBetween(onScreen(*touched), at));
+            }
+            measures.pitchChange = std::max(measures.pitchChange, std::abs(pitch() - pitchBefore));
+            measureClearance(measures);
+        }
+        map.setGestureInProgress(false);
+        render(2);
+        return measures;
+    }
+
+    // The fling MLNMapView starts as a pan ends: metres the centre travels.
+    double fling(const ScreenCoordinate& velocity) {
+        const LatLng before = *map.getCameraOptions().center;
+        map.setGestureInProgress(true);
+        map.anchorCenterOnTerrain();
+        map.setGestureInProgress(false);
+        map.moveBy({velocity.x * decelerationRate / 4, velocity.y * decelerationRate / 4});
+        return metresBetween(before, *map.getCameraOptions().center);
+    }
+
+    // MLNMapView handleRotateGesture with the app's switches: three ways by pitch.
+    Measures twist(const ScreenCoordinate& midpoint, double degreesPerStep, int steps) {
+        Measures measures;
+        const auto touched = map.pickTerrainPoint(midpoint);
+        const auto looked = map.pickTerrainPoint(centre());
+        const double pitchBefore = pitch();
+        const ScreenCoordinate anchor = pitchBefore > fingerAnchorPitch ? centre() : midpoint;
+        map.setGestureInProgress(true);
+        map.anchorCenterOnTerrain();
+        const double startBearing = bearing();
+        for (int i = 1; i <= steps; ++i) {
+            const double degrees = startBearing + degreesPerStep * i;
+            const bool turned = pitch() > eyePivotPitch
+                                    ? map.setBearingKeepingEye(degrees)
+                                    : map.setBearingAroundNearPoint(degrees, pivotReachPerEyeHeight);
+            if (!turned) {
+                map.jumpTo(CameraOptions().withBearing(degrees).withAnchor(anchor));
+            }
+            render(1);
+            if (touched) {
+                measures.touchedGround = true;
+                measures.touchedDrift = std::max(measures.touchedDrift, pixelsBetween(onScreen(*touched), midpoint));
+            }
+            if (looked) {
+                measures.centreSwing = std::max(measures.centreSwing, pixelsBetween(onScreen(*looked), centre()));
+            }
+            measures.pitchChange = std::max(measures.pitchChange, std::abs(pitch() - pitchBefore));
+            measureClearance(measures);
+        }
+        map.setGestureInProgress(false);
+        render(2);
+        return measures;
+    }
+
+    // MLNMapView handlePinchGesture: the fingers' midpoint up to 60°, the centre past it.
+    Measures pinch(const ScreenCoordinate& midpoint, double scale, int steps) {
+        Measures measures;
+        const auto touched = map.pickTerrainPoint(midpoint);
+        const double pitchBefore = pitch();
+        const ScreenCoordinate anchor = pitchBefore > fingerAnchorPitch ? centre() : midpoint;
+        map.setGestureInProgress(true);
+        map.anchorCenterOnTerrain();
+        const double startZoom = zoom();
+        for (int i = 1; i <= steps; ++i) {
+            const double fingers = std::pow(scale, static_cast<double>(i) / steps);
+            map.jumpTo(CameraOptions().withZoom(startZoom + std::log2(fingers) * zoomRate).withAnchor(anchor));
+            render(1);
+            if (touched) {
+                measures.touchedGround = true;
+                measures.touchedDrift = std::max(measures.touchedDrift, pixelsBetween(onScreen(*touched), midpoint));
+            }
+            measures.pitchChange = std::max(measures.pitchChange, std::abs(pitch() - pitchBefore));
+            measureClearance(measures);
+        }
+        map.setGestureInProgress(false);
+        render(2);
+        return measures;
+    }
+
+    // MLNMapView handleTwoFingerDragGesture: round the centre, past 84° round the eye.
+    Measures tilt(double toPitch, int steps) {
+        Measures measures;
+        const auto looked = map.pickTerrainPoint(centre());
+        const double from = pitch();
+        map.setGestureInProgress(true);
+        map.anchorCenterOnTerrain();
+        for (int i = 1; i <= steps; ++i) {
+            const double pitchNew = from + (toPitch - from) * i / steps;
+            const double clamped = std::clamp(pitchNew, 0.0, 85.0);
+            if (std::max(clamped, pitch()) > eyePivotPitch) {
+                map.setPitchKeepingEye(clamped);
+            } else {
+                map.jumpTo(CameraOptions().withPitch(pitchNew).withAnchor(centre()));
+            }
+            render(1);
+            if (looked) {
+                measures.touchedGround = true;
+                measures.centreSwing = std::max(measures.centreSwing, pixelsBetween(onScreen(*looked), centre()));
+            }
+            measureClearance(measures);
+        }
+        map.setGestureInProgress(false);
+        render(2);
+        return measures;
+    }
+};
+
+void report(const char* gesture, Relief relief, double pitch, const Measures& m) {
+    std::printf(
+        "TNV %-6s %-6s pitch %4.0f: touched drift %7.1f px, centre swing %7.1f px, pitch change %5.1f°, "
+        "clearance under %8.1f m, ahead %8.1f m\n",
+        gesture,
+        reliefName(relief),
+        pitch,
+        m.touchedDrift,
+        m.centreSwing,
+        m.pitchChange,
+        m.clearanceUnder,
+        m.clearanceAhead);
+}
+
+CameraOptions looking(double pitch, double zoom, double southOfPeak = 0) {
+    return CameraOptions().withCenter(shifted(-southOfPeak, 0)).withZoom(zoom).withPitch(pitch).withBearing(0);
+}
+
+bool finite(const Measures& m) {
+    return std::isfinite(m.touchedDrift) && std::isfinite(m.centreSwing) && std::isfinite(m.clearanceUnder) &&
+           std::isfinite(m.clearanceAhead);
+}
+
+} // namespace
+
+// 282 TNV-003C the pick finds the ground under a pixel with the height it stands at.
+TEST(TerrainGestures, PickHoldsTheHeight) {
+    GestureTest test(Relief::Cone, looking(60, 12.5, 2000));
+    for (const LatLng& target : {shifted(-1000, 0), shifted(0, 800), shifted(-2500, -500)}) {
+        const ScreenCoordinate pixel = test.map.pixelForLatLngOnTerrain(target);
+        const auto picked = test.map.pickTerrainPoint(pixel);
+        ASSERT_TRUE(picked);
+        EXPECT_NEAR(picked->latLng.latitude(), target.latitude(), 2e-4);
+        EXPECT_NEAR(picked->latLng.longitude(), target.longitude(), 2e-4);
+        EXPECT_NEAR(picked->elevation, *test.map.getTerrainElevation(picked->latLng), 2.0);
+        const ScreenCoordinate back = test.onScreen(*picked);
+        EXPECT_NEAR(back.x, pixel.x, 0.5);
+        EXPECT_NEAR(back.y, pixel.y, 0.5);
+    }
+}
+
+// 282 TNV-003C a pixel in the sky is a miss; the old pick answers ground by the eye.
+TEST(TerrainGestures, PickMissesTheSky) {
+    GestureTest test(Relief::Cone, looking(85, 13, 6000));
+    ASSERT_GT(test.pitch(), 80);
+    const ScreenCoordinate sky{test.centre().x, 0};
+    EXPECT_FALSE(test.map.pickTerrainPoint(sky));
+
+    const LatLng old = test.map.latLngForPixelOnTerrain(sky);
+    const auto eye = test.map.getFreeCameraOptions().getLocation();
+    ASSERT_TRUE(eye);
+    std::printf("TNV pick sky: the old pick lands %.0f m from the eye\n", metresBetween(old, eye->location));
+
+    // The ground below the horizon still picks
+    EXPECT_TRUE(test.map.pickTerrainPoint({test.centre().x, test.frontend.getSize().height - 1.0}));
+}
+
+// 282 TNV-003C without terrain there is no ground to hold.
+TEST(TerrainGestures, PickWithoutTerrainIsAMiss) {
+    GestureTest test(Relief::Cone, looking(40, 12.5));
+    ASSERT_TRUE(test.map.pickTerrainPoint(test.centre()));
+    test.map.getStyle().setTerrain(nullptr);
+    test.render(2);
+    EXPECT_FALSE(test.map.pickTerrainPoint(test.centre()));
+}
+
+// 282 TNV-001C the harness reads right: a pan on a flat map keeps the finger's ground.
+TEST(TerrainGestures, HarnessPanOnAFlatMapKeepsTheFinger) {
+    GestureTest test(Relief::Flat, looking(0, 12.5));
+    const Measures measures = test.pan(test.centre(), {0, 8}, 10);
+    report("pan", Relief::Flat, 0, measures);
+    ASSERT_TRUE(measures.touchedGround);
+    EXPECT_LT(measures.touchedDrift, 1.0);
+    EXPECT_LT(measures.pitchChange, 0.01);
+    EXPECT_GT(measures.clearanceUnder, 0);
+}
+
+// 282 TNV-001C today's pan: the finger high on a tilted view, over relief.
+TEST(TerrainGestures, BaselinePan) {
+    for (const Relief relief : {Relief::Cone, Relief::Valley}) {
+        for (const double pitch : {45.0, 60.0, 75.0}) {
+            GestureTest test(relief, looking(pitch, 12.5, 3000));
+            const ScreenCoordinate high{test.centre().x, test.frontend.getSize().height * 0.3};
+            const Measures measures = test.pan(high, {0, 6}, 15);
+            report("pan", relief, pitch, measures);
+            EXPECT_TRUE(measures.touchedGround);
+            EXPECT_TRUE(finite(measures));
+        }
+    }
+}
+
+// 282 TNV-001C today's fling: metres one flick travels, tilted over relief and flat.
+TEST(TerrainGestures, BaselineFling) {
+    const ScreenCoordinate flick{0, 1500};
+    GestureTest flat(Relief::Flat, looking(0, 12.5));
+    const double onFlat = flat.fling(flick);
+    for (const double pitch : {45.0, 60.0, 75.0}) {
+        GestureTest test(Relief::Cone, looking(pitch, 12.5, 3000));
+        const double tilted = test.fling(flick);
+        std::printf("TNV fling cone pitch %2.0f: %6.0f m, %4.1f times the flat map's %6.0f m\n",
+                    pitch,
+                    tilted,
+                    tilted / onFlat,
+                    onFlat);
+        EXPECT_GT(tilted, 0);
+    }
+}
+
+// 282 TNV-001C today's twist: how far the fingers' ground and the view's middle swing.
+TEST(TerrainGestures, BaselineTwist) {
+    for (const Relief relief : {Relief::Cone, Relief::Valley}) {
+        for (const double pitch : {45.0, 70.0, 84.5}) {
+            GestureTest test(relief, looking(pitch, 12.5, 3000));
+            const ScreenCoordinate midpoint{test.centre().x, test.frontend.getSize().height * 0.65};
+            const Measures measures = test.twist(midpoint, 3, 10);
+            report("twist", relief, pitch, measures);
+            EXPECT_TRUE(finite(measures));
+        }
+    }
+}
+
+// 282 TNV-001C today's pinch at a cliff: the pivot, and how near the eye comes to rock.
+TEST(TerrainGestures, BaselinePinch) {
+    for (const double pitch : {45.0, 70.0}) {
+        GestureTest test(Relief::Cliff, looking(pitch, 13, 1500));
+        const ScreenCoordinate midpoint{test.centre().x, test.frontend.getSize().height * 0.4};
+        const Measures measures = test.pinch(midpoint, 16, 16);
+        report("pinch", Relief::Cliff, pitch, measures);
+        EXPECT_TRUE(finite(measures));
+    }
+}
+
+// 282 TNV-001C today's tilt: how far the place looked at slides, and the eye over the slope.
+TEST(TerrainGestures, BaselineTilt) {
+    for (const Relief relief : {Relief::Cone, Relief::Cliff}) {
+        GestureTest test(relief, looking(30, 13, 1500));
+        const Measures measures = test.tilt(85, 20);
+        report("tilt", relief, 30, measures);
+        EXPECT_TRUE(finite(measures));
+    }
+}
