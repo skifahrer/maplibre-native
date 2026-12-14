@@ -70,6 +70,8 @@ public:
     TerrainLoadMode terrainLoadMode = TerrainLoadMode::Quality;
     TerrainSkirtLength terrainSkirtLength = TerrainSkirtLength::Auto;
     uint8_t farDrapeLevels = 0;
+    /// 284 FTR-003C Drapes made while the camera moves paint at half their side.
+    bool drapesHalvedWhileMoving = false;
     /// 262 The share of the load mode's drape budget the drapes may hold, 1 for all of it.
     double drapeTexelShare = 1.0;
     // Debug: when set, RenderTerrain logs the camera eye's clearance over the terrain

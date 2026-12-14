@@ -84,10 +84,15 @@ struct OrbitCounts {
     int frames = 0;
     int byCause = 0;
     int forZoom = 0;
+    /// Once the camera has rested after the orbit: drapes remade at another size, texels painted.
+    int restResized = 0;
+    int64_t restTexels = 0;
+    /// Drapes a still frame after that rest remade, which should be none.
+    int stillResized = 0;
 };
 
 // Round the peak at `pitch` in `steps` frames, an iPad's view at pixel ratio 2, after it has settled.
-OrbitCounts orbit(double zoom, double pitch, int steps) {
+OrbitCounts orbit(double zoom, double pitch, int steps, bool halved = false) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
     const std::string ground = groundTile();
@@ -107,6 +112,7 @@ OrbitCounts orbit(double zoom, double pitch, int steps) {
                    fileSource,
                    MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
     map.getStyle().loadJSON(orbitStyle);
+    map.setDrapesHalvedWhileMoving(halved);
     const auto look = [&](double bearing) {
         map.jumpTo(
             CameraOptions().withCenter(LatLng{peakLat, peakLon}).withZoom(zoom).withPitch(pitch).withBearing(bearing));
@@ -139,13 +145,30 @@ OrbitCounts orbit(double zoom, double pitch, int steps) {
         frame();
     }
     const auto after = totals();
+    // the rest the renderer waits for, then frames until nothing more is painted
+    std::this_thread::sleep_for(std::chrono::milliseconds(350));
+    const auto settle = [&] {
+        const auto stop = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        for (int quiet = 0; quiet < 5 && std::chrono::steady_clock::now() < stop;) {
+            const auto painted = totals().numDrapeTargetsRendered;
+            frame();
+            quiet = totals().numDrapeTargetsRendered == painted ? quiet + 1 : 0;
+        }
+    };
+    settle();
+    const auto rested = totals();
+    frame();
+    const auto still = totals();
     return {.made = after.numDrapeTargetsMade - before.numDrapeTargetsMade,
             .resized = after.numDrapeTargetsResized - before.numDrapeTargetsResized,
             .rendered = after.numDrapeTargetsRendered - before.numDrapeTargetsRendered,
             .texels = after.drapeTexelsRendered - before.drapeTexelsRendered,
             .frames = steps,
             .byCause = causes(after) - causes(before),
-            .forZoom = after.numDrapeRepaintsForZoom - before.numDrapeRepaintsForZoom};
+            .forZoom = after.numDrapeRepaintsForZoom - before.numDrapeRepaintsForZoom,
+            .restResized = rested.numDrapeTargetsResized - after.numDrapeTargetsResized,
+            .restTexels = rested.drapeTexelsRendered - after.drapeTexelsRendered,
+            .stillResized = still.numDrapeTargetsResized - rested.numDrapeTargetsResized};
 }
 
 } // namespace
@@ -185,4 +208,38 @@ TEST(TerrainDrapeOrbit, EachRepaintHasACause) {
     ASSERT_GT(round.rendered, 0);
     EXPECT_EQ(round.byCause, round.rendered) << "the causes do not add up to the re-paints";
     EXPECT_EQ(round.forZoom, 0) << "the camera stayed at zoom 14.5";
+}
+
+// 284 FTR-003C halved while the camera turns, the drapes paint fewer texels than whole ones
+TEST(TerrainDrapeOrbit, ATurningCameraPaintsHalvedDrapes) {
+    const auto whole = orbit(14.5, 60.0, 36);
+    const auto halved = orbit(14.5, 60.0, 36, true);
+    ASSERT_GT(whole.rendered, 0);
+    ASSERT_GT(halved.rendered, 0);
+    EXPECT_LT(halved.texels, whole.texels) << "halved drapes painted as many texels";
+    EXPECT_EQ(whole.restResized, 0) << "whole drapes have nothing to grow at rest";
+}
+
+// 284 FTR-003C once the camera rests the halved drapes grow back whole, and then stay as they are
+TEST(TerrainDrapeOrbit, RestedDrapesGrowBackWhole) {
+    const auto halved = orbit(14.5, 60.0, 36, true);
+    ASSERT_GT(halved.rendered, 0);
+    EXPECT_GT(halved.restResized, 0) << "no halved drape grew back at rest";
+    EXPECT_GT(halved.restTexels, 0);
+    EXPECT_EQ(halved.stillResized, 0) << "a drape kept changing size on a still map";
+}
+
+// 284 FTR-003C halving is the map's to set, and off by default
+TEST(TerrainDrapeOrbit, HalvingIsTheMapsAndOffByDefault) {
+    util::RunLoop loop;
+    HeadlessFrontend frontend{{64, 64}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions()),
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    EXPECT_FALSE(map.getDrapesHalvedWhileMoving());
+    map.setDrapesHalvedWhileMoving(true);
+    EXPECT_TRUE(map.getDrapesHalvedWhileMoving());
+    map.setDrapesHalvedWhileMoving(false);
+    EXPECT_FALSE(map.getDrapesHalvedWhileMoving());
 }
