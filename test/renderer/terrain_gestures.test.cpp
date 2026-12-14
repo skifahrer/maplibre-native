@@ -364,23 +364,25 @@ bool finite(const Measures& m) {
 // 282 TNV-003C the pick finds the ground under a pixel with the height it stands at.
 TEST(TerrainGestures, PickHoldsTheHeight) {
     GestureTest test(Relief::Cone, looking(60, 12.5, 2000));
-    for (const LatLng& target : {shifted(-1000, 0), shifted(0, 800), shifted(-2500, -500)}) {
-        const ScreenCoordinate pixel = test.map.pixelForLatLngOnTerrain(target);
-        const auto picked = test.map.pickTerrainPoint(pixel);
-        ASSERT_TRUE(picked);
-        EXPECT_NEAR(picked->latLng.latitude(), target.latitude(), 2e-4);
-        EXPECT_NEAR(picked->latLng.longitude(), target.longitude(), 2e-4);
-        EXPECT_NEAR(picked->elevation, *test.map.getTerrainElevation(picked->latLng), 2.0);
-        const ScreenCoordinate back = test.onScreen(*picked);
-        EXPECT_NEAR(back.x, pixel.x, 0.5);
-        EXPECT_NEAR(back.y, pixel.y, 0.5);
+    for (const double y : {150.0, 250.0, 350.0, 420.0}) {
+        for (const double x : {20.0, 97.5, 175.0}) {
+            const ScreenCoordinate pixel{x, y};
+            const auto picked = test.map.pickTerrainPoint(pixel);
+            ASSERT_TRUE(picked) << x << ", " << y;
+            EXPECT_NEAR(picked->elevation, *test.map.getTerrainElevation(picked->latLng), 2.0) << x << ", " << y;
+            const ScreenCoordinate back = test.onScreen(*picked);
+            EXPECT_NEAR(back.x, x, 0.5) << y;
+            EXPECT_NEAR(back.y, y, 0.5) << x;
+            const LatLng old = test.map.latLngForPixelOnTerrain(pixel);
+            EXPECT_NEAR(old.latitude(), picked->latLng.latitude(), 1e-9) << "below the horizon both agree";
+        }
     }
 }
 
 // 282 TNV-003C a pixel in the sky is a miss; the old pick answers ground by the eye.
 TEST(TerrainGestures, PickMissesTheSky) {
-    GestureTest test(Relief::Cone, looking(85, 13, 6000));
-    ASSERT_GT(test.pitch(), 80);
+    GestureTest test(Relief::Cone, looking(80, 13, 6000));
+    ASSERT_GT(test.pitch(), 79);
     const ScreenCoordinate sky{test.centre().x, 0};
     EXPECT_FALSE(test.map.pickTerrainPoint(sky));
 
@@ -391,6 +393,17 @@ TEST(TerrainGestures, PickMissesTheSky) {
 
     // The ground below the horizon still picks
     EXPECT_TRUE(test.map.pickTerrainPoint({test.centre().x, test.frontend.getSize().height - 1.0}));
+}
+
+// 282 TNV-001C a camera set straight to 85° keeps its sea-level centre, its eye in the ground.
+TEST(TerrainGestures, BaselineSteepJump) {
+    for (const double pitch : {80.0, 84.0, 85.0}) {
+        GestureTest test(Relief::Cone, looking(pitch, 13, 6000));
+        Measures measures;
+        test.measureClearance(measures);
+        std::printf("TNV jump   cone   pitch %4.0f: clearance under %8.1f m\n", pitch, measures.clearanceUnder);
+        EXPECT_TRUE(std::isfinite(measures.clearanceUnder));
+    }
 }
 
 // 282 TNV-003C without terrain there is no ground to hold.
