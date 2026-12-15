@@ -3512,6 +3512,22 @@ static void *windowScreenContext = &windowScreenContext;
   return _mbglMap->getFarDrapeLevels();
 }
 
+- (void)setHalvesDrapesWhileMoving:(BOOL)halvesDrapesWhileMoving {
+  _mbglMap->setDrapesHalvedWhileMoving(halvesDrapesWhileMoving);
+}
+
+- (BOOL)halvesDrapesWhileMoving {
+  return _mbglMap->getDrapesHalvedWhileMoving();
+}
+
+- (void)setMakesDrapesFromChildrenWhileMoving:(BOOL)makesDrapesFromChildrenWhileMoving {
+  _mbglMap->setDrapesFromChildrenWhileMoving(makesDrapesFromChildrenWhileMoving);
+}
+
+- (BOOL)makesDrapesFromChildrenWhileMoving {
+  return _mbglMap->getDrapesFromChildrenWhileMoving();
+}
+
 - (void)setDrapeTexelShare:(double)drapeTexelShare {
   _mbglMap->setDrapeTexelShare(drapeTexelShare);
 }

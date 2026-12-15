@@ -15,6 +15,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -84,10 +85,28 @@ struct OrbitCounts {
     int frames = 0;
     int byCause = 0;
     int forZoom = 0;
+    /// Once the camera has rested after the orbit: drapes remade at another size, texels painted.
+    int restResized = 0;
+    int64_t restTexels = 0;
+    /// Drapes a still frame after that rest remade, which should be none.
+    int stillResized = 0;
+    /// 289 FTR-004C Drapes made from their children's while moving; and painted by the layers at rest.
+    int composed = 0;
+    int restRendered = 0;
+    /// Drapes painted by a still frame after the rest, which should be none.
+    int stillRendered = 0;
 };
 
-// Round the peak at `pitch` in `steps` frames, an iPad's view at pixel ratio 2, after it has settled.
-OrbitCounts orbit(double zoom, double pitch, int steps) {
+// Round the peak at `pitch` by `turn` degrees in `steps` frames, an iPad's view at pixel ratio 2,
+// after it has settled; with `endZoom`, the camera zooms there over the steps as well.
+OrbitCounts orbit(double zoom,
+                  double pitch,
+                  int steps,
+                  bool halved = false,
+                  double turn = 360.0,
+                  std::optional<double> endZoom = std::nullopt,
+                  bool fromChildren = false,
+                  Size view = {512, 384}) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
     const std::string ground = groundTile();
@@ -101,15 +120,17 @@ OrbitCounts orbit(double zoom, double pitch, int steps) {
         }
         return res;
     };
-    HeadlessFrontend frontend{{512, 384}, 2};
+    HeadlessFrontend frontend{view, 2};
     MapAdapter map(frontend,
                    MapObserver::nullObserver(),
                    fileSource,
                    MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
     map.getStyle().loadJSON(orbitStyle);
-    const auto look = [&](double bearing) {
+    map.setDrapesHalvedWhileMoving(halved);
+    map.setDrapesFromChildrenWhileMoving(fromChildren);
+    const auto look = [&](double bearing, double at) {
         map.jumpTo(
-            CameraOptions().withCenter(LatLng{peakLat, peakLon}).withZoom(zoom).withPitch(pitch).withBearing(bearing));
+            CameraOptions().withCenter(LatLng{peakLat, peakLon}).withZoom(at).withPitch(pitch).withBearing(bearing));
     };
     // a frame drawn now, as the device draws one a display tick after the camera moved
     const auto frame = [&] {
@@ -123,7 +144,7 @@ OrbitCounts orbit(double zoom, double pitch, int steps) {
         gfx::BackendScope scope{*frontend.getBackend()};
         return frontend.getBackend()->getContext().renderingStats();
     };
-    look(0.0);
+    look(0.0, zoom);
     // settled once drapes were painted and a few frames in a row paint none, as on a still map
     const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(20);
     for (int quiet = 0; quiet < 5 && std::chrono::steady_clock::now() < giveUp;) {
@@ -135,17 +156,38 @@ OrbitCounts orbit(double zoom, double pitch, int steps) {
     }
     const auto before = totals();
     for (int step = 1; step <= steps; ++step) {
-        look(steps == 1 ? 0.0 : 360.0 * step / steps);
+        const double through = static_cast<double>(step) / steps;
+        look(steps == 1 ? 0.0 : turn * through, endZoom ? zoom + (*endZoom - zoom) * through : zoom);
         frame();
     }
     const auto after = totals();
+    // the rest the renderer waits for, then frames until nothing more is painted
+    std::this_thread::sleep_for(std::chrono::milliseconds(350));
+    const auto settle = [&] {
+        const auto stop = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        for (int quiet = 0; quiet < 5 && std::chrono::steady_clock::now() < stop;) {
+            const auto painted = totals().numDrapeTargetsRendered;
+            frame();
+            quiet = totals().numDrapeTargetsRendered == painted ? quiet + 1 : 0;
+        }
+    };
+    settle();
+    const auto rested = totals();
+    frame();
+    const auto still = totals();
     return {.made = after.numDrapeTargetsMade - before.numDrapeTargetsMade,
             .resized = after.numDrapeTargetsResized - before.numDrapeTargetsResized,
             .rendered = after.numDrapeTargetsRendered - before.numDrapeTargetsRendered,
             .texels = after.drapeTexelsRendered - before.drapeTexelsRendered,
             .frames = steps,
             .byCause = causes(after) - causes(before),
-            .forZoom = after.numDrapeRepaintsForZoom - before.numDrapeRepaintsForZoom};
+            .forZoom = after.numDrapeRepaintsForZoom - before.numDrapeRepaintsForZoom,
+            .restResized = rested.numDrapeTargetsResized - after.numDrapeTargetsResized,
+            .restTexels = rested.drapeTexelsRendered - after.drapeTexelsRendered,
+            .stillResized = still.numDrapeTargetsResized - rested.numDrapeTargetsResized,
+            .composed = after.numDrapeTargetsComposed - before.numDrapeTargetsComposed,
+            .restRendered = rested.numDrapeTargetsRendered - after.numDrapeTargetsRendered,
+            .stillRendered = still.numDrapeTargetsRendered - rested.numDrapeTargetsRendered};
 }
 
 } // namespace
@@ -185,4 +227,70 @@ TEST(TerrainDrapeOrbit, EachRepaintHasACause) {
     ASSERT_GT(round.rendered, 0);
     EXPECT_EQ(round.byCause, round.rendered) << "the causes do not add up to the re-paints";
     EXPECT_EQ(round.forZoom, 0) << "the camera stayed at zoom 14.5";
+}
+
+// 284 FTR-003C halved while the camera turns, the drapes paint fewer texels than whole ones
+TEST(TerrainDrapeOrbit, ATurningCameraPaintsHalvedDrapes) {
+    const auto whole = orbit(14.5, 60.0, 36);
+    const auto halved = orbit(14.5, 60.0, 36, true);
+    ASSERT_GT(whole.rendered, 0);
+    ASSERT_GT(halved.rendered, 0);
+    EXPECT_LT(halved.texels, whole.texels) << "halved drapes painted as many texels";
+    EXPECT_EQ(whole.restResized, 0) << "whole drapes have nothing to grow at rest";
+}
+
+// 284 FTR-003C once the camera rests the halved drapes grow back whole, and then stay as they are;
+// half a turn, as a whole one ends on the ground it started on, drawn whole before it moved
+TEST(TerrainDrapeOrbit, RestedDrapesGrowBackWhole) {
+    const auto halved = orbit(14.5, 60.0, 18, true, 180.0);
+    ASSERT_GT(halved.rendered, 0);
+    EXPECT_GT(halved.restResized, 0) << "no halved drape grew back at rest";
+    EXPECT_GT(halved.restTexels, 0);
+    EXPECT_EQ(halved.stillResized, 0) << "a drape kept changing size on a still map";
+}
+
+// 284 FTR-003C halving is the map's to set, and off by default
+TEST(TerrainDrapeOrbit, HalvingIsTheMapsAndOffByDefault) {
+    util::RunLoop loop;
+    HeadlessFrontend frontend{{64, 64}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions()),
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    EXPECT_FALSE(map.getDrapesHalvedWhileMoving());
+    map.setDrapesHalvedWhileMoving(true);
+    EXPECT_TRUE(map.getDrapesHalvedWhileMoving());
+    map.setDrapesHalvedWhileMoving(false);
+    EXPECT_FALSE(map.getDrapesHalvedWhileMoving());
+}
+
+// 289 FTR-004C making drapes from their children is the map's to set, and off by default
+TEST(TerrainDrapeOrbit, DrapesFromChildrenAreTheMapsAndOffByDefault) {
+    util::RunLoop loop;
+    HeadlessFrontend frontend{{64, 64}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions()),
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    EXPECT_FALSE(map.getDrapesFromChildrenWhileMoving());
+    map.setDrapesFromChildrenWhileMoving(true);
+    EXPECT_TRUE(map.getDrapesFromChildrenWhileMoving());
+    EXPECT_FALSE(map.getDrapesHalvedWhileMoving()) << "the two settings are one";
+    map.setDrapesFromChildrenWhileMoving(false);
+    EXPECT_FALSE(map.getDrapesFromChildrenWhileMoving());
+}
+
+// 289 FTR-004C zooming out on a whole iPad screen, the coarser ground takes its children's drapes, so
+// the layers paint fewer while moving and paint those drapes at rest; a narrower view rarely has
+// all four children drawn, and a longer zoom-out swaps them for coarser ground before the rest
+TEST(TerrainDrapeOrbit, AZoomOutMakesDrapesFromChildren) {
+    const Size iPad{1024, 768};
+    const auto painted = orbit(16.0, 60.0, 24, false, 0.0, 15.4, false, iPad);
+    const auto made = orbit(16.0, 60.0, 24, false, 0.0, 15.4, true, iPad);
+    ASSERT_GT(painted.rendered, 0) << "the zoom-out brought no new ground";
+    EXPECT_EQ(painted.composed, 0) << "a drape was made from its children with the setting off";
+    EXPECT_GT(made.composed, 0) << "no drape was made from its children";
+    EXPECT_LT(made.rendered, painted.rendered) << "the layers painted as many drapes while moving";
+    EXPECT_GE(made.restRendered, made.composed) << "a drape made from its children was not painted at rest";
+    EXPECT_EQ(made.stillRendered, 0) << "drapes kept being painted on a still map";
 }
