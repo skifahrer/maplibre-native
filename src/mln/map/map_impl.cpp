@@ -227,6 +227,7 @@ void Map::Impl::onUpdate() {
                                .terrainLoadMode = terrainLoadMode,
                                .terrainSkirtLength = terrainSkirtLength,
                                .farDrapeLevels = farDrapeLevels,
+                               .drapesHalvedWhileMoving = drapesHalvedWhileMoving,
                                .drapeTexelShare = drapeTexelShare,
                                .debugAboveGroundLog = debugAboveGroundLog,
                                .transitionTargetCenter = centerClampedToGround && !transitionIsFling

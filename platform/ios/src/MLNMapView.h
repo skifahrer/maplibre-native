@@ -718,6 +718,20 @@ MLN_EXPORT
 @property (nonatomic, assign) NSUInteger farDrapeLevels;
 
 /**
+ Whether terrain drapes made while the camera moves paint at half their side.
+
+ A tilt, turn or pinch reveals ground whose drapes must be painted before they show; at half
+ their side they cost a quarter of the texels. Once the camera has held still for 300 ms they
+ grow back to their whole side, so the map at rest is as sharp as without it. Has no effect
+ when terrain is not enabled.
+
+ The default value of this property is `NO`: every drape paints whole at once.
+
+ This property is experimental and subject to change.
+ */
+@property (nonatomic, assign) BOOL halvesDrapesWhileMoving;
+
+/**
  The share of the terrain load mode's drape budget the terrain drapes may hold.
 
  An app short of memory sets a share under 1 so the drapes keep fewer texels, drawn a little less
