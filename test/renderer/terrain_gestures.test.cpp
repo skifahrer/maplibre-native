@@ -440,7 +440,8 @@ TEST(TerrainGestures, PickMissesTheSky) {
     ASSERT_TRUE(eye);
     const LatLng middle = test.map.latLngForPixelOnTerrain(test.centre());
     std::printf("TNV pick sky: a tap lands %.0f m from the eye, the middle %.0f m\n",
-                metresBetween(tapped, eye->location), metresBetween(middle, eye->location));
+                metresBetween(tapped, eye->location),
+                metresBetween(middle, eye->location));
     EXPECT_GT(metresBetween(tapped, eye->location), metresBetween(middle, eye->location))
         << "a tap on the sky found ground nearer than the view's middle";
     EXPECT_GT(tapped.latitude(), eye->location.latitude()) << "the camera looks north: the horizon is ahead";

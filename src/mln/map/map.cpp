@@ -558,7 +558,9 @@ namespace {
 // unprojects onto the eye, so a tap there answers the horizon under it.
 ScreenCoordinate groundBelow(const TransformState& state, const ScreenCoordinate& pixel) {
     const double height = state.getSize().height;
-    const auto descends = [&](double y) { return state.screenRayDescends({pixel.x, height - y}); };
+    const auto descends = [&](double y) {
+        return state.screenRayDescends({pixel.x, height - y});
+    };
     if (descends(pixel.y) || !descends(height - 1.0)) {
         return pixel;
     }
