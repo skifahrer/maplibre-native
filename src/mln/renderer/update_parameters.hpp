@@ -72,6 +72,8 @@ public:
     uint8_t farDrapeLevels = 0;
     /// 284 FTR-003C Drapes made while the camera moves paint at half their side.
     bool drapesHalvedWhileMoving = false;
+    /// 289 FTR-004C A drape a zoom-out reveals while the camera moves is made from its children's.
+    bool drapesFromChildrenWhileMoving = false;
     /// 262 The share of the load mode's drape budget the drapes may hold, 1 for all of it.
     double drapeTexelShare = 1.0;
     // Debug: when set, RenderTerrain logs the camera eye's clearance over the terrain

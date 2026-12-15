@@ -3458,6 +3458,14 @@ static void *windowScreenContext = &windowScreenContext;
   return _mbglMap->getDrapesHalvedWhileMoving();
 }
 
+- (void)setMakesDrapesFromChildrenWhileMoving:(BOOL)makesDrapesFromChildrenWhileMoving {
+  _mbglMap->setDrapesFromChildrenWhileMoving(makesDrapesFromChildrenWhileMoving);
+}
+
+- (BOOL)makesDrapesFromChildrenWhileMoving {
+  return _mbglMap->getDrapesFromChildrenWhileMoving();
+}
+
 - (void)setDrapeTexelShare:(double)drapeTexelShare {
   _mbglMap->setDrapeTexelShare(drapeTexelShare);
 }
