@@ -377,6 +377,18 @@ double Map::Impl::liftToClear(const LatLngAltitude& eye) const {
             }
         }
     }
+    // Looking ahead: where the eye is heading the ground stays a whole clearance below it
+    const double heading = -transform.getState().getBearing(); // the state turns the other way
+    for (const double turn : {-40.0, 0.0, 40.0}) {
+        const double angle = heading + util::deg2rad(turn);
+        const Point<double> ahead{std::sin(angle), -std::cos(angle)};
+        for (const double share : {0.5, 1.0, 1.5, 2.0}) {
+            const LatLng probe = fromWorld(at + ahead * (clearance * share / metres));
+            if (const auto ground = terrainElevationIndex->getElevation(probe)) {
+                lift = std::max(lift, *ground + clearance - eye.altitude);
+            }
+        }
+    }
     return lift;
 }
 
