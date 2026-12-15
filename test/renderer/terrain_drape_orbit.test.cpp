@@ -91,8 +91,9 @@ struct OrbitCounts {
     int stillResized = 0;
 };
 
-// Round the peak at `pitch` in `steps` frames, an iPad's view at pixel ratio 2, after it has settled.
-OrbitCounts orbit(double zoom, double pitch, int steps, bool halved = false) {
+// Round the peak at `pitch` by `turn` degrees in `steps` frames, an iPad's view at pixel ratio 2,
+// after it has settled.
+OrbitCounts orbit(double zoom, double pitch, int steps, bool halved = false, double turn = 360.0) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
     const std::string ground = groundTile();
@@ -141,7 +142,7 @@ OrbitCounts orbit(double zoom, double pitch, int steps, bool halved = false) {
     }
     const auto before = totals();
     for (int step = 1; step <= steps; ++step) {
-        look(steps == 1 ? 0.0 : 360.0 * step / steps);
+        look(steps == 1 ? 0.0 : turn * step / steps);
         frame();
     }
     const auto after = totals();
@@ -220,9 +221,10 @@ TEST(TerrainDrapeOrbit, ATurningCameraPaintsHalvedDrapes) {
     EXPECT_EQ(whole.restResized, 0) << "whole drapes have nothing to grow at rest";
 }
 
-// 284 FTR-003C once the camera rests the halved drapes grow back whole, and then stay as they are
+// 284 FTR-003C once the camera rests the halved drapes grow back whole, and then stay as they are;
+// half a turn, as a whole one ends on the ground it started on, drawn whole before it moved
 TEST(TerrainDrapeOrbit, RestedDrapesGrowBackWhole) {
-    const auto halved = orbit(14.5, 60.0, 36, true);
+    const auto halved = orbit(14.5, 60.0, 18, true, 180.0);
     ASSERT_GT(halved.rendered, 0);
     EXPECT_GT(halved.restResized, 0) << "no halved drape grew back at rest";
     EXPECT_GT(halved.restTexels, 0);
