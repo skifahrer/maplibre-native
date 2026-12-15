@@ -839,6 +839,29 @@ bool Map::setBearingAroundNearPoint(double bearingDegrees, double reachPerEyeHei
     return moved;
 }
 
+bool Map::panHoldingTerrainPoint(const TerrainPoint& point, const ScreenCoordinate& pixel) {
+    impl->settleCenterAwaitingSeaLevel();
+    const bool moved = impl->panHoldingTerrainPoint(point, pixel);
+    if (moved) {
+        impl->noteCameraSet();
+        impl->cameraMutated = true;
+    }
+    impl->onUpdate();
+    return moved;
+}
+
+bool Map::flingHoldingTerrainPoint(const TerrainPoint& point,
+                                   const ScreenCoordinate& pixel,
+                                   const ScreenCoordinate& velocity) {
+    impl->settleCenterAwaitingSeaLevel();
+    const bool flung = impl->flingHoldingTerrainPoint(point, pixel, velocity);
+    if (flung) {
+        impl->cameraMutated = true;
+    }
+    impl->onUpdate();
+    return flung;
+}
+
 double Map::getSightGroundDistance() const {
     return impl->getSightGroundDistance();
 }
