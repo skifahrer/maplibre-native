@@ -158,8 +158,8 @@ public:
     double terrainEyeElevation = std::numeric_limits<double>::quiet_NaN();
     /// How far above the ground under it the eye is kept, in meters.
     static constexpr double eyeClearanceMeters = 10.0;
-    /// The lowest height the center can be at with the eye `eyeClearanceMeters` above the ground
-    /// under it; -infinity until the renderer has reported that ground.
+    /// The lowest height the center can be at with the terrain a clearance from the eye (liftToClear),
+    /// or without heights the renderer's report under the eye; -infinity before either is known.
     double eyeClearCenterAltitude() const;
     /// The height the clamp puts the center at: the ground under it, or higher when the eye
     /// would otherwise sit under the ground under the eye.
@@ -238,6 +238,21 @@ public:
                                           double distance,
                                           const CameraOptions& turn) const;
     void takePivotView(const PivotView&);
+    /// Metres the eye must rise to keep the terrain a clearance away, round it and ahead of it;
+    /// below 0 where it could sink that far, -infinity with no heights to go by.
+    double liftToClear(const LatLngAltitude& eye) const;
+    /// The point the running gesture holds and the pixel it holds it at, empty after it.
+    std::optional<std::pair<TerrainPoint, ScreenCoordinate>> gestureHeld;
+    /// Lifts the camera, a transition's frame included, where the eye comes within the clearance.
+    void keepEyeClear();
+    /// The view, or where it comes within the clearance the nearest one farther out along the
+    /// ray through the pivot, which stays at `pixel`; `unknownBlocks` counts ground without
+    /// heights as in the way.
+    std::optional<PivotView> clearOfTheGround(const TerrainPoint& pivot,
+                                              const ScreenCoordinate& pixel,
+                                              std::optional<PivotView> view,
+                                              const CameraOptions& turn,
+                                              bool unknownBlocks = true) const;
     bool turnAroundTerrainPoint(const TerrainPoint&, const ScreenCoordinate& pixel, double bearingDegrees);
     bool zoomAroundTerrainPoint(const TerrainPoint&, const ScreenCoordinate& pixel, double factor);
     bool pitchAroundTerrainPoint(const TerrainPoint&, const ScreenCoordinate& pixel, double pitchDegrees);
