@@ -2,6 +2,7 @@
 
 #include <mln/gfx/context_observer.hpp>
 #include <mln/renderer/render_orchestrator.hpp>
+#include <mln/renderer/terrain_cache_policy.hpp>
 #include <mln/renderer/texture_pool.hpp>
 #include <mln/style/terrain.hpp>
 
@@ -85,9 +86,16 @@ private:
                                                    const std::set<UnwrappedTileID>& tiles,
                                                    const TransformState& state,
                                                    TerrainLoadMode mode,
-                                                   double share);
+                                                   double share,
+                                                   bool moving);
     std::set<UnwrappedTileID> drapesHeldBack;
     bool drapeGrowthHeldBack = false;
+    // 284 FTR-003C: how long the camera holds still before halved drapes grow back.
+    static constexpr Milliseconds drapeRest{300};
+    terrain::CameraMotion cameraMotion;
+    std::set<UnwrappedTileID> drapesHalvedForMotion;
+    /// 289 FTR-004C Whether a drape in the cover was made from its children and awaits the layers.
+    bool drapesProvisional = false;
     TexturePool texturePool{drapeTileSize * drapeQualityFactor};
     /// This frame's layer revisions (see PaintParameters::drapeLayerRevisions).
     std::unordered_map<std::string, std::uintptr_t> layerIdentities;

@@ -121,6 +121,8 @@ struct RenderingStats {
     int numDrapeTargetsResized = 0;
     /// 209 Texels of the drape targets re-rendered, a measure of their fill; a total
     int64_t drapeTexelsRendered = 0;
+    /// 289 FTR-004C Drapes made from their four children's rather than painted by the layers
+    int numDrapeTargetsComposed = 0;
     /// 213 Drawables whose vertex attributes and bindings an upload rebuilt; a total
     int numAttributeBuilds = 0;
     /// 197 Hillshade prepare passes drawn, one DEM tile's slopes each; a total

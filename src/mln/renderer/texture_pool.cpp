@@ -93,6 +93,21 @@ uint32_t TexturePool::sideOf(const UnwrappedTileID& id) const {
     return back == kept.end() ? 0 : back->second.target->getTexture()->getSize().width;
 }
 
+std::optional<std::array<std::shared_ptr<RenderTarget>, 4>> TexturePool::childTargets(const UnwrappedTileID& id) const {
+    std::array<std::shared_ptr<RenderTarget>, 4> found;
+    const auto children = id.children();
+    for (std::size_t i = 0; i < children.size(); ++i) {
+        if (const auto drawn = renderTargets.find(children[i]); drawn != renderTargets.end() && drawn->second) {
+            found[i] = drawn->second;
+        } else if (const auto back = kept.find(children[i]); back != kept.end()) {
+            found[i] = back->second.target;
+        } else {
+            return std::nullopt;
+        }
+    }
+    return found;
+}
+
 std::shared_ptr<RenderTarget> TexturePool::getRenderTarget(const UnwrappedTileID& id) const {
     return renderTargets.contains(id) ? renderTargets.at(id) : nullptr;
 }

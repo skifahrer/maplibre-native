@@ -32,6 +32,34 @@ final class TerrainMapTests: TerrainMapTestCase {
         XCTAssertEqual(mapView.farDrapeLevels, 0)
     }
 
+    /// 284 FTR-003C halving drapes in motion is off by default, keeps its value and the map draws fully
+    func testHalvedDrapesKeepTheirValueAndDraw() throws {
+        try loadMap()
+        XCTAssertFalse(mapView.halvesDrapesWhileMoving)
+        mapView.halvesDrapesWhileMoving = true
+        tilt(70)
+        mapView.direction = 120
+        waitUntilFullyRendered()
+        XCTAssertTrue(mapView.halvesDrapesWhileMoving)
+        mapView.halvesDrapesWhileMoving = false
+        waitUntilFullyRendered()
+        XCTAssertFalse(mapView.halvesDrapesWhileMoving)
+    }
+
+    /// 289 FTR-004C drapes made from children in motion are off by default; on, a zoom-out draws fully
+    func testDrapesFromChildrenKeepTheirValueAndDraw() throws {
+        try loadMap()
+        XCTAssertFalse(mapView.makesDrapesFromChildrenWhileMoving)
+        mapView.makesDrapesFromChildrenWhileMoving = true
+        tilt(60)
+        mapView.zoomLevel -= 1
+        waitUntilFullyRendered()
+        XCTAssertTrue(mapView.makesDrapesFromChildrenWhileMoving)
+        mapView.makesDrapesFromChildrenWhileMoving = false
+        waitUntilFullyRendered()
+        XCTAssertFalse(mapView.makesDrapesFromChildrenWhileMoving)
+    }
+
     func testSightMeetsTheGroundOnlyWithTerrain() throws {
         try loadMap()
         tilt(0)

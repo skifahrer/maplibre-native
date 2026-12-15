@@ -771,6 +771,26 @@ uint8_t Map::getFarDrapeLevels() const {
     return impl->farDrapeLevels;
 }
 
+void Map::setDrapesHalvedWhileMoving(bool halved) {
+    if (impl->drapesHalvedWhileMoving == halved) return;
+    impl->drapesHalvedWhileMoving = halved;
+    impl->onUpdate();
+}
+
+bool Map::getDrapesHalvedWhileMoving() const {
+    return impl->drapesHalvedWhileMoving;
+}
+
+void Map::setDrapesFromChildrenWhileMoving(bool fromChildren) {
+    if (impl->drapesFromChildrenWhileMoving == fromChildren) return;
+    impl->drapesFromChildrenWhileMoving = fromChildren;
+    impl->onUpdate();
+}
+
+bool Map::getDrapesFromChildrenWhileMoving() const {
+    return impl->drapesFromChildrenWhileMoving;
+}
+
 void Map::setDrapeTexelShare(double share) {
     const double kept = share > 0.0 && share < 1.0 ? share : 1.0;
     if (impl->drapeTexelShare == kept) return;

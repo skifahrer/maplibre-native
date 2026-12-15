@@ -214,6 +214,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/terrain_elevation_index.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/dem_elevation_provider.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/texture_pool.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/drape_compose.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/background_layer_tweaker.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/background_layer_tweaker.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/circle_layer_tweaker.cpp
