@@ -298,6 +298,11 @@ public:
     void setDrapesHalvedWhileMoving(bool halved);
     bool getDrapesHalvedWhileMoving() const;
 
+    /// 289 FTR-004C A drape a zoom-out reveals while the camera moves is made from its four
+    /// children's drapes, and painted by the layers once it has rested; off by default.
+    void setDrapesFromChildrenWhileMoving(bool fromChildren);
+    bool getDrapesFromChildrenWhileMoving() const;
+
     /// 262 The share of the terrain load mode's drape budget the drapes may hold, so an app
     /// short of memory can keep fewer texels; 1, the default, is all of it. A share outside
     /// (0, 1] is taken as 1.

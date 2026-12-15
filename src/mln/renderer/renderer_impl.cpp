@@ -278,15 +278,17 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // permanent blankness in single-frame still renders (the render tests).
         terrain->prepareSource(orchestrator);
         const std::set<UnwrappedTileID> demTileIDs = terrain->computeMeshCover(state, updateParameters);
-        const bool moving = updateParameters->drapesHalvedWhileMoving &&
-                            cameraMotion.moving({state.getLatLng().latitude(),
-                                                 state.getLatLng().longitude(),
-                                                 state.getZoom(),
-                                                 state.getPitch(),
-                                                 state.getBearing()},
-                                                // a still camera sends no update, so its time stands still
-                                                Clock::now(),
-                                                drapeRest);
+        const bool fromChildren = updateParameters->drapesFromChildrenWhileMoving;
+        const bool cameraMoving = (updateParameters->drapesHalvedWhileMoving || fromChildren) &&
+                                  cameraMotion.moving({state.getLatLng().latitude(),
+                                                       state.getLatLng().longitude(),
+                                                       state.getZoom(),
+                                                       state.getPitch(),
+                                                       state.getBearing()},
+                                                      // a still camera sends no update, so its time stands still
+                                                      Clock::now(),
+                                                      drapeRest);
+        const bool moving = updateParameters->drapesHalvedWhileMoving && cameraMoving;
         const auto sides = drapeSides(
             *terrain, demTileIDs, state, updateParameters->terrainLoadMode, updateParameters->drapeTexelShare, moving);
         uint8_t nearestZoom = 0;
@@ -294,8 +296,24 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             nearestZoom = std::max(nearestZoom, id.canonical.z);
         }
         std::size_t coverTexels = 0;
+        drapesProvisional = false;
         for (const auto& id : demTileIDs) {
+            const bool isNew = texturePool.sideOf(id) == 0;
             texturePool.createRenderTarget(context, id, renderTreeParameters.backgroundColor, sides.at(id));
+            const auto target = texturePool.getRenderTarget(id);
+            // 289 FTR-004C ground a zoom-out reveals shows its children's drapes until the camera rests
+            if (fromChildren && cameraMoving && isNew) {
+                if (const auto children = texturePool.childTargets(id);
+                    children && std::ranges::all_of(*children, [](const auto& child) { return child->hasContent(); })) {
+                    target->composeFrom(id.children(),
+                                        {(*children)[0]->getTexture(),
+                                         (*children)[1]->getTexture(),
+                                         (*children)[2]->getTexture(),
+                                         (*children)[3]->getTexture()});
+                }
+            }
+            target->holdProvisional(cameraMoving);
+            drapesProvisional = drapesProvisional || target->isProvisional();
             texturePool.getRenderTarget(id)->setFar(
                 isFarDrape(id.canonical.z, nearestZoom, farDrapeLevels(updateParameters->farDrapeLevels)));
             coverTexels += std::size_t{sides.at(id)} * sides.at(id);
@@ -315,6 +333,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         drapesHeldBack.clear();
         drapeGrowthHeldBack = false;
         drapesHalvedForMotion.clear();
+        drapesProvisional = false;
         // The pool persists across frames, so release the drape targets when
         // terrain is disabled instead of holding their textures indefinitely
         context.renderingStats().numDrapeTargetsFreed += static_cast<int>(texturePool.removeStaleRenderTargets({}));
@@ -943,8 +962,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // budget deferred any new tile, so deferred drapes/tiles catch up progressively even
         // after the interaction stops.
         renderTreeParameters.needsRepaint || drapeWorkDeferred || drapeGrowthHeldBack ||
-            !drapesHalvedForMotion.empty() || context.newTileBuildWasDeferred() || terrainCoverPending ||
-            drawWaitedOnCompile,
+            !drapesHalvedForMotion.empty() || drapesProvisional || context.newTileBuildWasDeferred() ||
+            terrainCoverPending || drawWaitedOnCompile,
         renderTreeParameters.placementChanged,
         std::move(stats));
 
