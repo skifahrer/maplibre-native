@@ -142,13 +142,17 @@ void Map::Impl::onUpdate() {
         style->impl->getTerrain()) {
         const TransformState& state = transform.getState();
         if (const auto eye = state.getFreeCameraOptions().getLocation()) {
-            if (const auto ground = terrainElevationIndex->getElevation(eye->location);
-                ground && eye->altitude < *ground + eyeClearanceMeters &&
-                transform.liftTransitionCenterAltitude(state.getCenterAltitude() + *ground + eyeClearanceMeters -
+            if (const auto ground = groundNearEye();
+                ground && eye->altitude < *ground + clearanceMeters() &&
+                transform.liftTransitionCenterAltitude(state.getCenterAltitude() + *ground + clearanceMeters() -
                                                        eye->altitude)) {
                 centerAwaitingTerrainAnchor = true;
             }
         }
+    }
+
+    if (terrainElevationIndex && style->impl->getTerrain()) {
+        keepEyeClearOfGround();
     }
 
     // Terrain removed: a centre that gestures anchored on it (or the clamp held there) would stay
@@ -705,8 +709,37 @@ double Map::Impl::lowestDrawnGround() const {
     return std::min(terrainElevationIndex->getLowestDrawnElevation().value_or(0.0), 0.0);
 }
 
+std::optional<double> Map::Impl::groundNearEye() const {
+    if (!terrainElevationIndex || !style->impl->getTerrain()) {
+        return std::nullopt;
+    }
+    const TransformState& state = transform.getState();
+    const auto eye = state.getFreeCameraOptions().getLocation();
+    if (!eye) {
+        return std::nullopt;
+    }
+    std::optional<double> highest = terrainElevationIndex->getElevation(eye->location);
+    // The near plane sweeps the clearance ahead of the eye, wider than the view's middle, and a
+    // frame's move carries it further: a slope there shows through before the eye reaches it.
+    const double reach = clearanceMeters();
+    const double cosLat = std::cos(util::deg2rad(eye->location.latitude()));
+    const double metresPerDegree = util::deg2rad(util::EARTH_RADIUS_M);
+    for (const double turn : {-40.0, 0.0, 40.0}) {
+        const double heading = -state.getBearing() + util::deg2rad(turn);
+        for (const double along : {0.5 * reach, reach, 2 * reach}) {
+            const LatLng at{eye->location.latitude() + along * std::cos(heading) / metresPerDegree,
+                            eye->location.longitude() + along * std::sin(heading) / (metresPerDegree * cosLat)};
+            if (const auto ground = terrainElevationIndex->getElevation(at)) {
+                highest = std::max(highest.value_or(*ground), *ground);
+            }
+        }
+    }
+    return highest;
+}
+
 double Map::Impl::eyeClearCenterAltitude() const {
-    if (std::isnan(terrainEyeElevation)) {
+    const auto ground = groundNearEye();
+    if (!ground && std::isnan(terrainEyeElevation)) {
         return -std::numeric_limits<double>::infinity();
     }
     // The eye sits this far above the center's height, along the line of sight.
@@ -714,7 +747,25 @@ double Map::Impl::eyeClearCenterAltitude() const {
     const double metresPerPixel = Projection::getMetersPerPixelAtLatitude(state.getLatLng().latitude(),
                                                                           state.getZoom());
     const double eyeAboveCenter = state.getCameraToCenterDistance() * metresPerPixel * std::cos(state.getPitch());
-    return terrainEyeElevation + eyeClearanceMeters - eyeAboveCenter;
+    return ground.value_or(terrainEyeElevation) + clearanceMeters() - eyeAboveCenter;
+}
+
+void Map::Impl::keepEyeClearOfGround() {
+    if (!centerClampedToGround || !(transform.isGestureInProgress() || transitionIsFling)) {
+        return;
+    }
+    const double lift = eyeClearCenterAltitude() - transform.getState().getCenterAltitude();
+    if (lift <= 0.5) {
+        return;
+    }
+    if (transform.isGestureInProgress()) {
+        gestureHeldCenterAltitude = std::max(gestureHeldCenterAltitude.value_or(0.0),
+                                             transform.getState().getCenterAltitude() + lift);
+    }
+    centerAwaitingTerrainAnchor = true;
+    centerAnchorKeepsView = true;
+    // The jump ends a fling at the slope, as applyCenterClamp does when the renderer reports it
+    transform.jumpTo(CameraOptions().withCenterAltitude(transform.getState().getCenterAltitude() + lift));
 }
 
 double Map::Impl::clampedCenterAltitude() const {

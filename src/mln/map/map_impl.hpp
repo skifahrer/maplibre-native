@@ -160,9 +160,13 @@ public:
     double terrainEyeElevation = std::numeric_limits<double>::quiet_NaN();
     /// How far above the ground under it the eye is kept, in meters.
     static constexpr double eyeClearanceMeters = 10.0;
-    /// The lowest height the center can be at with the eye `eyeClearanceMeters` above the ground
-    /// under it; -infinity until the renderer has reported that ground.
+    /// The lowest height the center can be at with the eye `clearanceMeters` above the ground
+    /// near it; -infinity while that ground is unknown.
     double eyeClearCenterAltitude() const;
+    /// The highest ground under the eye and ahead of it, from the map's copy of the terrain heights.
+    std::optional<double> groundNearEye() const;
+    /// Lifts the camera of a gesture or a fling clear of the ground near the eye, before it draws.
+    void keepEyeClearOfGround();
     /// The height the clamp puts the center at: the ground under it, or higher when the eye
     /// would otherwise sit under the ground under the eye.
     double clampedCenterAltitude() const;
