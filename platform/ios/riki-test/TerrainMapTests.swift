@@ -46,8 +46,7 @@ final class TerrainMapTests: TerrainMapTestCase {
         XCTAssertFalse(mapView.halvesDrapesWhileMoving)
     }
 
-    // 289 FTR-004C
-    /// Drapes made from their children in motion are off by default; on, a zoom-out still draws fully.
+    /// 289 FTR-004C drapes made from children in motion are off by default; on, a zoom-out draws fully
     func testDrapesFromChildrenKeepTheirValueAndDraw() throws {
         try loadMap()
         XCTAssertFalse(mapView.makesDrapesFromChildrenWhileMoving)
