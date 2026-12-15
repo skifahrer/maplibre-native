@@ -6,6 +6,7 @@
 #include <mln/util/size.hpp>
 #include <mln/util/color.hpp>
 
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -15,6 +16,8 @@
 #include <vector>
 
 namespace mln {
+
+class DrapeCompose;
 
 namespace gfx {
 class Context;
@@ -126,6 +129,17 @@ public:
     void setFar(bool value);
     bool isFar() const { return far; }
 
+    /// 289 FTR-004C Its next render draws these four children's drapes into it, scaled down,
+    /// rather than the layers; the drape is then provisional until the layers paint it.
+    void composeFrom(const std::array<UnwrappedTileID, 4>& children,
+                     const std::array<std::shared_ptr<gfx::Texture2D>, 4>& textures);
+    /// 289 FTR-004C Made from its children and not yet painted by the layers.
+    bool isProvisional() const { return provisional; }
+    /// 289 FTR-004C While held, a provisional drape keeps its picture; let go, the layers paint it.
+    void holdProvisional(bool held) { provisionalHeld = held; }
+    /// Whether this drape target has drawn anything yet.
+    bool hasContent() const { return hasRenderedContent; }
+
 protected:
     void renderDrapedLayerGroups(RenderOrchestrator&, PaintParameters&);
 
@@ -217,6 +231,11 @@ protected:
     bool hasRenderedContent = false;
     uint32_t framesHeld = 0;
     bool far = false;
+    std::optional<std::pair<std::array<UnwrappedTileID, 4>, std::array<std::shared_ptr<gfx::Texture2D>, 4>>>
+        pendingCompose;
+    std::unique_ptr<DrapeCompose> compose;
+    bool provisional = false;
+    bool provisionalHeld = false;
 
 public:
     void setRenderOnce(bool value) { renderOnce = value; }

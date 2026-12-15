@@ -94,6 +94,8 @@ private:
     static constexpr Milliseconds drapeRest{300};
     terrain::CameraMotion cameraMotion;
     std::set<UnwrappedTileID> drapesHalvedForMotion;
+    /// 289 FTR-004C Whether a drape in the cover was made from its children and awaits the layers.
+    bool drapesProvisional = false;
     TexturePool texturePool{drapeTileSize * drapeQualityFactor};
     /// This frame's layer revisions (see PaintParameters::drapeLayerRevisions).
     std::unordered_map<std::string, std::uintptr_t> layerIdentities;

@@ -27,6 +27,36 @@ bool LayerTweaker::checkTweakDrawable(const gfx::Drawable& drawable) const {
     return !tweaker || tweaker.get() == this;
 }
 
+mat4 LayerTweaker::getDrapeTileMatrix(const UnwrappedTileID& tileID) {
+    // Tile-local orthographic matrix; the placement into each (possibly
+    // zoom-mismatched) terrain render target happens in the vertex shader
+    // (apply_drape_transform) from the drawable and target tile ids.
+    mat4 terrainRttPosMatrix;
+    matrix::ortho(terrainRttPosMatrix, 0, util::EXTENT, util::EXTENT, 0, 0, 1);
+#if !MLN_RENDER_BACKEND_OPENGL
+    // matrix::ortho emits an OpenGL clip volume (z ∈ [-1, 1]); Vulkan, Metal and
+    // WebGPU expect z ∈ [0, 1]. Draped 2D geometry has in_position.z = 0, so its
+    // clip z is exactly this matrix's constant term (element 14), which the GL
+    // ortho sets to -1 — behind the near plane on those backends, so every draped
+    // fragment is clipped away and the drape target stays empty (the map draped
+    // over terrain renders blank). Remap clip z from [-1, 1] to [0, 1] the usual
+    // way, z' = (z + w) / 2, by halving row 2 and folding in row 3 (w). The drape
+    // drawables render with depth disabled, so the exact z is irrelevant beyond
+    // being inside the clip volume. (element 10 is overwritten just below, but it
+    // multiplies in_position.z = 0 and never affects the result.)
+    matrix::remapClipZToUnitRange(terrainRttPosMatrix);
+#endif
+    // Draped 2D geometry multiplies vec4(x, y, 0, 1), so the matrix's third
+    // column never contributes to the transform; carry the drawable's tile
+    // (z, x, y — x including the wrap) there for apply_drape_transform,
+    // which pairs it with the target tile in GlobalPaintParamsUBO::drape_tile.
+    const double z = tileID.canonical.z;
+    terrainRttPosMatrix[8] = z;
+    terrainRttPosMatrix[9] = tileID.canonical.x + tileID.wrap * std::exp2(z);
+    terrainRttPosMatrix[10] = tileID.canonical.y;
+    return terrainRttPosMatrix;
+}
+
 mat4 LayerTweaker::getTileMatrix(const UnwrappedTileID& tileID,
                                  const PaintParameters& parameters,
                                  const std::array<float, 2>& translation,
@@ -41,33 +71,7 @@ mat4 LayerTweaker::getTileMatrix(const UnwrappedTileID& tileID,
         if (renderingToTerrain) {
             *renderingToTerrain = true;
         }
-        // Tile-local orthographic matrix; the placement into each (possibly
-        // zoom-mismatched) terrain render target happens in the vertex shader
-        // (apply_drape_transform) from the drawable and target tile ids.
-        mat4 terrainRttPosMatrix;
-        matrix::ortho(terrainRttPosMatrix, 0, util::EXTENT, util::EXTENT, 0, 0, 1);
-#if !MLN_RENDER_BACKEND_OPENGL
-        // matrix::ortho emits an OpenGL clip volume (z ∈ [-1, 1]); Vulkan, Metal and
-        // WebGPU expect z ∈ [0, 1]. Draped 2D geometry has in_position.z = 0, so its
-        // clip z is exactly this matrix's constant term (element 14), which the GL
-        // ortho sets to -1 — behind the near plane on those backends, so every draped
-        // fragment is clipped away and the drape target stays empty (the map draped
-        // over terrain renders blank). Remap clip z from [-1, 1] to [0, 1] the usual
-        // way, z' = (z + w) / 2, by halving row 2 and folding in row 3 (w). The drape
-        // drawables render with depth disabled, so the exact z is irrelevant beyond
-        // being inside the clip volume. (element 10 is overwritten just below, but it
-        // multiplies in_position.z = 0 and never affects the result.)
-        matrix::remapClipZToUnitRange(terrainRttPosMatrix);
-#endif
-        // Draped 2D geometry multiplies vec4(x, y, 0, 1), so the matrix's third
-        // column never contributes to the transform; carry the drawable's tile
-        // (z, x, y — x including the wrap) there for apply_drape_transform,
-        // which pairs it with the target tile in GlobalPaintParamsUBO::drape_tile.
-        const double z = tileID.canonical.z;
-        terrainRttPosMatrix[8] = z;
-        terrainRttPosMatrix[9] = tileID.canonical.x + tileID.wrap * std::exp2(z);
-        terrainRttPosMatrix[10] = tileID.canonical.y;
-        return terrainRttPosMatrix;
+        return getDrapeTileMatrix(tileID);
     }
     if (renderingToTerrain) {
         *renderingToTerrain = false;
