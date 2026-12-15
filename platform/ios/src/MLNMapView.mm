@@ -497,6 +497,9 @@ public:
   /// Center of the pinch gesture on the previous iteration of the gesture.
   CGPoint _previousPinchCenterPoint;
   NSUInteger _previousPinchNumberOfTouches;
+  // The ground the pan's finger landed on, and where the finger is now (TNV-004C)
+  std::optional<mln::TerrainPoint> _panHeldGround;
+  CGPoint _panFinger;
 
   CLLocationDistance _distanceFromOldUserLocation;
 
@@ -2217,24 +2220,36 @@ public:
 
   if (pan.state == UIGestureRecognizerStateBegan) {
     self.userTrackingMode = MLNUserTrackingModeNone;
+    // Hold the ground where the finger landed, before the slop the first change catches up.
+    CGPoint finger = [pan locationInView:pan.view];
+    CGPoint slop = [pan translationInView:pan.view];
+    _panFinger = CGPointMake(finger.x - slop.x, finger.y - slop.y);
+    _panHeldGround = self.mbglMap.pickTerrainPoint({_panFinger.x, _panFinger.y});
     // With terrain, drag the ground being looked at, not a sea-level plane under it.
     self.mbglMap.anchorCenterOnTerrain();
 
     [self notifyGestureDidBegin];
   } else if (pan.state == UIGestureRecognizerStateChanged) {
     CGPoint delta = [pan translationInView:pan.view];
+    switch (self.panScrollingMode) {
+      case MLNPanScrollingModeVertical:
+        delta.x = 0;
+        break;
+      case MLNPanScrollingModeHorizontal:
+        delta.y = 0;
+        break;
+      default:
+        break;
+    }
     MLNMapCamera *toCamera = [self cameraByPanningWithTranslation:delta panGesture:pan];
 
     if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
-      switch (self.panScrollingMode) {
-        case MLNPanScrollingModeVertical:
-          self.mbglMap.moveBy({0, delta.y});
-          break;
-        case MLNPanScrollingModeHorizontal:
-          self.mbglMap.moveBy({delta.x, 0});
-          break;
-        default:
-          self.mbglMap.moveBy({delta.x, delta.y});
+      _panFinger = CGPointMake(_panFinger.x + delta.x, _panFinger.y + delta.y);
+      // Where the finger leaves the held ground's height, the rest of the pan is the old one.
+      if (!_panHeldGround ||
+          !self.mbglMap.panHoldingTerrainPoint(*_panHeldGround, {_panFinger.x, _panFinger.y})) {
+        _panHeldGround.reset();
+        self.mbglMap.moveBy({delta.x, delta.y});
       }
 
       [pan setTranslation:CGPointZero inView:pan.view];
@@ -2250,8 +2265,24 @@ public:
       velocity = CGPointZero;
     }
 
+    switch (self.panScrollingMode) {
+      case MLNPanScrollingModeVertical:
+        velocity.x = 0;
+        break;
+      case MLNPanScrollingModeHorizontal:
+        velocity.y = 0;
+        break;
+      default:
+        break;
+    }
     BOOL drift = !CGPointEqualToPoint(velocity, CGPointZero);
-    if (drift) {
+    // The fling measured along the ground held, as far as a flat map from that height goes.
+    if (drift && _panHeldGround) {
+      MLNMapCamera *toCamera = [self cameraByPanningWithTranslation:velocity panGesture:pan];
+      drift = [self _shouldChangeFromCamera:oldCamera toCamera:toCamera] &&
+              self.mbglMap.flingHoldingTerrainPoint(*_panHeldGround, {_panFinger.x, _panFinger.y},
+                                                    {velocity.x, velocity.y});
+    } else if (drift) {
       CGPoint offset = CGPointMake(velocity.x * self.decelerationRate / 4,
                                    velocity.y * self.decelerationRate / 4);
       MLNMapCamera *toCamera = [self cameraByPanningWithTranslation:offset panGesture:pan];
@@ -2270,6 +2301,7 @@ public:
         }
       }
     }
+    _panHeldGround.reset();
 
     [self notifyGestureDidEndWithDrift:drift];
   }

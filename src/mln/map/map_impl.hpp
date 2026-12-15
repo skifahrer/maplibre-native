@@ -217,6 +217,14 @@ public:
     bool setPitchKeepingEye(double pitchDegrees);
     bool setBearingKeepingEye(double bearingDegrees);
     bool setBearingAroundNearPoint(double bearingDegrees, double reachPerEyeHeight);
+    /// Where `pixel`'s ray meets the plane at `elevation`; nullopt where it heads above it.
+    std::optional<LatLng> groundUnderPixel(const TransformState&,
+                                           const ScreenCoordinate& pixel,
+                                           double elevation) const;
+    /// The point at the height its ground now has, where the elevation index covers it.
+    TerrainPoint onTheGround(const TerrainPoint&) const;
+    bool panHoldingTerrainPoint(const TerrainPoint&, const ScreenCoordinate& pixel);
+    bool flingHoldingTerrainPoint(const TerrainPoint&, const ScreenCoordinate& pixel, const ScreenCoordinate& velocity);
     /// Turns round the point `pivotAhead` pixels ahead of the eye along the old bearing.
     bool turnAround(double bearingDegrees, double pivotAhead);
     /// Past this pitch the line of sight runs along or above the ground: the centre no longer
