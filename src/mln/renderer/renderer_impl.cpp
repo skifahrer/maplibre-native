@@ -284,7 +284,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                                                  state.getZoom(),
                                                  state.getPitch(),
                                                  state.getBearing()},
-                                                updateParameters->timePoint,
+                                                // a still camera sends no update, so its time stands still
+                                                Clock::now(),
                                                 drapeRest);
         const auto sides = drapeSides(*terrain,
                                       demTileIDs,
