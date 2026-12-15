@@ -366,6 +366,19 @@ public:
     /// eye, or when the zoom limits, the bounds or the constrain mode would cut the turn short.
     bool setBearingAroundNearPoint(double bearingDegrees, double reachPerEyeHeight);
 
+    /// Pans so `point`, picked under the finger as it landed (pickTerrainPoint), lies under
+    /// `pixel`: the camera slides level and the ground touched stays under the finger. A call
+    /// moves at most the ground a tenth of the view spans there. False, changing nothing, where
+    /// `pixel` looks above the point's height or the bounds would cut the move short.
+    bool panHoldingTerrainPoint(const TerrainPoint& point, const ScreenCoordinate& pixel);
+
+    /// The fling after such a pan: `velocity` in pixels a second, eased out with GL JS's caps and
+    /// measured in metres along the ground held, never farther than a flat map seen from the
+    /// eye's height above the ground would go. False where there is nothing to fling.
+    bool flingHoldingTerrainPoint(const TerrainPoint& point,
+                                  const ScreenCoordinate& pixel,
+                                  const ScreenCoordinate& velocity);
+
     /// Metres from the camera to where the line of sight through the centre meets the terrain,
     /// as the renderer last measured it (a frame behind a moving camera). NaN without terrain or
     /// where the line meets no ground. A gesture holds the centre at the height it started on, so

@@ -584,6 +584,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/map/map_options.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/map_projection.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/rendered_feature_properties.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/map/terrain_gestures.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/transform.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/transform.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/transform_state.cpp

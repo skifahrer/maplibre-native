@@ -14,6 +14,7 @@
 #include <mln/util/run_loop.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -237,6 +238,53 @@ struct GestureTest {
         map.setGestureInProgress(false);
         render(2);
         return measures;
+    }
+
+    // 285 TNV-004C MLNMapView handlePanGesture: the ground picked at touch-down kept under the
+    // finger, the old pan where the pick misses or the finger looks past its height.
+    Measures panHolding(const ScreenCoordinate& finger, const ScreenCoordinate& step, int steps) {
+        Measures measures;
+        const auto touched = map.pickTerrainPoint(finger);
+        const double pitchBefore = pitch();
+        map.setGestureInProgress(true);
+        map.anchorCenterOnTerrain();
+        ScreenCoordinate at = finger;
+        for (int i = 0; i < steps; ++i) {
+            at = {at.x + step.x, at.y + step.y};
+            if (!touched || !map.panHoldingTerrainPoint(*touched, at)) {
+                map.moveBy(step);
+            }
+            render(1);
+            if (touched) {
+                measures.touchedGround = true;
+                measures.touchedDrift = std::max(measures.touchedDrift, pixelsBetween(onScreen(*touched), at));
+            }
+            measures.pitchChange = std::max(measures.pitchChange, std::abs(pitch() - pitchBefore));
+            measureClearance(measures);
+        }
+        map.setGestureInProgress(false);
+        render(2);
+        return measures;
+    }
+
+    double eyeHeight() const {
+        const auto eye = map.getFreeCameraOptions().getLocation();
+        return eye ? eye->altitude - groundAt(eye->location) : 0;
+    }
+
+    // 285 TNV-004C the fling MLNMapView starts as such a pan ends: metres the eye travels.
+    double flingHolding(const ScreenCoordinate& finger, const ScreenCoordinate& velocity) {
+        const auto touched = map.pickTerrainPoint(finger);
+        map.setGestureInProgress(true);
+        map.anchorCenterOnTerrain();
+        map.setGestureInProgress(false);
+        const auto before = map.getFreeCameraOptions().getLocation();
+        if (!touched || !map.flingHoldingTerrainPoint(*touched, finger, velocity)) {
+            map.moveBy({velocity.x * decelerationRate / 4, velocity.y * decelerationRate / 4});
+        }
+        render(1);
+        const auto after = map.getFreeCameraOptions().getLocation();
+        return metresBetween(before->location, after->location);
     }
 
     // The fling MLNMapView starts as a pan ends: metres the centre travels.
@@ -489,4 +537,128 @@ TEST(TerrainGestures, BaselineTilt) {
         report("tilt", relief, 30, measures);
         EXPECT_TRUE(finite(measures));
     }
+}
+
+namespace {
+
+// Every pitch the map allows, as the plan's "Done when" asks.
+constexpr std::array<double, 9> everyPitch{0, 15, 30, 45, 60, 70, 75, 80, 85};
+
+void panHoldsTheGround(Relief relief) {
+    for (const double pitch : everyPitch) {
+        for (const double down : {0.3, 0.7}) {
+            for (const ScreenCoordinate step : {ScreenCoordinate{0, 6}, ScreenCoordinate{6, 0}}) {
+                GestureTest test(relief, looking(pitch, 12.5, 3000));
+                const ScreenCoordinate finger{test.centre().x, test.frontend.getSize().height * down};
+                const Measures measures = test.panHolding(finger, step, 15);
+                report(step.x > 0 ? "pan →" : "pan ↓", relief, pitch, measures);
+                EXPECT_TRUE(finite(measures));
+                EXPECT_LT(measures.pitchChange, 0.01) << pitch;
+                if (measures.touchedGround) {
+                    EXPECT_LE(measures.touchedDrift, 2.0) << reliefName(relief) << " pitch " << pitch << " at " << down;
+                }
+            }
+        }
+    }
+}
+
+} // namespace
+
+// 285 TNV-004C a panned point on the terrain below the horizon stays within 2 px of the finger.
+TEST(TerrainGestures, PanHoldsTheGroundOnTheCone) {
+    panHoldsTheGround(Relief::Cone);
+}
+
+// 285 TNV-004C the same at a cliff.
+TEST(TerrainGestures, PanHoldsTheGroundAtTheCliff) {
+    panHoldsTheGround(Relief::Cliff);
+}
+
+// 285 TNV-004C the same in a valley.
+TEST(TerrainGestures, PanHoldsTheGroundInTheValley) {
+    panHoldsTheGround(Relief::Valley);
+}
+
+// 285 TNV-004C a pan starting in the sky has no ground to hold, and pans as before.
+TEST(TerrainGestures, PanFromTheSkyPansAsBefore) {
+    GestureTest test(Relief::Cone, looking(85, 13, 6000));
+    const ScreenCoordinate sky{test.centre().x, 0};
+    ASSERT_FALSE(test.map.pickTerrainPoint(sky));
+    const LatLng before = *test.map.getCameraOptions().center;
+    const Measures measures = test.panHolding(sky, {0, 6}, 5);
+    EXPECT_FALSE(measures.touchedGround);
+    EXPECT_GT(metresBetween(before, *test.map.getCameraOptions().center), 0);
+}
+
+// 285 TNV-004C a point the finger drags above the horizon cannot follow it: refused, unmoved.
+TEST(TerrainGestures, PanRefusesAPixelAboveTheHeld) {
+    GestureTest test(Relief::Cone, looking(80, 13, 6000));
+    const auto held = test.map.pickTerrainPoint({test.centre().x, test.frontend.getSize().height * 0.9});
+    ASSERT_TRUE(held);
+    const auto camera = test.map.getCameraOptions();
+    EXPECT_FALSE(test.map.panHoldingTerrainPoint(*held, {test.centre().x, 0}));
+    EXPECT_NEAR(test.map.getCameraOptions().center->latitude(), camera.center->latitude(), 1e-12);
+}
+
+// 285 TNV-004C a fling covers no more ground than the same flick on a flat map seen from the
+// same height above the ground; with no speed there is no fling.
+TEST(TerrainGestures, FlingCoversNoMoreThanAFlatMap) {
+    const ScreenCoordinate flick{0, 1500};
+    GestureTest flat(Relief::Flat, looking(0, 12.5));
+    const double flatHeight = flat.eyeHeight();
+    const double onFlat = flat.flingHolding(flat.centre(), flick) / flatHeight;
+    ASSERT_GT(onFlat, 0);
+    EXPECT_FALSE(flat.map.flingHoldingTerrainPoint(*flat.map.pickTerrainPoint(flat.centre()), flat.centre(), {0, 0}));
+    for (const Relief relief : {Relief::Cone, Relief::Cliff, Relief::Valley}) {
+        for (const double pitch : everyPitch) {
+            GestureTest test(relief, looking(pitch, 12.5, 3000));
+            const double height = test.eyeHeight();
+            const ScreenCoordinate finger{test.centre().x, test.frontend.getSize().height * 0.6};
+            const double tilted = test.flingHolding(finger, flick) / height;
+            std::printf("TNV fling %-6s pitch %2.0f: %5.2f eye heights, %4.2f times the flat map's %5.2f\n",
+                        reliefName(relief),
+                        pitch,
+                        tilted,
+                        tilted / onFlat,
+                        onFlat);
+            EXPECT_GT(tilted, 0) << reliefName(relief) << " pitch " << pitch;
+            EXPECT_LE(tilted, onFlat * 1.01) << reliefName(relief) << " pitch " << pitch;
+        }
+    }
+}
+
+// 285 TNV-004C a flick faster than GL JS's cap goes no farther than one at the cap.
+TEST(TerrainGestures, FlingIsCapped) {
+    GestureTest slow(Relief::Flat, looking(0, 12.5));
+    GestureTest fast(Relief::Flat, looking(0, 12.5));
+    const double atCap = slow.flingHolding(slow.centre(), {0, 1400 / 0.3});
+    const double past = fast.flingHolding(fast.centre(), {0, 20000});
+    EXPECT_GT(atCap, 0);
+    EXPECT_NEAR(past, atCap, atCap * 0.01);
+}
+
+// 285 TNV-004C a fling goes the way the finger went: down the screen takes the eye north.
+TEST(TerrainGestures, FlingGoesTheWayTheFingerWent) {
+    GestureTest down(Relief::Cone, looking(60, 12.5, 3000));
+    const auto before = down.map.getFreeCameraOptions().getLocation();
+    const ScreenCoordinate finger{down.centre().x, down.frontend.getSize().height * 0.6};
+    down.flingHolding(finger, {0, 1500});
+    EXPECT_GT(down.map.getFreeCameraOptions().getLocation()->location.latitude(), before->location.latitude());
+
+    GestureTest right(Relief::Cone, looking(60, 12.5, 3000));
+    right.flingHolding(finger, {1500, 0});
+    EXPECT_LT(right.map.getFreeCameraOptions().getLocation()->location.longitude(), before->location.longitude());
+}
+
+// 285 TNV-004C a finger that jumps half the screen in a frame moves the ground at most a tenth
+// of the view, measured at the ground's scale under the finger.
+TEST(TerrainGestures, PanCapsAFrameAtATenthOfTheView) {
+    GestureTest test(Relief::Cone, looking(45, 12.5, 3000));
+    const ScreenCoordinate finger{test.centre().x, test.centre().y};
+    const auto held = test.map.pickTerrainPoint(finger);
+    ASSERT_TRUE(held);
+    ASSERT_TRUE(test.map.panHoldingTerrainPoint(*held, {finger.x, finger.y + 200}));
+    const double moved = test.onScreen(*held).y - finger.y;
+    EXPECT_GT(moved, 10);
+    EXPECT_LE(moved, 0.1 * test.frontend.getSize().height + 1);
 }
