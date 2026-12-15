@@ -779,6 +779,8 @@ double clearanceNearEye(const GestureTest& test, double reach) {
 TEST(TerrainGestures, SteepGesturesKeepTheEyeClearAhead) {
     for (const Relief relief : {Relief::Cone, Relief::Cliff}) {
         GestureTest test(relief, looking(85, 13, 1500));
+        test.map.setCenterClampedToGround(true); // as MLNMapView sets it with terrain
+        test.render(2);
         double worst = std::numeric_limits<double>::infinity();
         test.map.setGestureInProgress(true);
         test.map.anchorCenterOnTerrain();
@@ -794,13 +796,15 @@ TEST(TerrainGestures, SteepGesturesKeepTheEyeClearAhead) {
         test.map.setGestureInProgress(false);
         test.render(2);
         std::printf("TNV clear  %-6s pitch   85: eye over the ground ahead %8.1f m\n", reliefName(relief), worst);
-        EXPECT_GE(worst, 0.0) << reliefName(relief);
+        EXPECT_GE(worst, 9.9) << reliefName(relief) << ": within the 10 m clearance";
     }
 }
 
 // 287 TNV-006C a fling up the slope stops at the clearance instead of going through.
 TEST(TerrainGestures, FlingUpTheSlopeKeepsTheEyeClear) {
     GestureTest test(Relief::Cone, looking(80, 13, 3000));
+    test.map.setCenterClampedToGround(true); // as MLNMapView sets it with terrain
+    test.render(2);
     double worst = std::numeric_limits<double>::infinity();
     for (int i = 0; i < 6; ++i) {
         test.flingHolding({test.centre().x, test.frontend.getSize().height * 0.7}, {0, 3000});
@@ -808,12 +812,14 @@ TEST(TerrainGestures, FlingUpTheSlopeKeepsTheEyeClear) {
         worst = std::min(worst, clearanceNearEye(test, 20));
     }
     std::printf("TNV clear  fling  pitch   80: eye over the ground ahead %8.1f m\n", worst);
-    EXPECT_GE(worst, 0.0);
+    EXPECT_GE(worst, 9.9) << "within the 10 m clearance";
 }
 
 // 287 TNV-006C with no terrain the clearance leaves the camera alone.
 TEST(TerrainGestures, ClearanceWithoutTerrainLeavesTheCamera) {
     GestureTest test(Relief::Cone, looking(60, 13, 3000));
+    test.map.setCenterClampedToGround(true); // as MLNMapView sets it with terrain
+    test.render(2);
     test.map.getStyle().setTerrain(nullptr);
     test.render(2);
     test.map.setGestureInProgress(true);
