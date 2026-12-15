@@ -287,12 +287,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                                                 // a still camera sends no update, so its time stands still
                                                 Clock::now(),
                                                 drapeRest);
-        const auto sides = drapeSides(*terrain,
-                                      demTileIDs,
-                                      state,
-                                      updateParameters->terrainLoadMode,
-                                      updateParameters->drapeTexelShare,
-                                      moving);
+        const auto sides = drapeSides(
+            *terrain, demTileIDs, state, updateParameters->terrainLoadMode, updateParameters->drapeTexelShare, moving);
         uint8_t nearestZoom = 0;
         for (const auto& id : demTileIDs) {
             nearestZoom = std::max(nearestZoom, id.canonical.z);
@@ -947,8 +943,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // budget deferred any new tile, so deferred drapes/tiles catch up progressively even
         // after the interaction stops.
         renderTreeParameters.needsRepaint || drapeWorkDeferred || drapeGrowthHeldBack ||
-            !drapesHalvedForMotion.empty() ||
-            context.newTileBuildWasDeferred() || terrainCoverPending || drawWaitedOnCompile,
+            !drapesHalvedForMotion.empty() || context.newTileBuildWasDeferred() || terrainCoverPending ||
+            drawWaitedOnCompile,
         renderTreeParameters.placementChanged,
         std::move(stats));
 
