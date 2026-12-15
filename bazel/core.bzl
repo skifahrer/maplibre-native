@@ -724,6 +724,7 @@ MLN_CORE_HEADERS = [
     "include/mln/map/mode.hpp",
     "include/mln/map/projection_mode.hpp",
     "include/mln/map/rendered_feature_properties.hpp",
+    "include/mln/map/terrain_point.hpp",
     "include/mln/math/angles.hpp",
     "include/mln/math/clamp.hpp",
     "include/mln/math/log2.hpp",

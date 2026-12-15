@@ -301,6 +301,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/map/map.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/mode.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/projection_mode.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/map/terrain_point.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/math/angles.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/math/clamp.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/math/log2.hpp

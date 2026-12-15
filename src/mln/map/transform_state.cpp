@@ -888,6 +888,18 @@ TileCoordinate TransformState::screenCoordinateToTileCoordinate(const ScreenCoor
     return {.p = {p.x, p.y}, .z = static_cast<double>(atZoom)};
 }
 
+bool TransformState::screenRayDescends(const ScreenCoordinate& point) const {
+    if (size.isEmpty()) {
+        return false;
+    }
+    const double flippedY = size.height - point.y;
+    vec4 coord0;
+    vec4 coord1;
+    matrix::transformMat4(coord0, vec4{{point.x, flippedY, 0, 1}}, getInvertedMatrix());
+    matrix::transformMat4(coord1, vec4{{point.x, flippedY, 1, 1}}, getInvertedMatrix());
+    return coord0[2] / coord0[3] > coord1[2] / coord1[3];
+}
+
 LatLng TransformState::screenCoordinateToLatLng(const ScreenCoordinate& point, LatLng::WrapMode wrapMode) const {
     auto coord = screenCoordinateToTileCoordinate(point, 0);
     return Projection::unproject(coord.p, 1. / util::tileSize_D, wrapMode);
