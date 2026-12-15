@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/tile/tile_id.hpp>
+#include <mln/util/chrono.hpp>
 #include <mln/util/hash.hpp>
 
 #include <algorithm>
@@ -136,6 +137,38 @@ inline bool rationDrapeGrowth(std::vector<DrapeGrowth>& drapes, std::size_t budg
     }
     return heldAny;
 }
+
+/// FTR-003C The side a drape takes while the camera moves: half the wanted side, in whole steps.
+inline uint32_t movingDrapeSide(uint32_t wanted, uint32_t step) {
+    if (step == 0) {
+        return wanted;
+    }
+    const uint32_t half = (wanted / 2 + step - 1) / step * step;
+    return std::clamp(half, std::min(step, wanted), wanted);
+}
+
+/// FTR-003C Whether the camera moved within the last `rest`, read once a frame.
+class CameraMotion {
+public:
+    /// The camera as centre latitude and longitude, zoom, pitch and bearing.
+    using Camera = std::array<double, 5>;
+
+    bool moving(const Camera& camera, TimePoint now, Duration rest) {
+        if (!last) {
+            // the first frame shows where the map opened, not a move
+            last = camera;
+            movedAt = now - rest;
+        } else if (camera != *last) {
+            last = camera;
+            movedAt = now;
+        }
+        return now - movedAt < rest;
+    }
+
+private:
+    std::optional<Camera> last;
+    TimePoint movedAt{};
+};
 
 /// Whether the style revision of a draped layer group differs between what a drape target would
 /// render now and what it baked. A revision of 0 means the group has none or covers nothing there,
