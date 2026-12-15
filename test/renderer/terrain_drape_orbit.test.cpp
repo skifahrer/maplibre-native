@@ -245,3 +245,19 @@ TEST(TerrainDrapeOrbit, HalvingIsTheMapsAndOffByDefault) {
     map.setDrapesHalvedWhileMoving(false);
     EXPECT_FALSE(map.getDrapesHalvedWhileMoving());
 }
+
+// 289 FTR-004C making drapes from their children is the map's to set, and off by default
+TEST(TerrainDrapeOrbit, DrapesFromChildrenAreTheMapsAndOffByDefault) {
+    util::RunLoop loop;
+    HeadlessFrontend frontend{{64, 64}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions()),
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    EXPECT_FALSE(map.getDrapesFromChildrenWhileMoving());
+    map.setDrapesFromChildrenWhileMoving(true);
+    EXPECT_TRUE(map.getDrapesFromChildrenWhileMoving());
+    EXPECT_FALSE(map.getDrapesHalvedWhileMoving()) << "the two settings are one";
+    map.setDrapesFromChildrenWhileMoving(false);
+    EXPECT_FALSE(map.getDrapesFromChildrenWhileMoving());
+}
