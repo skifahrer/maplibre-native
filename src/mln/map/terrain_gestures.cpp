@@ -262,7 +262,8 @@ std::optional<Map::Impl::PivotView> Map::Impl::cameraSeeing(const TerrainPoint& 
         const LatLng target = fromWorld(eyeAfter + forward * (sight * std::sin(pitch) / metres));
         const double zoom = now.getZoom() +
                             std::log2(now.getCameraToCenterDistance() *
-                                      Projection::getMetersPerPixelAtLatitude(target.latitude(), now.getZoom()) / sight);
+                                      Projection::getMetersPerPixelAtLatitude(target.latitude(), now.getZoom()) /
+                                      sight);
         trial.jumpTo(CameraOptions().withCenter(target).withZoom(zoom).withCenterAltitude(pivot.elevation));
         if (std::abs(trial.getZoom() - zoom) > 1e-9 || !sameCentre(trial.getLatLng(LatLng::Unwrapped), target)) {
             return std::nullopt; // the zoom limits, the bounds or the constrain mode cut it short
