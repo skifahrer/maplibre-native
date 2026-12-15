@@ -200,6 +200,7 @@ MLN_CORE_SOURCE = [
     "src/mln/map/map_options.cpp",
     "src/mln/map/map_projection.cpp",
     "src/mln/map/rendered_feature_properties.cpp",
+    "src/mln/map/terrain_gestures.cpp",
     "src/mln/map/transform.cpp",
     "src/mln/map/transform.hpp",
     "src/mln/map/transform_state.cpp",

@@ -214,7 +214,33 @@ public:
     bool setCenterAltitudeKeepingView(double altitudeMeters);
     bool setPitchKeepingEye(double pitchDegrees);
     bool setBearingKeepingEye(double bearingDegrees);
-    bool setBearingAroundNearPoint(double bearingDegrees, double reachPerEyeHeight);
+    /// Where `pixel`'s ray meets the plane at `elevation`; nullopt where it heads above it.
+    std::optional<LatLng> groundUnderPixel(const TransformState&,
+                                           const ScreenCoordinate& pixel,
+                                           double elevation) const;
+    /// The point at the height its ground now has, where the elevation index covers it.
+    TerrainPoint onTheGround(const TerrainPoint&) const;
+    bool panHoldingTerrainPoint(const TerrainPoint&, const ScreenCoordinate& pixel);
+    bool flingHoldingTerrainPoint(const TerrainPoint&, const ScreenCoordinate& pixel, const ScreenCoordinate& velocity);
+    std::optional<TerrainPoint> pickGesturePivot(const ScreenCoordinate& midpoint) const;
+    /// How near the eye may come to the terrain: eyeClearanceMeters, or the near plane past it.
+    double clearanceMeters() const;
+    /// Metres from the eye to the point, NaN without a camera.
+    double eyeDistanceTo(const TerrainPoint&) const;
+    struct PivotView {
+        CameraOptions camera;
+        LatLngAltitude eye;
+    };
+    /// The camera turned by `turn` that sees `pivot` at `pixel`, `distance` metres from its
+    /// eye, its centre on the pivot's height; nullopt where the limits or the horizon refuse it.
+    std::optional<PivotView> cameraSeeing(const TerrainPoint& pivot,
+                                          const ScreenCoordinate& pixel,
+                                          double distance,
+                                          const CameraOptions& turn) const;
+    void takePivotView(const PivotView&);
+    bool turnAroundTerrainPoint(const TerrainPoint&, const ScreenCoordinate& pixel, double bearingDegrees);
+    bool zoomAroundTerrainPoint(const TerrainPoint&, const ScreenCoordinate& pixel, double factor);
+    bool pitchAroundTerrainPoint(const TerrainPoint&, const ScreenCoordinate& pixel, double pitchDegrees);
     /// Turns round the point `pivotAhead` pixels ahead of the eye along the old bearing.
     bool turnAround(double bearingDegrees, double pivotAhead);
     /// Past this pitch the line of sight runs along or above the ground: the centre no longer

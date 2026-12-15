@@ -1,0 +1,332 @@
+#include <mln/map/map_impl.hpp>
+#include <mln/math/wrap.hpp>
+#include <mln/renderer/terrain_elevation_index.hpp>
+#include <mln/style/style_impl.hpp>
+#include <mln/util/constants.hpp>
+#include <mln/util/projection.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace mln {
+
+namespace {
+
+// Normalized Mercator, 0 to 1 across the world, the unit the eye's position is in.
+Point<double> world(const LatLng& at) {
+    return Projection::project(at, 1.0) / util::tileSize_D;
+}
+
+LatLng fromWorld(const Point<double>& at) {
+    return Projection::unproject(at * util::tileSize_D, 1.0);
+}
+
+double metresPerWorld(double latitude) {
+    return util::M2PI * util::EARTH_RADIUS_M * std::cos(util::deg2rad(latitude));
+}
+
+// The shortest way from `from` to `to`, across the antimeridian where that is shorter.
+Point<double> worldStep(const LatLng& from, const LatLng& to) {
+    Point<double> step = world(to) - world(from);
+    step.x = util::wrap(step.x, -0.5, 0.5);
+    return step;
+}
+
+ScreenCoordinate flippedY(const TransformState& state, const ScreenCoordinate& pixel) {
+    return {pixel.x, state.getSize().height - pixel.y};
+}
+
+bool sameCentre(const LatLng& a, const LatLng& b) {
+    return std::abs(a.latitude() - b.latitude()) < 1e-9 &&
+           std::abs(util::wrap(a.longitude() - b.longitude(), -180.0, 180.0)) < 1e-9;
+}
+
+// GL JS's pan inertia (handler_inertia.ts): px/s, px/s², and the share of the speed kept.
+constexpr double flingLinearity = 0.3;
+constexpr double flingMaxSpeed = 1400.0;
+constexpr double flingDeceleration = 2500.0;
+// Cesium's maximumMovementRatio: the share of the window a frame's move may take.
+constexpr double panFrameShare = 0.1;
+
+} // namespace
+
+std::optional<LatLng> Map::Impl::groundUnderPixel(const TransformState& state,
+                                                  const ScreenCoordinate& pixel,
+                                                  double elevation) const {
+    const ScreenCoordinate flipped = flippedY(state, pixel);
+    const auto eye = state.getFreeCameraOptions().getLocation();
+    if (!eye || eye->altitude <= elevation || !state.screenRayDescends(flipped)) {
+        return std::nullopt;
+    }
+    return state.screenCoordinateToLatLng(flipped, elevation, LatLng::Unwrapped);
+}
+
+TerrainPoint Map::Impl::onTheGround(const TerrainPoint& point) const {
+    // Relief grown since the pick moves the point with its ground; within the march's
+    // tolerance on a steep face the picked height is the one the finger saw
+    constexpr double pickTolerance = 2.0;
+    if (terrainElevationIndex) {
+        if (const auto elevation = terrainElevationIndex->getElevation(point.latLng);
+            elevation && std::abs(*elevation - point.elevation) > pickTolerance) {
+            return {.latLng = point.latLng, .elevation = *elevation};
+        }
+    }
+    return point;
+}
+
+bool Map::Impl::panHoldingTerrainPoint(const TerrainPoint& held, const ScreenCoordinate& pixel) {
+    const TerrainPoint point = onTheGround(held);
+    const TransformState& state = transform.getState();
+    // A tenth of the view, at the ground scale under the finger: past it the finger flew
+    double frameLimit = std::numeric_limits<double>::infinity();
+    const auto here = groundUnderPixel(state, pixel, point.elevation);
+    const auto below = groundUnderPixel(state, {pixel.x, pixel.y + 1}, point.elevation);
+    if (here && below) {
+        const Point<double> step = worldStep(*here, *below);
+        frameLimit = panFrameShare * std::max(state.getSize().width, state.getSize().height) *
+                     std::hypot(step.x, step.y) * metresPerWorld(point.latLng.latitude());
+    }
+
+    Transform trial(state);
+    std::optional<CameraOptions> moved;
+    // The renderer's heights are metres at the centre's latitude, so a move refines in passes.
+    for (int pass = 0; pass < 3; ++pass) {
+        const TransformState& now = trial.getState();
+        const auto under = groundUnderPixel(now, pixel, point.elevation);
+        if (!under) {
+            return false;
+        }
+        Point<double> shift = worldStep(*under, point.latLng);
+        const double metres = std::hypot(shift.x, shift.y) * metresPerWorld(point.latLng.latitude());
+        const bool capped = pass == 0 && metres > frameLimit;
+        if (capped) {
+            shift = shift * (frameLimit / metres);
+        }
+        if (metres < 0.01) {
+            break;
+        }
+        const LatLng centre = now.getLatLng(LatLng::Unwrapped);
+        const LatLng target = fromWorld(world(centre) + shift);
+        const double before = Projection::getMetersPerPixelAtLatitude(centre.latitude(), now.getZoom());
+        const double after = Projection::getMetersPerPixelAtLatitude(target.latitude(), now.getZoom());
+        const auto camera = CameraOptions().withCenter(target).withCenterAltitude(now.getCenterAltitude() / before *
+                                                                                  after);
+        trial.jumpTo(camera);
+        if (!sameCentre(trial.getLatLng(LatLng::Unwrapped), target)) {
+            return false; // the bounds or the constrain mode cut it short
+        }
+        moved = trial.getCameraOptions(std::nullopt);
+        if (capped) {
+            break;
+        }
+    }
+    if (!moved) {
+        return true; // already under the finger
+    }
+    transform.jumpTo(
+        CameraOptions().withCenter(moved->center).withCenterAltitude(trial.getState().getCenterAltitude()));
+    return true;
+}
+
+bool Map::Impl::flingHoldingTerrainPoint(const TerrainPoint& held,
+                                         const ScreenCoordinate& pixel,
+                                         const ScreenCoordinate& velocity) {
+    const TerrainPoint point = onTheGround(held);
+    const double speedIn = std::hypot(velocity.x, velocity.y);
+    const double speed = std::min(speedIn * flingLinearity, flingMaxSpeed);
+    if (!(speed > 0)) {
+        return false;
+    }
+    const double seconds = speed / (flingDeceleration * flingLinearity);
+    const double pixels = speed * seconds / 2;
+    const ScreenCoordinate along{velocity.x / speedIn, velocity.y / speedIn};
+
+    const TransformState& state = transform.getState();
+    const auto eye = state.getFreeCameraOptions().getLocation();
+    if (!eye) {
+        return false;
+    }
+    // A flat map seen from the eye's height covers this much ground per pixel under it.
+    double ground = point.elevation;
+    if (terrainElevationIndex) {
+        ground = terrainElevationIndex->getElevation(eye->location).value_or(ground);
+    }
+    const double eyeHeight = eye->altitude - ground;
+    if (!(eyeHeight > 0)) {
+        return false;
+    }
+    double perPixel = eyeHeight / state.getCameraToCenterDistance();
+
+    // Along the ground the finger held; where the next pixel looks past it, the flat map's way.
+    const LatLng centre = state.getLatLng(LatLng::Unwrapped);
+    const double bearing = -state.getBearing(); // the state turns the other way
+    Point<double> heading{along.x * std::cos(bearing) - along.y * std::sin(bearing),
+                          along.x * std::sin(bearing) + along.y * std::cos(bearing)};
+    const auto from = groundUnderPixel(state, pixel, point.elevation);
+    const auto to = groundUnderPixel(state, {pixel.x + along.x, pixel.y + along.y}, point.elevation);
+    if (from && to) {
+        const Point<double> step = worldStep(*from, *to);
+        const double length = std::hypot(step.x, step.y);
+        if (length > 0) {
+            heading = step / length;
+            perPixel = std::min(perPixel, length * metresPerWorld(point.latLng.latitude()));
+        }
+    }
+    const double metres = pixels * perPixel;
+    const LatLng target = fromWorld(world(centre) - heading * (metres / metresPerWorld(centre.latitude())));
+
+    AnimationOptions animation(std::chrono::duration_cast<Duration>(std::chrono::duration<double>(seconds)));
+    animation.easing.emplace(0, 0, 0.3, 1);
+    noteCameraSet(true);
+    transform.easeTo(CameraOptions().withCenter(target), animation);
+    return true;
+}
+
+std::optional<TerrainPoint> Map::Impl::pickGesturePivot(const ScreenCoordinate& midpoint) const {
+    if (!terrainElevationIndex || !style->impl->getTerrain()) {
+        return std::nullopt;
+    }
+    const TransformState& state = transform.getState();
+    const auto pick = [&](const ScreenCoordinate& pixel) {
+        return mln::pickTerrainPoint(
+            state,
+            pixel,
+            [&](const LatLng& latLng) { return terrainElevationIndex->getElevation(latLng); },
+            terrainElevationIndex->getMaxElevation());
+    };
+    if (auto under = pick(midpoint)) {
+        return under;
+    }
+    return pick({state.getSize().width / 2.0, state.getSize().height / 2.0});
+}
+
+double Map::Impl::clearanceMeters() const {
+    // The near plane sits a pixel ahead of the eye (TransformState::getProjMatrix)
+    const TransformState& state = transform.getState();
+    return std::max(eyeClearanceMeters,
+                    Projection::getMetersPerPixelAtLatitude(state.getLatLng().latitude(), state.getZoom()));
+}
+
+double Map::Impl::eyeDistanceTo(const TerrainPoint& point) const {
+    const auto eye = transform.getState().getFreeCameraOptions().getLocation();
+    if (!eye) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    const Point<double> run = worldStep(eye->location, point.latLng) * metresPerWorld(point.latLng.latitude());
+    return std::hypot(run.x, run.y, eye->altitude - point.elevation);
+}
+
+std::optional<Map::Impl::PivotView> Map::Impl::cameraSeeing(const TerrainPoint& pivot,
+                                                            const ScreenCoordinate& pixel,
+                                                            double distance,
+                                                            const CameraOptions& turn) const {
+    Transform trial(transform.getState());
+    trial.jumpTo(turn);
+    if (turn.pitch && std::abs(util::rad2deg(trial.getState().getPitch()) - *turn.pitch) > 1e-6) {
+        return std::nullopt; // the pitch limits cut it short
+    }
+    const double metres = metresPerWorld(pivot.latLng.latitude());
+    // The renderer's heights are metres at the centre's latitude, so the move refines in passes.
+    for (int pass = 0; pass < 6; ++pass) {
+        const TransformState& now = trial.getState();
+        const auto eye = now.getFreeCameraOptions().getLocation();
+        const auto under = groundUnderPixel(now, pixel, pivot.elevation);
+        if (!eye || !under) {
+            return std::nullopt;
+        }
+        // The pixel's ray from the eye to the pivot's height, in metres east, south and up
+        const Point<double> run = worldStep(eye->location, *under) * metres;
+        const double drop = eye->altitude - pivot.elevation;
+        const double length = std::hypot(run.x, run.y, drop);
+        const Point<double> toPivot = worldStep(eye->location, pivot.latLng) * metres;
+        // Where the eye goes to see the pivot down that ray at `distance`, from where it is
+        const Point<double> shift = toPivot - run * (distance / length);
+        const double lift = pivot.elevation + drop * distance / length - eye->altitude;
+        if (std::hypot(shift.x, shift.y, lift) < 1e-4 * distance) {
+            break;
+        }
+        // The centre goes on the pivot's height, which the eye is always above, down the line of sight
+        const double pitch = now.getPitch();
+        if (std::cos(pitch) < 0.02) {
+            return std::nullopt;
+        }
+        const double height = eye->altitude + lift - pivot.elevation;
+        const double sight = height / std::cos(pitch);
+        if (!(sight > 0)) {
+            return std::nullopt;
+        }
+        const double bearing = -now.getBearing(); // the state turns the other way
+        const Point<double> forward{std::sin(bearing), -std::cos(bearing)};
+        const Point<double> eyeAfter = world(eye->location) + shift / metres;
+        const LatLng target = fromWorld(eyeAfter + forward * (sight * std::sin(pitch) / metres));
+        const double zoom = now.getZoom() +
+                            std::log2(now.getCameraToCenterDistance() *
+                                      Projection::getMetersPerPixelAtLatitude(target.latitude(), now.getZoom()) /
+                                      sight);
+        trial.jumpTo(CameraOptions().withCenter(target).withZoom(zoom).withCenterAltitude(pivot.elevation));
+        if (std::abs(trial.getZoom() - zoom) > 1e-9 || !sameCentre(trial.getLatLng(LatLng::Unwrapped), target)) {
+            return std::nullopt; // the zoom limits, the bounds or the constrain mode cut it short
+        }
+    }
+    const auto eye = trial.getState().getFreeCameraOptions().getLocation();
+    if (!eye) {
+        return std::nullopt;
+    }
+    return PivotView{.camera = trial.getCameraOptions(std::nullopt), .eye = *eye};
+}
+
+void Map::Impl::takePivotView(const PivotView& view) {
+    transform.jumpTo(view.camera);
+    // The move set the centre's height; the gesture's hold keeps it
+    gesturePivotsOnEye = transform.isGestureInProgress();
+}
+
+bool Map::Impl::turnAroundTerrainPoint(const TerrainPoint& held, const ScreenCoordinate& pixel, double bearingDegrees) {
+    const TerrainPoint pivot = onTheGround(held);
+    const auto view = cameraSeeing(pivot, pixel, eyeDistanceTo(pivot), CameraOptions().withBearing(bearingDegrees));
+    if (!view) {
+        return false;
+    }
+    takePivotView(*view);
+    return true;
+}
+
+bool Map::Impl::zoomAroundTerrainPoint(const TerrainPoint& held, const ScreenCoordinate& pixel, double factor) {
+    if (!(factor > 0) || !std::isfinite(factor)) {
+        return false;
+    }
+    const TerrainPoint pivot = onTheGround(held);
+    const double distance = eyeDistanceTo(pivot);
+    double target = distance / factor;
+    // Zooming in stops at the clearance, or where it already is inside it
+    if (factor > 1) {
+        target = std::max(target, std::min(distance, clearanceMeters()));
+    }
+    const auto view = cameraSeeing(pivot, pixel, target, CameraOptions());
+    if (!view) {
+        return false;
+    }
+    takePivotView(*view);
+    return true;
+}
+
+bool Map::Impl::pitchAroundTerrainPoint(const TerrainPoint& held, const ScreenCoordinate& pixel, double pitchDegrees) {
+    const TerrainPoint pivot = onTheGround(held);
+    const auto view = cameraSeeing(pivot, pixel, eyeDistanceTo(pivot), CameraOptions().withPitch(pitchDegrees));
+    // Orbiting down to the clearance, the head tips back instead, as GL JS lowers into terrain
+    if (view && terrainElevationIndex) {
+        const auto ground = terrainElevationIndex->getElevation(view->eye.location);
+        if (ground && view->eye.altitude < *ground + clearanceMeters() &&
+            pitchDegrees > util::rad2deg(transform.getState().getPitch())) {
+            return setPitchKeepingEye(pitchDegrees);
+        }
+    }
+    if (!view) {
+        return setPitchKeepingEye(pitchDegrees);
+    }
+    takePivotView(*view);
+    return true;
+}
+
+} // namespace mln
