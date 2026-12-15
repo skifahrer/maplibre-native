@@ -115,3 +115,33 @@ TEST_F(DrapePool, AKeptTargetTakenBackAtAnotherSizeCountsAsResized) {
     pool.createRenderTarget(context, a, Color::white(), 128);
     EXPECT_EQ(context.renderingStats().numDrapeTargetsResized, before + 1);
 }
+
+// 289 FTR-004C a tile's four children give their targets, drawn or kept, so a zoom-out can use them
+TEST_F(DrapePool, AParentFindsItsFourChildren) {
+    const UnwrappedTileID parent{13, 4500, 2800};
+    const auto children = parent.children();
+    show({children.begin(), children.end()}, 0);
+    const auto drawn = pool.childTargets(parent);
+    ASSERT_TRUE(drawn.has_value());
+    for (std::size_t i = 0; i < children.size(); ++i) {
+        EXPECT_EQ((*drawn)[i], pool.getRenderTarget(children[i])) << "child " << i;
+    }
+
+    // the zoom-out: the parent comes in and its children leave the cover, kept
+    show({parent}, 4 * tile);
+    ASSERT_EQ(pool.keptCount(), 4u);
+    const auto kept = pool.childTargets(parent);
+    ASSERT_TRUE(kept.has_value()) << "kept children were not found";
+    for (std::size_t i = 0; i < children.size(); ++i) {
+        EXPECT_EQ((*kept)[i], (*drawn)[i]) << "child " << i << " is another target";
+    }
+}
+
+// 289 FTR-004C three children are not a parent's drape: the fourth quarter would be empty
+TEST_F(DrapePool, AMissingChildGivesNone) {
+    const UnwrappedTileID parent{13, 4500, 2800};
+    const auto children = parent.children();
+    show({children[0], children[1], children[2]}, 0);
+    EXPECT_FALSE(pool.childTargets(parent).has_value());
+    EXPECT_FALSE(pool.childTargets(children[0]).has_value()) << "a tile without children found some";
+}
