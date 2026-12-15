@@ -586,21 +586,6 @@ bool Map::Impl::setBearingKeepingEye(double bearingDegrees) {
     return turnAround(bearingDegrees, 0.0);
 }
 
-bool Map::Impl::setBearingAroundNearPoint(double bearingDegrees, double reachPerEyeHeight) {
-    if (std::isnan(terrainEyeElevation)) {
-        return false;
-    }
-    const TransformState& state = transform.getState();
-    const double metresPerPixel = Projection::getMetersPerPixelAtLatitude(state.getLatLng().latitude(),
-                                                                          state.getZoom());
-    const double distance = state.getCameraToCenterDistance();
-    const double eyeHeight = state.getCenterAltitude() + distance * metresPerPixel * std::cos(state.getPitch()) -
-                             terrainEyeElevation;
-    const double ahead = distance * std::sin(state.getPitch());
-    const double reach = std::max(0.0, reachPerEyeHeight * eyeHeight / metresPerPixel);
-    return turnAround(bearingDegrees, std::min(ahead, reach));
-}
-
 bool Map::Impl::turnAround(double bearingDegrees, double pivotAhead) {
     const TransformState& state = transform.getState();
     const CameraOptions camera = transform.getCameraOptions(std::nullopt);

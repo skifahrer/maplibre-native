@@ -359,12 +359,23 @@ public:
     /// changing nothing, when the zoom limits, the bounds or the constrain mode would cut it short.
     bool setBearingKeepingEye(double bearingDegrees);
 
-    /// Turns to `bearingDegrees` round a point on the line of sight no farther ahead, on the
-    /// ground, than `reachPerEyeHeight` times the eye's height over the terrain under it, nor
-    /// than the centre: low over the ground the camera circles near, high up it circles wide.
-    /// Returns false, changing nothing, before the renderer has reported the ground under the
-    /// eye, or when the zoom limits, the bounds or the constrain mode would cut the turn short.
-    bool setBearingAroundNearPoint(double bearingDegrees, double reachPerEyeHeight);
+    /// The point a two-finger gesture turns, zooms and tilts round, picked once as the fingers
+    /// land: the terrain under their midpoint, else under the screen centre. Nullopt over the
+    /// sky, where a turn goes round the eye (setBearingKeepingEye).
+    std::optional<TerrainPoint> pickGesturePivot(const ScreenCoordinate& midpoint) const;
+
+    /// Turns to `bearingDegrees` round `pivot`, which stays at `pixel` and as far from the eye.
+    /// False, changing nothing, where the limits or the horizon refuse it.
+    bool turnAroundTerrainPoint(const TerrainPoint& pivot, const ScreenCoordinate& pixel, double bearingDegrees);
+
+    /// Moves the eye toward `pivot` until it is `factor` times nearer (farther, below 1), the
+    /// pivot staying at `pixel`. Zooming in stops at the clearance instead of going through.
+    bool zoomAroundTerrainPoint(const TerrainPoint& pivot, const ScreenCoordinate& pixel, double factor);
+
+    /// Tilts to `pitchDegrees` orbiting `pivot`, which stays at `pixel` and as far from the eye.
+    /// Where the orbit would bring the eye within the clearance of the ground, the eye stays and
+    /// the head tips back instead (setPitchKeepingEye).
+    bool pitchAroundTerrainPoint(const TerrainPoint& pivot, const ScreenCoordinate& pixel, double pitchDegrees);
 
     /// Pans so `point`, picked under the finger as it landed (pickTerrainPoint), lies under
     /// `pixel`: the camera slides level and the ground touched stays under the finger. A call

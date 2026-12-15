@@ -828,9 +828,35 @@ bool Map::setBearingKeepingEye(double bearingDegrees) {
     return moved;
 }
 
-bool Map::setBearingAroundNearPoint(double bearingDegrees, double reachPerEyeHeight) {
+std::optional<TerrainPoint> Map::pickGesturePivot(const ScreenCoordinate& midpoint) const {
+    return impl->pickGesturePivot(midpoint);
+}
+
+bool Map::turnAroundTerrainPoint(const TerrainPoint& pivot, const ScreenCoordinate& pixel, double bearingDegrees) {
     impl->settleCenterAwaitingSeaLevel();
-    const bool moved = impl->setBearingAroundNearPoint(bearingDegrees, reachPerEyeHeight);
+    const bool moved = impl->turnAroundTerrainPoint(pivot, pixel, bearingDegrees);
+    if (moved) {
+        impl->noteCameraSet();
+        impl->cameraMutated = true;
+    }
+    impl->onUpdate();
+    return moved;
+}
+
+bool Map::zoomAroundTerrainPoint(const TerrainPoint& pivot, const ScreenCoordinate& pixel, double factor) {
+    impl->settleCenterAwaitingSeaLevel();
+    const bool moved = impl->zoomAroundTerrainPoint(pivot, pixel, factor);
+    if (moved) {
+        impl->noteCameraSet();
+        impl->cameraMutated = true;
+    }
+    impl->onUpdate();
+    return moved;
+}
+
+bool Map::pitchAroundTerrainPoint(const TerrainPoint& pivot, const ScreenCoordinate& pixel, double pitchDegrees) {
+    impl->settleCenterAwaitingSeaLevel();
+    const bool moved = impl->pitchAroundTerrainPoint(pivot, pixel, pitchDegrees);
     if (moved) {
         impl->noteCameraSet();
         impl->cameraMutated = true;
