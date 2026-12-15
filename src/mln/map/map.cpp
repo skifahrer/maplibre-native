@@ -552,7 +552,29 @@ ScreenCoordinate Map::pixelForLatLngOnTerrain(const LatLng& latLng) const {
     return pixelForLatLng(latLng);
 }
 
-LatLng Map::latLngForPixelOnTerrain(const ScreenCoordinate& pixel) const {
+namespace {
+
+// The highest pixel below `pixel` in its column whose view ray meets the ground: a ray into the sky
+// unprojects onto the eye, so a tap there answers the horizon under it.
+ScreenCoordinate groundBelow(const TransformState& state, const ScreenCoordinate& pixel) {
+    const double height = state.getSize().height;
+    const auto descends = [&](double y) { return state.screenRayDescends({pixel.x, height - y}); };
+    if (descends(pixel.y) || !descends(height - 1.0)) {
+        return pixel;
+    }
+    double sky = pixel.y;
+    double ground = height - 1.0;
+    for (int i = 0; i < 24 && ground - sky > 0.5; ++i) {
+        const double mid = 0.5 * (sky + ground);
+        (descends(mid) ? ground : sky) = mid;
+    }
+    return {pixel.x, std::min(height - 1.0, ground + 1.0)};
+}
+
+} // namespace
+
+LatLng Map::latLngForPixelOnTerrain(const ScreenCoordinate& tapped) const {
+    const ScreenCoordinate pixel = groundBelow(impl->transform.getState(), tapped);
     if (const auto& index = impl->terrainElevationIndex) {
         if (const auto surface = pickTerrainSurface(
                 impl->transform.getState(),

@@ -379,17 +379,23 @@ TEST(TerrainGestures, PickHoldsTheHeight) {
     }
 }
 
-// 282 TNV-003C a pixel in the sky is a miss; the old pick answers ground by the eye.
+// 282 TNV-003C a pixel in the sky is a miss
+// 288 TNV-009C and a tap there answers the horizon under it, never ground by the eye
 TEST(TerrainGestures, PickMissesTheSky) {
     GestureTest test(Relief::Cone, looking(80, 13, 6000));
     ASSERT_GT(test.pitch(), 79);
     const ScreenCoordinate sky{test.centre().x, 0};
     EXPECT_FALSE(test.map.pickTerrainPoint(sky));
 
-    const LatLng old = test.map.latLngForPixelOnTerrain(sky);
+    const LatLng tapped = test.map.latLngForPixelOnTerrain(sky);
     const auto eye = test.map.getFreeCameraOptions().getLocation();
     ASSERT_TRUE(eye);
-    std::printf("TNV pick sky: the old pick lands %.0f m from the eye\n", metresBetween(old, eye->location));
+    const LatLng middle = test.map.latLngForPixelOnTerrain(test.centre());
+    std::printf("TNV pick sky: a tap lands %.0f m from the eye, the middle %.0f m\n",
+                metresBetween(tapped, eye->location), metresBetween(middle, eye->location));
+    EXPECT_GT(metresBetween(tapped, eye->location), metresBetween(middle, eye->location))
+        << "a tap on the sky found ground nearer than the view's middle";
+    EXPECT_GT(tapped.latitude(), eye->location.latitude()) << "the camera looks north: the horizon is ahead";
 
     // The ground below the horizon still picks
     EXPECT_TRUE(test.map.pickTerrainPoint({test.centre().x, test.frontend.getSize().height - 1.0}));
