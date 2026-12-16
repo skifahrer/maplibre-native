@@ -11,16 +11,22 @@ private final class ScriptedTurn: UIRotationGestureRecognizer {
         set { scripted = newValue }
     }
 
-    override var numberOfTouches: Int { 2 }
+    override var numberOfTouches: Int {
+        2
+    }
 
-    override func location(in _: UIView?) -> CGPoint { at }
+    override func location(in _: UIView?) -> CGPoint {
+        at
+    }
 }
 
 final class TurnKeepsItsPivotTests: TerrainMapTestCase {
-    // 286 TNV-005C, 138 and 182 bugs: tilted, a turn swung the camera round ground far off.
-    // Now it turns round the ground between the fingers, at every pitch.
+    /// 286 TNV-005C, 138 and 182 bugs: tilted, a turn swung the camera round ground far off.
+    /// Now it turns round the ground between the fingers, at every pitch.
     func testATiltedTurnKeepsTheGroundBetweenTheFingers() throws {
         try loadMap()
+        // 286 riki-test maps stop at 60° unless told otherwise
+        mapView.maximumPitch = 85
         for pitch: CGFloat in [0, 45, 70, 80] {
             tilt(pitch)
             waitUntilFullyRendered()
@@ -43,7 +49,7 @@ final class TurnKeepsItsPivotTests: TerrainMapTestCase {
         }
     }
 
-    // 286 TNV-005C the switches for the old turn are gone; a turn still turns.
+    /// 286 TNV-005C the switches for the old turn are gone; a turn still turns.
     func testATurnTurns() throws {
         try loadMap()
         tilt(60)
