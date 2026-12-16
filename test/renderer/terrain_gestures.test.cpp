@@ -21,6 +21,8 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 using namespace mln;
 
@@ -119,9 +121,6 @@ const char* terrainStyle = R"STYLE({
 })STYLE";
 
 // What the app sets on MLNMapView, and MLNMapView's own constants (MLNMapView.mm).
-constexpr double fingerAnchorPitch = 60.0;
-constexpr double eyePivotPitch = 84.0;
-constexpr double pivotReachPerEyeHeight = 1.0;
 constexpr double zoomRate = 0.6;
 constexpr double decelerationRate = 0.998;
 
@@ -143,6 +142,7 @@ struct Measures {
     double pitchChange = 0;  // degrees of pitch the fingers did not ask for
     double clearanceUnder = std::numeric_limits<double>::infinity(); // m, eye over the ground below it
     double clearanceAhead = std::numeric_limits<double>::infinity(); // m, line of sight over ground, 300 m
+    double eyeToGround = std::numeric_limits<double>::infinity();    // m, eye to the nearest terrain
     bool touchedGround = false;
 };
 
@@ -168,6 +168,8 @@ struct GestureTest {
             return res;
         };
         map.setBounds(BoundOptions().withMaxPitch(85.0));
+        // 287 TNV-006C as the app has it in 3D
+        map.setCenterClampedToGround(true);
         map.getStyle().loadJSON(terrainStyle);
         map.jumpTo(camera);
         render(6);
@@ -199,6 +201,16 @@ struct GestureTest {
             return;
         }
         measures.clearanceUnder = std::min(measures.clearanceUnder, eye->altitude - groundAt(eye->location));
+        // 287 TNV-006C the nearest terrain in any direction, 40 m round the eye
+        const double cosLatitude = std::cos(util::deg2rad(eye->location.latitude()));
+        for (double north = -40; north <= 40; north += 2) {
+            for (double east = -40; east <= 40; east += 2) {
+                const LatLng at{eye->location.latitude() + north / metresPerDegree,
+                                eye->location.longitude() + east / (metresPerDegree * cosLatitude)};
+                measures.eyeToGround = std::min(measures.eyeToGround,
+                                                std::hypot(north, east, std::max(0.0, eye->altitude - groundAt(at))));
+            }
+        }
         // Along the line of sight to the centre, the first 300 m
         const double centreAltitude = camera.centerAltitude.value_or(0);
         const double run = metresBetween(eye->location, *camera.center);
@@ -297,31 +309,26 @@ struct GestureTest {
         return metresBetween(before, *map.getCameraOptions().center);
     }
 
-    // MLNMapView handleRotateGesture with the app's switches: three ways by pitch.
+    // 286 TNV-005C MLNMapView handleRotateGesture: round the pivot picked as the fingers land,
+    // round the eye over the sky.
     Measures twist(const ScreenCoordinate& midpoint, double degreesPerStep, int steps) {
         Measures measures;
-        const auto touched = map.pickTerrainPoint(midpoint);
-        const auto looked = map.pickTerrainPoint(centre());
         const double pitchBefore = pitch();
-        const ScreenCoordinate anchor = pitchBefore > fingerAnchorPitch ? centre() : midpoint;
         map.setGestureInProgress(true);
         map.anchorCenterOnTerrain();
+        const auto pivot = map.pickGesturePivot(midpoint);
         const double startBearing = bearing();
         for (int i = 1; i <= steps; ++i) {
             const double degrees = startBearing + degreesPerStep * i;
-            const bool turned = pitch() > eyePivotPitch
-                                    ? map.setBearingKeepingEye(degrees)
-                                    : map.setBearingAroundNearPoint(degrees, pivotReachPerEyeHeight);
-            if (!turned) {
-                map.jumpTo(CameraOptions().withBearing(degrees).withAnchor(anchor));
+            if (pivot) {
+                map.turnAroundTerrainPoint(*pivot, midpoint, degrees);
+            } else {
+                map.setBearingKeepingEye(degrees);
             }
             render(1);
-            if (touched) {
+            if (pivot) {
                 measures.touchedGround = true;
-                measures.touchedDrift = std::max(measures.touchedDrift, pixelsBetween(onScreen(*touched), midpoint));
-            }
-            if (looked) {
-                measures.centreSwing = std::max(measures.centreSwing, pixelsBetween(onScreen(*looked), centre()));
+                measures.touchedDrift = std::max(measures.touchedDrift, pixelsBetween(onScreen(*pivot), midpoint));
             }
             measures.pitchChange = std::max(measures.pitchChange, std::abs(pitch() - pitchBefore));
             measureClearance(measures);
@@ -331,22 +338,24 @@ struct GestureTest {
         return measures;
     }
 
-    // MLNMapView handlePinchGesture: the fingers' midpoint up to 60°, the centre past it.
+    // 286 TNV-005C MLNMapView handlePinchGesture: toward the pivot by a share of the distance.
     Measures pinch(const ScreenCoordinate& midpoint, double scale, int steps) {
         Measures measures;
-        const auto touched = map.pickTerrainPoint(midpoint);
         const double pitchBefore = pitch();
-        const ScreenCoordinate anchor = pitchBefore > fingerAnchorPitch ? centre() : midpoint;
         map.setGestureInProgress(true);
         map.anchorCenterOnTerrain();
-        const double startZoom = zoom();
+        const auto pivot = map.pickGesturePivot(midpoint);
         for (int i = 1; i <= steps; ++i) {
-            const double fingers = std::pow(scale, static_cast<double>(i) / steps);
-            map.jumpTo(CameraOptions().withZoom(startZoom + std::log2(fingers) * zoomRate).withAnchor(anchor));
+            const double factor = std::pow(scale, zoomRate / steps);
+            if (pivot) {
+                map.zoomAroundTerrainPoint(*pivot, midpoint, factor);
+            } else {
+                map.jumpTo(CameraOptions().withZoom(zoom() + std::log2(factor)).withAnchor(midpoint));
+            }
             render(1);
-            if (touched) {
+            if (pivot) {
                 measures.touchedGround = true;
-                measures.touchedDrift = std::max(measures.touchedDrift, pixelsBetween(onScreen(*touched), midpoint));
+                measures.touchedDrift = std::max(measures.touchedDrift, pixelsBetween(onScreen(*pivot), midpoint));
             }
             measures.pitchChange = std::max(measures.pitchChange, std::abs(pitch() - pitchBefore));
             measureClearance(measures);
@@ -356,25 +365,30 @@ struct GestureTest {
         return measures;
     }
 
-    // MLNMapView handleTwoFingerDragGesture: round the centre, past 84° round the eye.
-    Measures tilt(double toPitch, int steps) {
+    // 286 TNV-005C MLNMapView handleTwoFingerDragGesture: orbiting the pivot under the fingers,
+    // tipping the head back at the clearance or over the sky. centreSwing holds the pivot's drift
+    // while the eye is well clear of the ground, where it must orbit.
+    Measures tilt(const ScreenCoordinate& fingers, double toPitch, int steps) {
         Measures measures;
-        const auto looked = map.pickTerrainPoint(centre());
         const double from = pitch();
         map.setGestureInProgress(true);
         map.anchorCenterOnTerrain();
+        const auto pivot = map.pickGesturePivot(fingers);
         for (int i = 1; i <= steps; ++i) {
-            const double pitchNew = from + (toPitch - from) * i / steps;
-            const double clamped = std::clamp(pitchNew, 0.0, 85.0);
-            if (std::max(clamped, pitch()) > eyePivotPitch) {
-                map.setPitchKeepingEye(clamped);
+            const double pitchNew = std::clamp(from + (toPitch - from) * i / steps, 0.0, 85.0);
+            if (pivot) {
+                map.pitchAroundTerrainPoint(*pivot, fingers, pitchNew);
             } else {
-                map.jumpTo(CameraOptions().withPitch(pitchNew).withAnchor(centre()));
+                map.setPitchKeepingEye(pitchNew);
             }
             render(1);
-            if (looked) {
+            if (pivot) {
                 measures.touchedGround = true;
-                measures.centreSwing = std::max(measures.centreSwing, pixelsBetween(onScreen(*looked), centre()));
+                const double drift = pixelsBetween(onScreen(*pivot), fingers);
+                if (eyeHeight() > 100) {
+                    measures.centreSwing = std::max(measures.centreSwing, drift);
+                }
+                measures.touchedDrift = std::max(measures.touchedDrift, drift);
             }
             measureClearance(measures);
         }
@@ -387,7 +401,7 @@ struct GestureTest {
 void report(const char* gesture, Relief relief, double pitch, const Measures& m) {
     std::printf(
         "TNV %-6s %-6s pitch %4.0f: touched drift %7.1f px, centre swing %7.1f px, pitch change %5.1f°, "
-        "clearance under %8.1f m, ahead %8.1f m\n",
+        "clearance under %8.1f m, ahead %8.1f m, to the ground %6.1f m\n",
         gesture,
         reliefName(relief),
         pitch,
@@ -395,7 +409,8 @@ void report(const char* gesture, Relief relief, double pitch, const Measures& m)
         m.centreSwing,
         m.pitchChange,
         m.clearanceUnder,
-        m.clearanceAhead);
+        m.clearanceAhead,
+        m.eyeToGround);
 }
 
 CameraOptions looking(double pitch, double zoom, double southOfPeak = 0) {
@@ -509,40 +524,6 @@ TEST(TerrainGestures, BaselineFling) {
                     tilted / onFlat,
                     onFlat);
         EXPECT_GT(tilted, 0);
-    }
-}
-
-// 282 TNV-001C today's twist: how far the fingers' ground and the view's middle swing.
-TEST(TerrainGestures, BaselineTwist) {
-    for (const Relief relief : {Relief::Cone, Relief::Valley}) {
-        for (const double pitch : {45.0, 70.0, 84.5}) {
-            GestureTest test(relief, looking(pitch, 12.5, 3000));
-            const ScreenCoordinate midpoint{test.centre().x, test.frontend.getSize().height * 0.65};
-            const Measures measures = test.twist(midpoint, 3, 10);
-            report("twist", relief, pitch, measures);
-            EXPECT_TRUE(finite(measures));
-        }
-    }
-}
-
-// 282 TNV-001C today's pinch at a cliff: the pivot, and how near the eye comes to rock.
-TEST(TerrainGestures, BaselinePinch) {
-    for (const double pitch : {45.0, 70.0}) {
-        GestureTest test(Relief::Cliff, looking(pitch, 13, 1500));
-        const ScreenCoordinate midpoint{test.centre().x, test.frontend.getSize().height * 0.4};
-        const Measures measures = test.pinch(midpoint, 16, 16);
-        report("pinch", Relief::Cliff, pitch, measures);
-        EXPECT_TRUE(finite(measures));
-    }
-}
-
-// 282 TNV-001C today's tilt: how far the place looked at slides, and the eye over the slope.
-TEST(TerrainGestures, BaselineTilt) {
-    for (const Relief relief : {Relief::Cone, Relief::Cliff}) {
-        GestureTest test(relief, looking(30, 13, 1500));
-        const Measures measures = test.tilt(85, 20);
-        report("tilt", relief, 30, measures);
-        EXPECT_TRUE(finite(measures));
     }
 }
 
@@ -668,4 +649,293 @@ TEST(TerrainGestures, PanCapsAFrameAtATenthOfTheView) {
     const double moved = test.onScreen(*held).y - finger.y;
     EXPECT_GT(moved, 10);
     EXPECT_LE(moved, 0.1 * test.frontend.getSize().height + 1);
+}
+
+namespace {
+
+void twistKeepsThePivot(Relief relief) {
+    for (const double pitch : everyPitch) {
+        for (const double down : {0.4, 0.65}) {
+            GestureTest test(relief, looking(pitch, 12.5, 3000));
+            const ScreenCoordinate midpoint{test.centre().x * 0.8, test.frontend.getSize().height * down};
+            const Measures measures = test.twist(midpoint, 3, 10);
+            report("twist", relief, pitch, measures);
+            EXPECT_TRUE(finite(measures));
+            EXPECT_LT(measures.pitchChange, 0.01) << reliefName(relief) << " pitch " << pitch;
+            if (measures.touchedGround) {
+                EXPECT_LE(measures.touchedDrift, 2.0) << reliefName(relief) << " pitch " << pitch << " at " << down;
+            }
+        }
+    }
+}
+
+void pinchKeepsThePivot(Relief relief) {
+    for (const double pitch : everyPitch) {
+        for (const double scale : {16.0, 1 / 4.0}) {
+            GestureTest test(relief, looking(pitch, 13, 1500));
+            const ScreenCoordinate midpoint{test.centre().x, test.frontend.getSize().height * 0.4};
+            const Measures measures = test.pinch(midpoint, scale, 16);
+            report(scale > 1 ? "pinch+" : "pinch-", relief, pitch, measures);
+            EXPECT_TRUE(finite(measures));
+            EXPECT_LT(measures.pitchChange, 0.01) << reliefName(relief) << " pitch " << pitch;
+            if (measures.touchedGround) {
+                EXPECT_LE(measures.touchedDrift, 2.0) << reliefName(relief) << " pitch " << pitch;
+            }
+        }
+    }
+}
+
+} // namespace
+
+// 286 TNV-005C the pivot of a twist stays within 2 px of the fingers' midpoint, and the pitch stays.
+TEST(TerrainGestures, TwistKeepsThePivotOnTheCone) {
+    twistKeepsThePivot(Relief::Cone);
+}
+
+// 286 TNV-005C the same at a cliff.
+TEST(TerrainGestures, TwistKeepsThePivotAtTheCliff) {
+    twistKeepsThePivot(Relief::Cliff);
+}
+
+// 286 TNV-005C the same in a valley.
+TEST(TerrainGestures, TwistKeepsThePivotInTheValley) {
+    twistKeepsThePivot(Relief::Valley);
+}
+
+// 286 TNV-005C the pivot of a pinch, in and out, stays within 2 px of the fingers' midpoint.
+TEST(TerrainGestures, PinchKeepsThePivotOnTheCone) {
+    pinchKeepsThePivot(Relief::Cone);
+}
+
+// 286 TNV-005C the same at a cliff.
+TEST(TerrainGestures, PinchKeepsThePivotAtTheCliff) {
+    pinchKeepsThePivot(Relief::Cliff);
+}
+
+// 286 TNV-005C the same in a valley.
+TEST(TerrainGestures, PinchKeepsThePivotInTheValley) {
+    pinchKeepsThePivot(Relief::Valley);
+}
+
+// 286 TNV-005C a pinch far past the ground stops at the clearance, the pivot still in place;
+// 287 TNV-006C clear of the cliff face round the eye too, not only of the pivot.
+TEST(TerrainGestures, PinchStopsAtTheClearance) {
+    for (const double pitch : {0.0, 45.0, 80.0}) {
+        GestureTest test(Relief::Cliff, looking(pitch, 13, 1500));
+        const ScreenCoordinate midpoint{test.centre().x, test.frontend.getSize().height * 0.6};
+        const auto pivot = test.map.pickGesturePivot(midpoint);
+        ASSERT_TRUE(pivot) << pitch;
+        for (int i = 0; i < 40; ++i) {
+            test.map.zoomAroundTerrainPoint(*pivot, midpoint, 4);
+        }
+        EXPECT_LE(pixelsBetween(test.onScreen(*pivot), midpoint), 2.0) << pitch;
+        test.render(1);
+        const auto eye = test.map.getFreeCameraOptions().getLocation();
+        const double distance = std::hypot(metresBetween(eye->location, pivot->latLng),
+                                           eye->altitude - pivot->elevation);
+        EXPECT_GE(distance, 9.9) << pitch;
+        EXPECT_LT(distance, 100) << pitch;
+        Measures measures;
+        test.measureClearance(measures);
+        EXPECT_GE(measures.eyeToGround, 9.5) << pitch;
+    }
+}
+
+// 286 TNV-005C no factor, or a factor of nothing, leaves the camera alone.
+TEST(TerrainGestures, PinchRefusesABrokenFactor) {
+    GestureTest test(Relief::Cone, looking(45, 12.5, 3000));
+    const auto pivot = test.map.pickGesturePivot(test.centre());
+    ASSERT_TRUE(pivot);
+    for (const double factor : {0.0, -2.0, std::numeric_limits<double>::infinity(), std::nan("")}) {
+        EXPECT_FALSE(test.map.zoomAroundTerrainPoint(*pivot, test.centre(), factor)) << factor;
+    }
+}
+
+// 286 TNV-005C the pivot is the ground under the fingers, else under the centre, else none.
+TEST(TerrainGestures, PivotFallsBackToTheCentreThenToNone) {
+    GestureTest test(Relief::Cone, looking(80, 13, 6000));
+    const ScreenCoordinate sky{test.centre().x, 0};
+    ASSERT_FALSE(test.map.pickTerrainPoint(sky));
+    const auto pivot = test.map.pickGesturePivot(sky);
+    ASSERT_TRUE(pivot);
+    const auto centre = test.map.pickTerrainPoint(test.centre());
+    EXPECT_NEAR(pivot->latLng.latitude(), centre->latLng.latitude(), 1e-9);
+
+    GestureTest flat(Relief::Cone, looking(40, 12.5));
+    flat.map.getStyle().setTerrain(nullptr);
+    flat.render(2);
+    EXPECT_FALSE(flat.map.pickGesturePivot(flat.centre()));
+}
+
+// 286 TNV-005C a tilt orbits the pivot under the fingers, and at the clearance looks up instead.
+TEST(TerrainGestures, TiltOrbitsThePivot) {
+    for (const Relief relief : {Relief::Cone, Relief::Cliff, Relief::Valley}) {
+        GestureTest test(relief, looking(30, 13, 1500));
+        const ScreenCoordinate fingers{test.centre().x, test.frontend.getSize().height * 0.6};
+        const Measures measures = test.tilt(fingers, 85, 20);
+        report("tilt", relief, 30, measures);
+        EXPECT_TRUE(measures.touchedGround);
+        EXPECT_LE(measures.centreSwing, 2.0) << reliefName(relief);
+        EXPECT_NEAR(test.pitch(), 85, 0.5) << reliefName(relief);
+    }
+}
+
+namespace {
+
+// 287 TNV-006C the clearance the map keeps: 10 m, a little under it for the harness's 2 m grid.
+constexpr double keptClear = 9.5;
+
+void eyeKeepsClear(Relief relief) {
+    for (const double pitch : everyPitch) {
+        const auto start = [&] {
+            return looking(pitch, 13, 1500);
+        };
+        std::vector<std::pair<const char*, Measures>> all;
+        {
+            GestureTest test(relief, start());
+            all.emplace_back("pan",
+                             test.panHolding({test.centre().x, test.frontend.getSize().height * 0.7}, {0, 8}, 15));
+        }
+        {
+            GestureTest test(relief, start());
+            all.emplace_back("twist", test.twist({test.centre().x, test.frontend.getSize().height * 0.65}, 6, 15));
+        }
+        {
+            GestureTest test(relief, start());
+            all.emplace_back("pinch+", test.pinch({test.centre().x, test.frontend.getSize().height * 0.4}, 4096, 24));
+        }
+        {
+            GestureTest test(relief, start());
+            all.emplace_back("tilt", test.tilt({test.centre().x, test.frontend.getSize().height * 0.6}, 85, 12));
+        }
+        {
+            GestureTest test(relief, start());
+            Measures measures;
+            test.flingHolding({test.centre().x, test.frontend.getSize().height * 0.6}, {0, 20000});
+            test.measureClearance(measures);
+            all.emplace_back("fling", measures);
+        }
+        {
+            // 282 TNV-001C a camera set straight to the pitch, its centre at sea level
+            GestureTest test(relief, start());
+            Measures measures;
+            test.measureClearance(measures);
+            all.emplace_back("jump", measures);
+        }
+        for (const auto& [gesture, measures] : all) {
+            report(gesture, relief, pitch, measures);
+            EXPECT_GE(measures.eyeToGround, keptClear) << gesture << " " << reliefName(relief) << " pitch " << pitch;
+        }
+    }
+}
+
+// 287 TNV-006C the eye's height over the ground under it and ahead of it, out to `reach` metres.
+double clearanceNearEye(const GestureTest& test, double reach) {
+    const auto eye = test.map.getFreeCameraOptions().getLocation();
+    if (!eye) {
+        return -std::numeric_limits<double>::infinity();
+    }
+    const double heading = util::deg2rad(test.bearing());
+    double lowest = eye->altitude - test.groundAt(eye->location);
+    for (double along = 1; along <= reach; along += 1) {
+        const LatLng at{
+            eye->location.latitude() + along * std::cos(heading) / metresPerDegree,
+            eye->location.longitude() +
+                along * std::sin(heading) / (metresPerDegree * std::cos(util::deg2rad(eye->location.latitude())))};
+        lowest = std::min(lowest, eye->altitude - test.groundAt(at));
+    }
+    return lowest;
+}
+
+} // namespace
+
+// 287 TNV-006C the eye never comes within the clearance of the terrain, a fling into a slope
+// included, whatever the gesture and the pitch.
+TEST(TerrainGestures, EyeKeepsClearOfTheCone) {
+    eyeKeepsClear(Relief::Cone);
+}
+
+// 287 TNV-006C the same at a cliff.
+TEST(TerrainGestures, EyeKeepsClearOfTheCliff) {
+    eyeKeepsClear(Relief::Cliff);
+}
+
+// 287 TNV-006C the same in a valley.
+TEST(TerrainGestures, EyeKeepsClearOfTheValley) {
+    eyeKeepsClear(Relief::Valley);
+}
+
+// 287 TNV-006C a camera the app sets into the ground comes out at the clearance, not far above.
+TEST(TerrainGestures, ACameraSetIntoTheGroundRisesToTheClearance) {
+    GestureTest test(Relief::Cone, looking(85, 13, 6000));
+    Measures measures;
+    test.measureClearance(measures);
+    EXPECT_GE(measures.eyeToGround, keptClear);
+    EXPECT_LT(measures.clearanceUnder, 40);
+}
+
+// 287 TNV-006C with the clamp off the map leaves the camera where the app put it.
+TEST(TerrainGestures, WithoutTheClampTheEyeIsLeftAlone) {
+    GestureTest test(Relief::Cone, looking(40, 12.5));
+    test.map.setCenterClampedToGround(false);
+    test.map.jumpTo(looking(85, 13, 6000).withCenterAltitude(0));
+    test.render(2);
+    Measures measures;
+    test.measureClearance(measures);
+    EXPECT_LT(measures.clearanceUnder, 0);
+}
+
+// 287 TNV-006C at 85° a pinch and a pan up the slope keep the eye clear of the ground ahead.
+TEST(TerrainGestures, SteepGesturesKeepTheEyeClearAhead) {
+    for (const Relief relief : {Relief::Cone, Relief::Cliff}) {
+        GestureTest test(relief, looking(85, 13, 1500));
+        test.map.setCenterClampedToGround(true); // as MLNMapView sets it with terrain
+        test.render(2);
+        double worst = std::numeric_limits<double>::infinity();
+        test.map.setGestureInProgress(true);
+        test.map.anchorCenterOnTerrain();
+        const auto pivot = test.map.pickGesturePivot(test.centre());
+        for (int i = 0; i < 30; ++i) {
+            if (pivot) {
+                test.map.zoomAroundTerrainPoint(*pivot, test.centre(), 1.5);
+            }
+            test.map.moveBy({0, 6});
+            test.render(1);
+            worst = std::min(worst, clearanceNearEye(test, 20));
+        }
+        test.map.setGestureInProgress(false);
+        test.render(2);
+        std::printf("TNV clear  %-6s pitch   85: eye over the ground ahead %8.1f m\n", reliefName(relief), worst);
+        EXPECT_GE(worst, 9.9) << reliefName(relief) << ": within the 10 m clearance";
+    }
+}
+
+// 287 TNV-006C a fling up the slope stops at the clearance instead of going through.
+TEST(TerrainGestures, FlingUpTheSlopeKeepsTheEyeClear) {
+    GestureTest test(Relief::Cone, looking(80, 13, 3000));
+    test.map.setCenterClampedToGround(true); // as MLNMapView sets it with terrain
+    test.render(2);
+    double worst = std::numeric_limits<double>::infinity();
+    for (int i = 0; i < 6; ++i) {
+        test.flingHolding({test.centre().x, test.frontend.getSize().height * 0.7}, {0, 3000});
+        test.render(3);
+        worst = std::min(worst, clearanceNearEye(test, 20));
+    }
+    std::printf("TNV clear  fling  pitch   80: eye over the ground ahead %8.1f m\n", worst);
+    EXPECT_GE(worst, 9.9) << "within the 10 m clearance";
+}
+
+// 287 TNV-006C with no terrain the clearance leaves the camera alone.
+TEST(TerrainGestures, ClearanceWithoutTerrainLeavesTheCamera) {
+    GestureTest test(Relief::Cone, looking(60, 13, 3000));
+    test.map.setCenterClampedToGround(true); // as MLNMapView sets it with terrain
+    test.render(2);
+    test.map.getStyle().setTerrain(nullptr);
+    test.render(2);
+    test.map.setGestureInProgress(true);
+    const double before = test.map.getCameraOptions().centerAltitude.value_or(0);
+    test.map.moveBy({0, 4});
+    test.render(1);
+    EXPECT_NEAR(test.map.getCameraOptions().centerAltitude.value_or(0), before, 0.5);
+    test.map.setGestureInProgress(false);
 }

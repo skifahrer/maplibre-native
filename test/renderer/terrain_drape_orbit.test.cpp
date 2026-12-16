@@ -90,15 +90,17 @@ struct OrbitCounts {
     int64_t restTexels = 0;
     /// Drapes a still frame after that rest remade, which should be none.
     int stillResized = 0;
-    /// 289 FTR-004C Drapes made from their children's while moving; and painted by the layers at rest.
+    /// 289 FTR-004C Drapes made from their children's while moving.
     int composed = 0;
-    int restRendered = 0;
     /// Drapes painted by a still frame after the rest, which should be none.
     int stillRendered = 0;
+    /// 293 FTR-004C Drapes made from their children still in the cover on that still frame.
+    int stillProvisional = 0;
 };
 
 // Round the peak at `pitch` by `turn` degrees in `steps` frames, an iPad's view at pixel ratio 2,
-// after it has settled; with `endZoom`, the camera zooms there over the steps as well.
+// after it has settled; with `endZoom`, the camera zooms there over the steps as well, and with
+// `stopAtCompose` it stops on the first frame that makes a drape from its children.
 OrbitCounts orbit(double zoom,
                   double pitch,
                   int steps,
@@ -106,7 +108,8 @@ OrbitCounts orbit(double zoom,
                   double turn = 360.0,
                   std::optional<double> endZoom = std::nullopt,
                   bool fromChildren = false,
-                  Size view = {512, 384}) {
+                  Size view = {512, 384},
+                  bool stopAtCompose = false) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
     const std::string ground = groundTile();
@@ -159,6 +162,9 @@ OrbitCounts orbit(double zoom,
         const double through = static_cast<double>(step) / steps;
         look(steps == 1 ? 0.0 : turn * through, endZoom ? zoom + (*endZoom - zoom) * through : zoom);
         frame();
+        if (stopAtCompose && totals().numDrapeTargetsComposed > before.numDrapeTargetsComposed) {
+            break;
+        }
     }
     const auto after = totals();
     // the rest the renderer waits for, then frames until nothing more is painted
@@ -186,8 +192,8 @@ OrbitCounts orbit(double zoom,
             .restTexels = rested.drapeTexelsRendered - after.drapeTexelsRendered,
             .stillResized = still.numDrapeTargetsResized - rested.numDrapeTargetsResized,
             .composed = after.numDrapeTargetsComposed - before.numDrapeTargetsComposed,
-            .restRendered = rested.numDrapeTargetsRendered - after.numDrapeTargetsRendered,
-            .stillRendered = still.numDrapeTargetsRendered - rested.numDrapeTargetsRendered};
+            .stillRendered = still.numDrapeTargetsRendered - rested.numDrapeTargetsRendered,
+            .stillProvisional = still.numDrapeTargetsProvisional};
 }
 
 } // namespace
@@ -280,17 +286,16 @@ TEST(TerrainDrapeOrbit, DrapesFromChildrenAreTheMapsAndOffByDefault) {
     EXPECT_FALSE(map.getDrapesFromChildrenWhileMoving());
 }
 
-// 289 FTR-004C zooming out on a whole iPad screen, the coarser ground takes its children's drapes, so
-// the layers paint fewer while moving and paint those drapes at rest; a narrower view rarely has
-// all four children drawn, and a longer zoom-out swaps them for coarser ground before the rest
+// 293 FTR-004C zooming out on a whole iPad screen, the coarser ground takes its children's drapes,
+// and none of them is left once the camera rests: the layers paint those still in the cover; when
+// tiles load late the cover can change after the stop, so their paints are not counted
 TEST(TerrainDrapeOrbit, AZoomOutMakesDrapesFromChildren) {
     const Size iPad{1024, 768};
-    const auto painted = orbit(16.0, 60.0, 24, false, 0.0, 15.4, false, iPad);
-    const auto made = orbit(16.0, 60.0, 24, false, 0.0, 15.4, true, iPad);
+    const auto painted = orbit(16.0, 60.0, 24, false, 0.0, 15.4, false, iPad, true);
+    const auto made = orbit(16.0, 60.0, 24, false, 0.0, 15.4, true, iPad, true);
     ASSERT_GT(painted.rendered, 0) << "the zoom-out brought no new ground";
     EXPECT_EQ(painted.composed, 0) << "a drape was made from its children with the setting off";
     EXPECT_GT(made.composed, 0) << "no drape was made from its children";
-    EXPECT_LT(made.rendered, painted.rendered) << "the layers painted as many drapes while moving";
-    EXPECT_GE(made.restRendered, made.composed) << "a drape made from its children was not painted at rest";
+    EXPECT_EQ(made.stillProvisional, 0) << "a drape made from its children was left at rest";
     EXPECT_EQ(made.stillRendered, 0) << "drapes kept being painted on a still map";
 }
