@@ -3547,6 +3547,14 @@ static void *windowScreenContext = &windowScreenContext;
   return _mbglMap->getDrapesFromChildrenWhileMoving();
 }
 
+- (void)setMakesDrapesAheadAtRest:(BOOL)makesDrapesAheadAtRest {
+  _mbglMap->setDrapesAheadAtRest(makesDrapesAheadAtRest);
+}
+
+- (BOOL)makesDrapesAheadAtRest {
+  return _mbglMap->getDrapesAheadAtRest();
+}
+
 - (void)setDrapeTexelShare:(double)drapeTexelShare {
   _mbglMap->setDrapeTexelShare(drapeTexelShare);
 }

@@ -279,15 +279,15 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         terrain->prepareSource(orchestrator);
         const std::set<UnwrappedTileID> demTileIDs = terrain->computeMeshCover(state, updateParameters);
         const bool fromChildren = updateParameters->drapesFromChildrenWhileMoving;
-        const bool cameraMoving = (updateParameters->drapesHalvedWhileMoving || fromChildren) &&
-                                  cameraMotion.moving({state.getLatLng().latitude(),
-                                                       state.getLatLng().longitude(),
-                                                       state.getZoom(),
-                                                       state.getPitch(),
-                                                       state.getBearing()},
-                                                      // a still camera sends no update, so its time stands still
-                                                      Clock::now(),
-                                                      drapeRest);
+        const bool aheadAtRest = updateParameters->drapesAheadAtRest;
+        const terrain::CameraMotion::Camera camera{state.getLatLng().latitude(),
+                                                   state.getLatLng().longitude(),
+                                                   state.getZoom(),
+                                                   state.getPitch(),
+                                                   state.getBearing()};
+        const bool cameraMoving = (updateParameters->drapesHalvedWhileMoving || fromChildren || aheadAtRest) &&
+                                  // a still camera sends no update, so its time stands still
+                                  cameraMotion.moving(camera, Clock::now(), drapeRest);
         const bool moving = updateParameters->drapesHalvedWhileMoving && cameraMoving;
         const auto sides = drapeSides(
             *terrain, demTileIDs, state, updateParameters->terrainLoadMode, updateParameters->drapeTexelShare, moving);
@@ -296,6 +296,19 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             nearestZoom = std::max(nearestZoom, id.canonical.z);
         }
         std::size_t coverTexels = 0;
+        // 290 FTR-005C at rest, the ground a turn either way brings in, worked out once a rest; kept
+        // through the next move, which they are there for, not left to the pool's small reserve
+        drapesAheadPending = aheadAtRest && cameraMoving;
+        if (!aheadAtRest) {
+            drapesAhead.clear();
+            drapesAheadViews.clear();
+            drapesAheadFor.reset();
+        } else if (!cameraMoving && (drapesAheadFor != camera || drapesAheadRechecks > 0)) {
+            drapesAheadViews = viewsAhead(state);
+            drapesAhead = groundAhead(*terrain, drapesAheadViews, updateParameters, demTileIDs);
+            drapesAheadFor = camera;
+            drapesAheadRechecks = std::max(0, drapesAheadRechecks - 1);
+        }
         drapesProvisional = false;
         int provisionalCount = 0;
         for (const auto& id : demTileIDs) {
@@ -314,16 +327,39 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                 }
             }
             target->holdProvisional(cameraMoving);
+            target->holdAhead(false);
             provisionalCount += target->isProvisional() ? 1 : 0;
             texturePool.getRenderTarget(id)->setFar(
                 isFarDrape(id.canonical.z, nearestZoom, farDrapeLevels(updateParameters->farDrapeLevels)));
             coverTexels += std::size_t{sides.at(id)} * sides.at(id);
         }
+        // 290 FTR-005C each drape ahead takes the side of the cover's drapes at its zoom
+        std::map<uint8_t, uint32_t> sideAtZoom;
+        for (const auto& [id, side] : sides) {
+            sideAtZoom[id.canonical.z] = std::max(sideAtZoom[id.canonical.z], side);
+        }
+        std::set<UnwrappedTileID> drapedTiles = demTileIDs;
+        for (const auto& id : drapesAhead) {
+            if (demTileIDs.contains(id)) {
+                continue;
+            }
+            if (texturePool.sideOf(id) == 0) {
+                context.renderingStats().numDrapeTargetsAhead++;
+            }
+            const auto side = sideAtZoom.contains(id.canonical.z) ? sideAtZoom.at(id.canonical.z) : 0;
+            texturePool.createRenderTarget(context, id, renderTreeParameters.backgroundColor, side);
+            const auto target = texturePool.getRenderTarget(id);
+            // Its sources change as the turn loads them; painted once it is in view
+            target->holdAhead(cameraMoving);
+            target->setFar(isFarDrape(id.canonical.z, nearestZoom, farDrapeLevels(updateParameters->farDrapeLevels)));
+            coverTexels += std::size_t{side} * side;
+            drapedTiles.insert(id);
+        }
         // Targets leaving the cover stay in a reserve, so turning back finds them drawn
         const std::size_t texelBudget = drapeTexelBudget(updateParameters->terrainLoadMode,
                                                          updateParameters->drapeTexelShare);
         context.renderingStats().numDrapeTargetsFreed += static_cast<int>(
-            texturePool.removeStaleRenderTargets(demTileIDs, keptDrapeTexels(texelBudget, coverTexels)));
+            texturePool.removeStaleRenderTargets(drapedTiles, keptDrapeTexels(texelBudget, coverTexels)));
         frameDrapeTargetCount = demTileIDs.size();
         drapesProvisional = provisionalCount > 0;
         context.renderingStats().numDrapeTargetsProvisional = provisionalCount;
@@ -331,8 +367,15 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         terrain->setFrameMeshCover(demTileIDs);
         // ...and to the DEM source, which loads the levels the mesh is drawn at.
         orchestrator.setTerrainMeshCover({demTileIDs.begin(), demTileIDs.end()});
+        // 290 FTR-005C and the sources load the ground ahead, which the drapes ahead are painted from
+        orchestrator.setGroundAhead({drapesAhead.begin(), drapesAhead.end()}, drapesAheadViews);
     } else {
         orchestrator.setTerrainMeshCover({});
+        orchestrator.setGroundAhead({}, {});
+        drapesAhead.clear();
+        drapesAheadViews.clear();
+        drapesAheadFor.reset();
+        drapesAheadPending = false;
         drapesHeldBack.clear();
         drapeGrowthHeldBack = false;
         drapesHalvedForMotion.clear();
@@ -966,11 +1009,15 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // budget deferred any new tile, so deferred drapes/tiles catch up progressively even
         // after the interaction stops.
         renderTreeParameters.needsRepaint || drapeWorkDeferred || drapeGrowthHeldBack ||
-            !drapesHalvedForMotion.empty() || drapesProvisional || context.newTileBuildWasDeferred() ||
-            terrainCoverPending || drawWaitedOnCompile,
+            !drapesHalvedForMotion.empty() || drapesProvisional || drapesAheadPending ||
+            context.newTileBuildWasDeferred() || terrainCoverPending || drawWaitedOnCompile,
         renderTreeParameters.placementChanged,
         std::move(stats));
 
+    // 290 FTR-005C the ground loading at rest raises the mesh cover a turn brings in
+    if (!renderTreeParameters.loaded) {
+        drapesAheadRechecks = 2;
+    }
     if (!renderTreeParameters.loaded) {
         renderState = RenderState::Partial;
     } else if (renderState != RenderState::Fully) {
@@ -980,6 +1027,33 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
     frameCount += 1;
     MLN_END_FRAME();
+}
+
+std::vector<TransformState> Renderer::Impl::viewsAhead(const TransformState& state) {
+    std::vector<TransformState> views;
+    for (int step = 1; step <= drapesAheadSteps; ++step) {
+        const double turn = drapesAheadTurn * step / drapesAheadSteps;
+        for (const double sign : {-1.0, 1.0}) {
+            views.push_back(state);
+            views.back().setBearing(state.getBearing() + sign * turn);
+        }
+    }
+    return views;
+}
+
+std::set<UnwrappedTileID> Renderer::Impl::groundAhead(const RenderTerrain& terrain,
+                                                      const std::vector<TransformState>& views,
+                                                      const std::shared_ptr<UpdateParameters>& updateParameters,
+                                                      const std::set<UnwrappedTileID>& cover) {
+    std::set<UnwrappedTileID> ahead;
+    for (const auto& view : views) {
+        for (const auto& id : terrain.computeMeshCover(view, updateParameters)) {
+            if (!cover.contains(id)) {
+                ahead.insert(id);
+            }
+        }
+    }
+    return ahead;
 }
 
 std::map<UnwrappedTileID, uint32_t> Renderer::Impl::drapeSides(const RenderTerrain& terrain,

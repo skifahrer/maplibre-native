@@ -96,6 +96,8 @@ struct OrbitCounts {
     int stillRendered = 0;
     /// 293 FTR-004C Drapes made from their children still in the cover on that still frame.
     int stillProvisional = 0;
+    /// 290 FTR-005C Drapes made at rest, before the orbit, for ground a turn would bring in.
+    int ahead = 0;
 };
 
 // Round the peak at `pitch` by `turn` degrees in `steps` frames, an iPad's view at pixel ratio 2,
@@ -109,7 +111,8 @@ OrbitCounts orbit(double zoom,
                   std::optional<double> endZoom = std::nullopt,
                   bool fromChildren = false,
                   Size view = {512, 384},
-                  bool stopAtCompose = false) {
+                  bool stopAtCompose = false,
+                  bool ahead = false) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
     const std::string ground = groundTile();
@@ -131,6 +134,7 @@ OrbitCounts orbit(double zoom,
     map.getStyle().loadJSON(orbitStyle);
     map.setDrapesHalvedWhileMoving(halved);
     map.setDrapesFromChildrenWhileMoving(fromChildren);
+    map.setDrapesAheadAtRest(ahead);
     const auto look = [&](double bearing, double at) {
         map.jumpTo(
             CameraOptions().withCenter(LatLng{peakLat, peakLon}).withZoom(at).withPitch(pitch).withBearing(bearing));
@@ -156,6 +160,17 @@ OrbitCounts orbit(double zoom,
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
         const bool loaded = totals().numDrapeTargetsRendered > 0;
         quiet = loaded && totals().numDrapeTargetsRendered == painted ? quiet + 1 : 0;
+    }
+    // 290 FTR-005C the drapes ahead are made once the camera has rested
+    if (ahead) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(350));
+        const auto stop = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        for (int quiet = 0; quiet < 40 && std::chrono::steady_clock::now() < stop;) {
+            const auto painted = totals().numDrapeTargetsRendered;
+            frame();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            quiet = totals().numDrapeTargetsRendered == painted ? quiet + 1 : 0;
+        }
     }
     const auto before = totals();
     for (int step = 1; step <= steps; ++step) {
@@ -193,7 +208,8 @@ OrbitCounts orbit(double zoom,
             .stillResized = still.numDrapeTargetsResized - rested.numDrapeTargetsResized,
             .composed = after.numDrapeTargetsComposed - before.numDrapeTargetsComposed,
             .stillRendered = still.numDrapeTargetsRendered - rested.numDrapeTargetsRendered,
-            .stillProvisional = still.numDrapeTargetsProvisional};
+            .stillProvisional = still.numDrapeTargetsProvisional,
+            .ahead = before.numDrapeTargetsAhead};
 }
 
 } // namespace
@@ -298,4 +314,32 @@ TEST(TerrainDrapeOrbit, AZoomOutMakesDrapesFromChildren) {
     EXPECT_GT(made.composed, 0) << "no drape was made from its children";
     EXPECT_EQ(made.stillProvisional, 0) << "a drape made from its children was left at rest";
     EXPECT_EQ(made.stillRendered, 0) << "drapes kept being painted on a still map";
+}
+
+// 290 FTR-005C at rest the ground a turn either way would bring in has its drapes made, so a turn
+// within that reach makes and paints fewer drapes as it goes
+TEST(TerrainDrapeOrbit, ATurnFindsDrapesMadeAtRest) {
+    const auto plain = orbit(15.0, 60.0, 12, false, 25.0, std::nullopt, false, {1024, 768});
+    const auto ahead = orbit(15.0, 60.0, 12, false, 25.0, std::nullopt, false, {1024, 768}, false, true);
+    ASSERT_GT(plain.made, 0) << "the turn brought in no new ground";
+    EXPECT_EQ(plain.ahead, 0) << "drapes were made ahead with the setting off";
+    EXPECT_GT(ahead.ahead, 0) << "no drape was made ahead at rest";
+    EXPECT_LT(ahead.made, plain.made) << "the turn made as many drapes with them made ahead";
+    EXPECT_LT(ahead.rendered, plain.rendered) << "the turn painted as many drapes with them made ahead";
+}
+
+// 290 FTR-005C
+TEST(TerrainDrapeOrbit, DrapesAheadAreTheMapsAndOffByDefault) {
+    util::RunLoop loop;
+    HeadlessFrontend frontend{{64, 64}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions()),
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    EXPECT_FALSE(map.getDrapesAheadAtRest());
+    map.setDrapesAheadAtRest(true);
+    EXPECT_TRUE(map.getDrapesAheadAtRest());
+    EXPECT_FALSE(map.getDrapesFromChildrenWhileMoving()) << "the settings are one";
+    map.setDrapesAheadAtRest(false);
+    EXPECT_FALSE(map.getDrapesAheadAtRest());
 }
