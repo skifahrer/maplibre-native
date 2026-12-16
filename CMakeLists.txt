@@ -214,6 +214,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/terrain_elevation_index.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/dem_elevation_provider.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/texture_pool.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/drape_compose.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/background_layer_tweaker.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/background_layer_tweaker.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/circle_layer_tweaker.cpp
@@ -301,6 +302,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/map/map.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/mode.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/projection_mode.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/map/terrain_point.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/math/angles.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/math/clamp.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/math/log2.hpp
@@ -583,6 +585,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/map/map_options.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/map_projection.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/rendered_feature_properties.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/map/terrain_gestures.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/transform.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/transform.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/transform_state.cpp

@@ -552,7 +552,31 @@ ScreenCoordinate Map::pixelForLatLngOnTerrain(const LatLng& latLng) const {
     return pixelForLatLng(latLng);
 }
 
-LatLng Map::latLngForPixelOnTerrain(const ScreenCoordinate& pixel) const {
+namespace {
+
+// The highest pixel below `pixel` in its column whose view ray meets the ground: a ray into the sky
+// unprojects onto the eye, so a tap there answers the horizon under it.
+ScreenCoordinate groundBelow(const TransformState& state, const ScreenCoordinate& pixel) {
+    const double height = state.getSize().height;
+    const auto descends = [&](double y) {
+        return state.screenRayDescends({pixel.x, height - y});
+    };
+    if (descends(pixel.y) || !descends(height - 1.0)) {
+        return pixel;
+    }
+    double sky = pixel.y;
+    double ground = height - 1.0;
+    for (int i = 0; i < 24 && ground - sky > 0.5; ++i) {
+        const double mid = 0.5 * (sky + ground);
+        (descends(mid) ? ground : sky) = mid;
+    }
+    return {pixel.x, std::min(height - 1.0, ground + 1.0)};
+}
+
+} // namespace
+
+LatLng Map::latLngForPixelOnTerrain(const ScreenCoordinate& tapped) const {
+    const ScreenCoordinate pixel = groundBelow(impl->transform.getState(), tapped);
     if (const auto& index = impl->terrainElevationIndex) {
         if (const auto surface = pickTerrainSurface(
                 impl->transform.getState(),
@@ -563,6 +587,18 @@ LatLng Map::latLngForPixelOnTerrain(const ScreenCoordinate& pixel) const {
         }
     }
     return latLngForPixel(pixel);
+}
+
+std::optional<TerrainPoint> Map::pickTerrainPoint(const ScreenCoordinate& pixel) const {
+    const auto& index = impl->terrainElevationIndex;
+    if (!index) {
+        return std::nullopt;
+    }
+    return mln::pickTerrainPoint(
+        impl->transform.getState(),
+        pixel,
+        [&](const LatLng& latLng) { return index->getElevation(latLng); },
+        index->getMaxElevation());
 }
 
 std::vector<ScreenCoordinate> Map::pixelsForLatLngsOnTerrain(const std::vector<LatLng>& latLngs) const {
@@ -759,6 +795,26 @@ uint8_t Map::getFarDrapeLevels() const {
     return impl->farDrapeLevels;
 }
 
+void Map::setDrapesHalvedWhileMoving(bool halved) {
+    if (impl->drapesHalvedWhileMoving == halved) return;
+    impl->drapesHalvedWhileMoving = halved;
+    impl->onUpdate();
+}
+
+bool Map::getDrapesHalvedWhileMoving() const {
+    return impl->drapesHalvedWhileMoving;
+}
+
+void Map::setDrapesFromChildrenWhileMoving(bool fromChildren) {
+    if (impl->drapesFromChildrenWhileMoving == fromChildren) return;
+    impl->drapesFromChildrenWhileMoving = fromChildren;
+    impl->onUpdate();
+}
+
+bool Map::getDrapesFromChildrenWhileMoving() const {
+    return impl->drapesFromChildrenWhileMoving;
+}
+
 void Map::setDrapeTexelShare(double share) {
     const double kept = share > 0.0 && share < 1.0 ? share : 1.0;
     if (impl->drapeTexelShare == kept) return;
@@ -816,15 +872,64 @@ bool Map::setBearingKeepingEye(double bearingDegrees) {
     return moved;
 }
 
-bool Map::setBearingAroundNearPoint(double bearingDegrees, double reachPerEyeHeight) {
+std::optional<TerrainPoint> Map::pickGesturePivot(const ScreenCoordinate& midpoint) const {
+    return impl->pickGesturePivot(midpoint);
+}
+
+bool Map::turnAroundTerrainPoint(const TerrainPoint& pivot, const ScreenCoordinate& pixel, double bearingDegrees) {
     impl->settleCenterAwaitingSeaLevel();
-    const bool moved = impl->setBearingAroundNearPoint(bearingDegrees, reachPerEyeHeight);
+    const bool moved = impl->turnAroundTerrainPoint(pivot, pixel, bearingDegrees);
     if (moved) {
         impl->noteCameraSet();
         impl->cameraMutated = true;
     }
     impl->onUpdate();
     return moved;
+}
+
+bool Map::zoomAroundTerrainPoint(const TerrainPoint& pivot, const ScreenCoordinate& pixel, double factor) {
+    impl->settleCenterAwaitingSeaLevel();
+    const bool moved = impl->zoomAroundTerrainPoint(pivot, pixel, factor);
+    if (moved) {
+        impl->noteCameraSet();
+        impl->cameraMutated = true;
+    }
+    impl->onUpdate();
+    return moved;
+}
+
+bool Map::pitchAroundTerrainPoint(const TerrainPoint& pivot, const ScreenCoordinate& pixel, double pitchDegrees) {
+    impl->settleCenterAwaitingSeaLevel();
+    const bool moved = impl->pitchAroundTerrainPoint(pivot, pixel, pitchDegrees);
+    if (moved) {
+        impl->noteCameraSet();
+        impl->cameraMutated = true;
+    }
+    impl->onUpdate();
+    return moved;
+}
+
+bool Map::panHoldingTerrainPoint(const TerrainPoint& point, const ScreenCoordinate& pixel) {
+    impl->settleCenterAwaitingSeaLevel();
+    const bool moved = impl->panHoldingTerrainPoint(point, pixel);
+    if (moved) {
+        impl->noteCameraSet();
+        impl->cameraMutated = true;
+    }
+    impl->onUpdate();
+    return moved;
+}
+
+bool Map::flingHoldingTerrainPoint(const TerrainPoint& point,
+                                   const ScreenCoordinate& pixel,
+                                   const ScreenCoordinate& velocity) {
+    impl->settleCenterAwaitingSeaLevel();
+    const bool flung = impl->flingHoldingTerrainPoint(point, pixel, velocity);
+    if (flung) {
+        impl->cameraMutated = true;
+    }
+    impl->onUpdate();
+    return flung;
 }
 
 double Map::getSightGroundDistance() const {

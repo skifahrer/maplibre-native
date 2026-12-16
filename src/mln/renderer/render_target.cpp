@@ -1,4 +1,7 @@
 #include <mln/renderer/render_target.hpp>
+#include <mln/renderer/drape_compose.hpp>
+#include <mln/gfx/renderer_backend.hpp>
+#include <mln/gfx/upload_pass.hpp>
 
 #include <mln/gfx/context.hpp>
 #include <mln/gfx/drawable.hpp>
@@ -246,6 +249,11 @@ void RenderTarget::setFar(const bool value) {
     }
 }
 
+void RenderTarget::composeFrom(const std::array<UnwrappedTileID, 4>& children,
+                               const std::array<std::shared_ptr<gfx::Texture2D>, 4>& textures) {
+    pendingCompose.emplace(children, textures);
+}
+
 void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, PaintParameters& parameters) {
     // Following gl-js render_to_texture: every draped layer tile that overlaps this
     // target's tile is drawn into it; the vertex shader places overlapping tiles via
@@ -347,7 +355,25 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
     if (renderOnce && renderedOnce) {
         return RenderResult::Skipped;
     }
-    if (drapeTileID) {
+    const bool composing = drapeTileID && pendingCompose;
+    if (drapeTileID && !composing && provisional && provisionalHeld) {
+        return RenderResult::Skipped;
+    }
+    bool composeReady = false;
+    if (composing) {
+        if (!compose) {
+            compose = std::make_unique<DrapeCompose>();
+        }
+        // its drawables are made now, after the frame's upload pass: they upload in one of their own
+        composeReady = compose->prepare(parameters, pendingCompose->first, pendingCompose->second);
+        if (composeReady) {
+            const auto uploadPass = parameters.encoder->createUploadPass("drape-compose",
+                                                                         parameters.backend.getDefaultRenderable());
+            compose->upload(*uploadPass);
+            context.renderingStats().numDrapeTargetsComposed++;
+        }
+        pendingCompose.reset();
+    } else if (drapeTileID) {
         // Fast path: the per-target coverage scan below is O(draped drawables) and
         // runs for every drape target, so on a busy terrain scene it dominates the
         // frame even when nothing re-renders. But a target's baked content depends
@@ -497,9 +523,17 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
     parameters.scissorRect = {.x = 0, .y = 0, .width = size.width, .height = size.height};
 
     if (drapeTileID) {
-        // Terrain drape target: render the orchestrator's draped layer groups
-        // (their tweakers already ran in the main layer group update)
-        renderDrapedLayerGroups(orchestrator, parameters);
+        if (composing) {
+            if (composeReady) {
+                compose->render(orchestrator, parameters);
+            }
+            provisional = composeReady;
+        } else {
+            // Terrain drape target: render the orchestrator's draped layer groups
+            // (their tweakers already ran in the main layer group update)
+            renderDrapedLayerGroups(orchestrator, parameters);
+            provisional = false;
+        }
         parameters.currentDrapeTile = {{0, 0, 0, 0}};
         parameters.currentDrapeTileID.reset();
         // Leaving drape placement: the masks just built do not apply to what renders next
@@ -552,7 +586,8 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
     }
 
     // This target now holds valid content, so it may be deferred by the drape budget later.
-    hasRenderedContent = true;
+    // A compose that could not draw left it empty: the layers paint it on the next frame.
+    hasRenderedContent = hasRenderedContent || !composing || provisional;
 
     parameters.scissorRect = prevScissorRect;
     return RenderResult::Rendered;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mln/map/terrain_point.hpp>
 #include <mln/tile/tile_id.hpp>
 #include <mln/util/geo.hpp>
 #include <mln/util/geometry.hpp>
@@ -144,5 +145,11 @@ std::optional<LatLng> pickTerrainSurface(const TransformState& state,
                                          const ScreenCoordinate& pixel,
                                          const std::function<std::optional<double>(const LatLng&)>& elevationAt,
                                          double maxElevation);
+
+/// pickTerrainSurface's point with its height, and nullopt for a ray into the sky.
+std::optional<TerrainPoint> pickTerrainPoint(const TransformState& state,
+                                             const ScreenCoordinate& pixel,
+                                             const std::function<std::optional<double>(const LatLng&)>& elevationAt,
+                                             double maxElevation);
 
 } // namespace mln

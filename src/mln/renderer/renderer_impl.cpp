@@ -278,15 +278,43 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // permanent blankness in single-frame still renders (the render tests).
         terrain->prepareSource(orchestrator);
         const std::set<UnwrappedTileID> demTileIDs = terrain->computeMeshCover(state, updateParameters);
+        const bool fromChildren = updateParameters->drapesFromChildrenWhileMoving;
+        const bool cameraMoving = (updateParameters->drapesHalvedWhileMoving || fromChildren) &&
+                                  cameraMotion.moving({state.getLatLng().latitude(),
+                                                       state.getLatLng().longitude(),
+                                                       state.getZoom(),
+                                                       state.getPitch(),
+                                                       state.getBearing()},
+                                                      // a still camera sends no update, so its time stands still
+                                                      Clock::now(),
+                                                      drapeRest);
+        const bool moving = updateParameters->drapesHalvedWhileMoving && cameraMoving;
         const auto sides = drapeSides(
-            *terrain, demTileIDs, state, updateParameters->terrainLoadMode, updateParameters->drapeTexelShare);
+            *terrain, demTileIDs, state, updateParameters->terrainLoadMode, updateParameters->drapeTexelShare, moving);
         uint8_t nearestZoom = 0;
         for (const auto& id : demTileIDs) {
             nearestZoom = std::max(nearestZoom, id.canonical.z);
         }
         std::size_t coverTexels = 0;
+        drapesProvisional = false;
+        int provisionalCount = 0;
         for (const auto& id : demTileIDs) {
+            const bool isNew = texturePool.sideOf(id) == 0;
             texturePool.createRenderTarget(context, id, renderTreeParameters.backgroundColor, sides.at(id));
+            const auto target = texturePool.getRenderTarget(id);
+            // 289 FTR-004C ground a zoom-out reveals shows its children's drapes until the camera rests
+            if (fromChildren && cameraMoving && isNew) {
+                if (const auto children = texturePool.childTargets(id);
+                    children && std::ranges::all_of(*children, [](const auto& child) { return child->hasContent(); })) {
+                    target->composeFrom(id.children(),
+                                        {(*children)[0]->getTexture(),
+                                         (*children)[1]->getTexture(),
+                                         (*children)[2]->getTexture(),
+                                         (*children)[3]->getTexture()});
+                }
+            }
+            target->holdProvisional(cameraMoving);
+            provisionalCount += target->isProvisional() ? 1 : 0;
             texturePool.getRenderTarget(id)->setFar(
                 isFarDrape(id.canonical.z, nearestZoom, farDrapeLevels(updateParameters->farDrapeLevels)));
             coverTexels += std::size_t{sides.at(id)} * sides.at(id);
@@ -297,6 +325,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         context.renderingStats().numDrapeTargetsFreed += static_cast<int>(
             texturePool.removeStaleRenderTargets(demTileIDs, keptDrapeTexels(texelBudget, coverTexels)));
         frameDrapeTargetCount = demTileIDs.size();
+        drapesProvisional = provisionalCount > 0;
+        context.renderingStats().numDrapeTargetsProvisional = provisionalCount;
         // Hand the exact cover to RenderTerrain so its mesh matches this pool
         terrain->setFrameMeshCover(demTileIDs);
         // ...and to the DEM source, which loads the levels the mesh is drawn at.
@@ -305,6 +335,9 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         orchestrator.setTerrainMeshCover({});
         drapesHeldBack.clear();
         drapeGrowthHeldBack = false;
+        drapesHalvedForMotion.clear();
+        drapesProvisional = false;
+        context.renderingStats().numDrapeTargetsProvisional = 0;
         // The pool persists across frames, so release the drape targets when
         // terrain is disabled instead of holding their textures indefinitely
         context.renderingStats().numDrapeTargetsFreed += static_cast<int>(texturePool.removeStaleRenderTargets({}));
@@ -933,7 +966,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // budget deferred any new tile, so deferred drapes/tiles catch up progressively even
         // after the interaction stops.
         renderTreeParameters.needsRepaint || drapeWorkDeferred || drapeGrowthHeldBack ||
-            context.newTileBuildWasDeferred() || terrainCoverPending || drawWaitedOnCompile,
+            !drapesHalvedForMotion.empty() || drapesProvisional || context.newTileBuildWasDeferred() ||
+            terrainCoverPending || drawWaitedOnCompile,
         renderTreeParameters.placementChanged,
         std::move(stats));
 
@@ -952,7 +986,8 @@ std::map<UnwrappedTileID, uint32_t> Renderer::Impl::drapeSides(const RenderTerra
                                                                const std::set<UnwrappedTileID>& tiles,
                                                                const TransformState& state,
                                                                TerrainLoadMode mode,
-                                                               double share) {
+                                                               double share,
+                                                               bool moving) {
     // Each tile drapes at the density it shows at on screen, so the ground in front of the camera
     // is as sharp as the 2D map; one far off, a few pixels tall, takes the smallest target.
     struct Wanted {
@@ -972,17 +1007,31 @@ std::map<UnwrappedTileID, uint32_t> Renderer::Impl::drapeSides(const RenderTerra
         side = std::clamp(side, drapeTileSize, maxDrapeSide);
         // A kept target counts as current, so a tile coming back keeps it rather than regrowing
         const uint32_t current = texturePool.sideOf(id);
+        const uint32_t whole = side;
+        if (moving) {
+            side = terrain::movingDrapeSide(side, drapeTileSize);
+        }
         if (current) {
             // A size changes only by two steps, so a pan does not remake textures each frame;
-            // one held back still grows to what it wants.
-            if (!drapesHeldBack.contains(id) && side + 2 * drapeTileSize > current &&
-                side < current + 2 * drapeTileSize) {
+            // one held back, or halved for a move that has ended, still grows to what it wants.
+            const bool regrows = !moving && drapesHalvedForMotion.contains(id);
+            if (moving && current > side) {
+                side = std::min(current, whole);
+            } else if (!regrows && !drapesHeldBack.contains(id) && side + 2 * drapeTileSize > current &&
+                       side < current + 2 * drapeTileSize) {
                 side = current;
             }
+        }
+        if (moving && side < whole) {
+            drapesHalvedForMotion.insert(id);
+        } else if (!moving && side >= whole) {
+            drapesHalvedForMotion.erase(id);
         }
         wanted.push_back({id, side, edge, current});
         texels += std::size_t{side} * side;
     }
+    // a halved tile that left the cover would ask for frames forever
+    std::erase_if(drapesHalvedForMotion, [&](const UnwrappedTileID& id) { return !tiles.contains(id); });
     // Over the budget, the largest give way first, a step at a time.
     const std::size_t budget = drapeTexelBudget(mode, share);
     while (texels > budget) {

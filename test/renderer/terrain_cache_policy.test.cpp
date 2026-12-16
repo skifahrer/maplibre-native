@@ -317,3 +317,40 @@ TEST(TerrainCachePolicy, TheTilesHashLeavesTheDataOut) {
     emptied.addEmpty(drape);
     EXPECT_NE(emptied.tilesHash(), before.tilesHash()) << "a tile emptied is a change of tiles";
 }
+
+// 284 FTR-003C a moving camera's drape is half its side, in whole steps, never under one
+TEST(TerrainCachePolicy, AMovingDrapeIsHalfItsSide) {
+    EXPECT_EQ(movingDrapeSide(4096, 512), 2048u);
+    EXPECT_EQ(movingDrapeSide(2048, 512), 1024u);
+    EXPECT_EQ(movingDrapeSide(1536, 512), 1024u); // 768 rounds up to a whole step
+    EXPECT_EQ(movingDrapeSide(1024, 512), 512u);
+    EXPECT_EQ(movingDrapeSide(512, 512), 512u);
+    EXPECT_EQ(movingDrapeSide(256, 512), 256u); // never past what it wants
+    EXPECT_EQ(movingDrapeSide(0, 512), 0u);
+    EXPECT_EQ(movingDrapeSide(2048, 0), 2048u);
+}
+
+// 284 FTR-003C the camera moves while it changes and until it has held still for the rest
+TEST(TerrainCachePolicy, TheCameraRestsOnceItHoldsStill) {
+    using namespace std::chrono_literals;
+    CameraMotion motion;
+    const mln::TimePoint start{};
+    const CameraMotion::Camera here{49.16, 20.13, 13, 75, 0};
+    EXPECT_FALSE(motion.moving(here, start, 300ms)) << "the first frame is where the map opened";
+    EXPECT_FALSE(motion.moving(here, start + 16ms, 300ms));
+    for (const auto field : {0, 1, 2, 3, 4}) {
+        auto turned = here;
+        turned[field] += 0.5;
+        CameraMotion each;
+        each.moving(here, start, 300ms);
+        EXPECT_TRUE(each.moving(turned, start + 16ms, 300ms)) << field;
+    }
+    auto turned = here;
+    turned[4] = 120;
+    EXPECT_TRUE(motion.moving(turned, start + 100ms, 300ms));
+    EXPECT_TRUE(motion.moving(turned, start + 399ms, 300ms)) << "still within the rest";
+    EXPECT_FALSE(motion.moving(turned, start + 400ms, 300ms));
+    EXPECT_FALSE(motion.moving(turned, start + 10s, 300ms));
+    EXPECT_TRUE(motion.moving(here, start + 10s + 16ms, 300ms)) << "turning back moves it";
+    EXPECT_FALSE(motion.moving(here, start + 10s + 16ms, 0ms)) << "no rest asked";
+}

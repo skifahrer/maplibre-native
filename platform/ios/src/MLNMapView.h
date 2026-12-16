@@ -718,6 +718,34 @@ MLN_EXPORT
 @property (nonatomic, assign) NSUInteger farDrapeLevels;
 
 /**
+ Whether terrain drapes made while the camera moves paint at half their side.
+
+ A tilt, turn or pinch reveals ground whose drapes must be painted before they show; at half
+ their side they cost a quarter of the texels. Once the camera has held still for 300 ms they
+ grow back to their whole side, so the map at rest is as sharp as without it. Has no effect
+ when terrain is not enabled.
+
+ The default value of this property is `NO`: every drape paints whole at once.
+
+ This property is experimental and subject to change.
+ */
+@property (nonatomic, assign) BOOL halvesDrapesWhileMoving;
+
+/**
+ Whether a terrain drape a zoom-out reveals while the camera moves is made from its children's.
+
+ Zooming out brings in coarser tiles whose drapes would be painted layer by layer; with this
+ property, one whose four finer tiles were just drawn is made from their drapes, scaled down on
+ the GPU, and painted by the layers once the camera has held still for 300 ms. Has no effect
+ when terrain is not enabled.
+
+ The default value of this property is `NO`: every drape is painted by the layers at once.
+
+ This property is experimental and subject to change.
+ */
+@property (nonatomic, assign) BOOL makesDrapesFromChildrenWhileMoving;
+
+/**
  The share of the terrain load mode's drape budget the terrain drapes may hold.
 
  An app short of memory sets a share under 1 so the drapes keep fewer texels, drawn a little less
@@ -1162,25 +1190,6 @@ of north, the map will automatically snap to exact north.
  This property is experimental and subject to change.
  */
 @property (nonatomic) CGFloat zoomRate;
-
-/**
- The pitch, in degrees, above which a rotation gesture turns the camera where it stands
- instead of round a point on the ground ahead of it.
-
- Tilted, that point can lie kilometres away, and turning round it swings the camera along a
- circle as wide. The default value is 84, near the horizon.
- */
-@property (nonatomic) CGFloat rotationKeepsEyeAbovePitch;
-
-/**
- How far ahead, in multiples of the camera's height over the terrain under it, a rotation
- gesture below `rotationKeepsEyeAbovePitch` turns round a point on the line of sight.
-
- Low over the ground the camera then circles near, and high up it circles wide, instead of
- round ground that can lie kilometres ahead. The default value is 0, which turns round the
- point between the fingers.
- */
-@property (nonatomic) CGFloat rotationPivotReach;
 
 /**
  A Boolean value that determines whether the user will receive haptic feedback
