@@ -125,6 +125,8 @@ struct RenderingStats {
     int numDrapeTargetsComposed = 0;
     /// 293 FTR-004C Drapes in this frame's cover made from their children, not yet painted by the layers
     int numDrapeTargetsProvisional = 0;
+    /// 290 FTR-005C Drapes made at rest for ground a turn would bring in; a total
+    int numDrapeTargetsAhead = 0;
     /// 213 Drawables whose vertex attributes and bindings an upload rebuilt; a total
     int numAttributeBuilds = 0;
     /// 197 Hillshade prepare passes drawn, one DEM tile's slopes each; a total

@@ -746,6 +746,19 @@ MLN_EXPORT
 @property (nonatomic, assign) BOOL makesDrapesFromChildrenWhileMoving;
 
 /**
+ Whether the terrain drapes a turn would bring into view are made while the map is at rest.
+
+ Once the camera has held still for 300 ms, the ground a turn of the view to either side would
+ show is loaded and its drapes painted, so a turn shows drapes already made rather than painting
+ them as it goes. A turn pays nothing for it. Has no effect when terrain is not enabled.
+
+ The default value of this property is `NO`: drapes are made for the ground in view only.
+
+ This property is experimental and subject to change.
+ */
+@property (nonatomic, assign) BOOL makesDrapesAheadAtRest;
+
+/**
  The share of the terrain load mode's drape budget the terrain drapes may hold.
 
  An app short of memory sets a share under 1 so the drapes keep fewer texels, drawn a little less

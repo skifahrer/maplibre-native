@@ -4,6 +4,7 @@
 #include <mln/renderer/render_orchestrator.hpp>
 #include <mln/renderer/terrain_cache_policy.hpp>
 #include <mln/renderer/texture_pool.hpp>
+#include <mln/math/angles.hpp>
 #include <mln/style/terrain.hpp>
 
 #if MLN_RENDER_BACKEND_METAL
@@ -88,6 +89,13 @@ private:
                                                    TerrainLoadMode mode,
                                                    double share,
                                                    bool moving);
+    /// 290 FTR-005C The view turned in steps out to drapesAheadTurn either way.
+    static std::vector<TransformState> viewsAhead(const TransformState& state);
+    /// 290 FTR-005C The mesh tiles the `views` cover, less `cover`.
+    static std::set<UnwrappedTileID> groundAhead(const RenderTerrain& terrain,
+                                                 const std::vector<TransformState>& views,
+                                                 const std::shared_ptr<UpdateParameters>& updateParameters,
+                                                 const std::set<UnwrappedTileID>& cover);
     std::set<UnwrappedTileID> drapesHeldBack;
     bool drapeGrowthHeldBack = false;
     // 284 FTR-003C: how long the camera holds still before halved drapes grow back.
@@ -96,6 +104,19 @@ private:
     std::set<UnwrappedTileID> drapesHalvedForMotion;
     /// 289 FTR-004C Whether a drape in the cover was made from its children and awaits the layers.
     bool drapesProvisional = false;
+    /// 290 FTR-005C The ground a turn either way would bring in, made at rest; and the camera
+    /// it was worked out for, so a rest works it out once.
+    std::set<UnwrappedTileID> drapesAhead;
+    std::vector<TransformState> drapesAheadViews;
+    std::optional<terrain::CameraMotion::Camera> drapesAheadFor;
+    /// 290 FTR-005C A frame is wanted once the camera rests, to make the drapes ahead.
+    bool drapesAheadPending = false;
+    /// 290 FTR-005C Rests left to work the drapes ahead out again, as the ground loads.
+    int drapesAheadRechecks = 0;
+    /// 290 FTR-005C How far past the view's sides, either way, the drapes ahead reach.
+    static constexpr double drapesAheadTurn = util::deg2rad(30.0);
+    /// 290 FTR-005C Views either way out to drapesAheadTurn, so no bearing between is missed.
+    static constexpr int drapesAheadSteps = 3;
     TexturePool texturePool{drapeTileSize * drapeQualityFactor};
     /// This frame's layer revisions (see PaintParameters::drapeLayerRevisions).
     std::unordered_map<std::string, std::uintptr_t> layerIdentities;

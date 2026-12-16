@@ -359,6 +359,10 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
     if (drapeTileID && !composing && provisional && provisionalHeld) {
         return RenderResult::Skipped;
     }
+    // 290 FTR-005C A drape made ahead waits off screen while the camera moves.
+    if (drapeTileID && !composing && aheadHeld && hasRenderedContent) {
+        return RenderResult::Skipped;
+    }
     bool composeReady = false;
     if (composing) {
         if (!compose) {

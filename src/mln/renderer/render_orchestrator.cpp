@@ -677,6 +677,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             const auto meshCover = renderTerrain->computeMeshCover(updateParameters->transformState, updateParameters);
             tileParameters.terrainMeshCover.assign(meshCover.begin(), meshCover.end());
         }
+        tileParameters.aheadGround = isDemSource ? groundAhead : std::vector<UnwrappedTileID>{};
+        tileParameters.aheadViews = !isDemSource && terrainEnabled ? viewsAhead : std::vector<TransformState>{};
         tileParameters.alsoCover = isDemSource ? terrainGroundToKnow : std::vector<LatLng>{};
         tileParameters.alsoLoad = isDemSource ? renderTerrain->takeWantedDEMs() : std::vector<UnwrappedTileID>{};
 

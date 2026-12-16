@@ -178,6 +178,10 @@ public:
 
     const std::vector<UnwrappedTileID>& getTerrainMeshCover() const { return terrainMeshCover; }
     void setTerrainMeshCover(std::vector<UnwrappedTileID> cover) { terrainMeshCover = std::move(cover); }
+    void setGroundAhead(std::vector<UnwrappedTileID> ground, std::vector<TransformState> views) {
+        groundAhead = std::move(ground);
+        viewsAhead = std::move(views);
+    }
 
     gfx::RenderingStats::FrameRenderedFeaturesMap&& moveFrameRenderedFeatures() {
         return std::move(frameRenderedFeatures);
@@ -240,6 +244,9 @@ private:
     std::unique_ptr<RenderTerrain> renderTerrain;
     // the last frame's mesh, which this renderer's DEM source loads in the next
     std::vector<UnwrappedTileID> terrainMeshCover;
+    // 290 FTR-005C ground a turn would bring in, which the sources load at rest
+    std::vector<UnwrappedTileID> groundAhead;
+    std::vector<TransformState> viewsAhead;
     // The terrain source a warning was logged for, so it is not logged again every frame.
     std::string unusableTerrainSource;
 
