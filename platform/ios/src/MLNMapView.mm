@@ -2794,8 +2794,12 @@ public:
         if (_gesturePivot) {
           self.mbglMap.pitchAroundTerrainPoint(*_gesturePivot, {_tiltFingers.x, _tiltFingers.y},
                                                clamped);
-        } else {
+        } else if (self.mbglMap.getStyle().getTerrain()) {
           self.mbglMap.setPitchKeepingEye(clamped);
+        } else {
+          // A flat map has no ground to orbit: it tilts round the fingers, as it always has
+          self.mbglMap.jumpTo(mln::CameraOptions().withPitch(clamped).withAnchor(
+              mln::ScreenCoordinate{_tiltFingers.x, _tiltFingers.y}));
         }
       }
 
