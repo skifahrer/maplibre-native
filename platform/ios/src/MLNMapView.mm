@@ -326,11 +326,8 @@ enum { MLNAnnotationTagNotFound = UINT32_MAX };
 
 /// The threshold used to consider when a tilt gesture should start.
 const CLLocationDegrees MLNHorizontalTiltToleranceDegrees = 45.0;
-/// Past this the tilt gesture keeps the eye: the line of sight barely meets the ground.
-const CGFloat MLNEyePivotPitch = 84.0;
-// Steeper, the ground under the fingers can lie kilometres off: a turn or pinch round it
-// throws the view there, so they keep to the centre.
-const CGFloat MLNFingerAnchorPitch = 60.0;
+/// Past this pitch a tilt with no pivot keeps the eye, near and past the horizon.
+const CGFloat MLNTiltKeepsEyeAbovePitch = 84.0;
 
 /// Mapping from an annotation tag to metadata about that annotation, including
 /// the annotation itself.
@@ -500,6 +497,11 @@ public:
   // The ground the pan's finger landed on, and where the finger is now (TNV-004C)
   std::optional<mln::TerrainPoint> _panHeldGround;
   CGPoint _panFinger;
+  // The one point a pinch, turn and tilt go round, picked as the fingers land (TNV-005C)
+  std::optional<mln::TerrainPoint> _gesturePivot;
+  BOOL _gesturePivotPicked;
+  CGPoint _tiltFingers;
+  CGFloat _previousPinchScale;
 
   CLLocationDistance _distanceFromOldUserLocation;
 
@@ -871,8 +873,6 @@ public:
   //
 
   self.anchorRotateOrZoomGesturesToCenterCoordinate = NO;
-  self.rotationKeepsEyeAbovePitch = MLNEyePivotPitch;
-  self.rotationPivotReach = 0;
 
 #if TARGET_IPHONE_SIMULATOR & (TARGET_CPU_X86 | TARGET_CPU_X86_64)
   bool isM1Simulator = processIsTranslated() > 0;
@@ -2313,7 +2313,7 @@ public:
   [self cancelTransitions];
 
   CGPoint centerPoint = [self anchorPointForGesture:pinch];
-  if (self.anchorRotateOrZoomGesturesToCenterCoordinate || [self isTooSteepForFingerAnchors]) {
+  if (self.anchorRotateOrZoomGesturesToCenterCoordinate) {
     if (pinch.numberOfTouches != 1 || pinch.state == UIGestureRecognizerStateEnded) {
       centerPoint = [self contentCenter];
     }
@@ -2325,6 +2325,8 @@ public:
   if (pinch.state == UIGestureRecognizerStateBegan) {
     // With terrain, turn round the ground being looked at, not a sea-level point behind it.
     self.mbglMap.anchorCenterOnTerrain();
+    [self pickGesturePivotAt:centerPoint];
+    _previousPinchScale = pinch.scale;
     self.scale = powf(2, [self zoomLevel]);
 
     if (abs(pinch.velocity) > abs(self.rotate.velocity)) {
@@ -2339,7 +2341,15 @@ public:
     MLNMapCamera *toCamera = [self cameraByZoomingToZoomLevel:newZoom
                                             aroundAnchorPoint:centerPoint];
 
-    if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
+    [self followGesturePivotsGround];
+    if (_gesturePivot) {
+      // Toward the pivot by a share of the distance; it follows the fingers' midpoint.
+      if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera] && _previousPinchScale > 0) {
+        self.mbglMap.zoomAroundTerrainPoint(*_gesturePivot, {centerPoint.x, centerPoint.y},
+                                            pow(pinch.scale / _previousPinchScale, self.zoomRate));
+      }
+      _previousPinchScale = pinch.scale;
+    } else if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
       self.mbglMap.jumpTo(mln::CameraOptions().withZoom(newZoom).withAnchor(
           mln::ScreenCoordinate{centerPoint.x, centerPoint.y}));
 
@@ -2380,7 +2390,8 @@ public:
       velocity = 0;
     }
 
-    BOOL drift = velocity && duration;
+    // Round a pivot the pinch ends where the fingers left it
+    BOOL drift = velocity && duration && !_gesturePivot;
 
     // Calculates the final camera zoom, this has no effect within current map camera.
     double zoom = log2(newScale);
@@ -2397,6 +2408,7 @@ public:
     }
 
     self.isZooming = NO;
+    [self releaseGesturePivotOnceTheFingersLift];
     [self notifyGestureDidEndWithDrift:drift];
     [self unrotateIfNeededForGesture];
   }
@@ -2411,7 +2423,7 @@ public:
   [self cancelTransitions];
 
   CGPoint centerPoint = [self anchorPointForGesture:rotate];
-  if (self.anchorRotateOrZoomGesturesToCenterCoordinate || [self isTooSteepForFingerAnchors]) {
+  if (self.anchorRotateOrZoomGesturesToCenterCoordinate) {
     centerPoint = [self contentCenter];
   }
   MLNMapCamera *oldCamera = self.camera;
@@ -2437,6 +2449,7 @@ public:
   if (rotate.state == UIGestureRecognizerStateBegan) {
     // With terrain, turn round the ground being looked at, not a sea-level point behind it.
     self.mbglMap.anchorCenterOnTerrain();
+    [self pickGesturePivotAt:centerPoint];
   }
   if (rotate.state == UIGestureRecognizerStateBegan || !self.isRotating) {
     self.angle = MLNRadiansFromDegrees(*self.mbglMap.getCameraOptions().bearing) * -1;
@@ -2463,11 +2476,15 @@ public:
                                              aroundAnchorPoint:centerPoint];
 
     if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
-      // Near and past the horizon the head turns: the eye stays where it stands.
-      BOOL turned = oldCamera.pitch > self.rotationKeepsEyeAbovePitch
-                        ? self.mbglMap.setBearingKeepingEye(newDegrees)
-                        : self.rotationPivotReach > 0 && self.mbglMap.setBearingAroundNearPoint(
-                                                             newDegrees, self.rotationPivotReach);
+      // Round the pivot; over the sky, where there is none, the head turns where it stands.
+      BOOL turned = NO;
+      [self followGesturePivotsGround];
+      if (_gesturePivot) {
+        turned = self.mbglMap.turnAroundTerrainPoint(*_gesturePivot, {centerPoint.x, centerPoint.y},
+                                                     newDegrees);
+      } else if (_gesturePivotPicked) {
+        turned = self.mbglMap.setBearingKeepingEye(newDegrees);
+      }
       if (!turned) {
         self.mbglMap.jumpTo(mln::CameraOptions()
                                 .withBearing(newDegrees)
@@ -2498,10 +2515,10 @@ public:
 
     CGFloat velocity = rotate.velocity;
     CGFloat decelerationRate = self.decelerationRate;
-    // Drift eases round the anchor; where the turn kept the eye it would swing away at the end.
-    BOOL keptEye =
-        self.camera.pitch > self.rotationKeepsEyeAbovePitch || self.rotationPivotReach > 0;
-    if (!keptEye && decelerationRate != MLNMapViewDecelerationRateImmediate && fabs(velocity) > 3) {
+    // Drift eases round the anchor; after a turn round the pivot it would swing away at the end.
+    BOOL pivoted = _gesturePivotPicked;
+    [self releaseGesturePivotOnceTheFingersLift];
+    if (!pivoted && decelerationRate != MLNMapViewDecelerationRateImmediate && fabs(velocity) > 3) {
       CGFloat radians = self.angle + rotate.rotation;
       CGFloat newRadians = radians + velocity * decelerationRate * 0.1;
       CGFloat newDegrees = MLNDegreesFromRadians(newRadians) * -1;
@@ -2731,6 +2748,11 @@ public:
   if (twoFingerDrag.state == UIGestureRecognizerStateBegan) {
     // With terrain, turn round the ground being looked at, not a sea-level point behind it.
     self.mbglMap.anchorCenterOnTerrain();
+    // The tilt orbits the ground where the fingers landed; they then travel up and down.
+    _tiltFingers = self.anchorRotateOrZoomGesturesToCenterCoordinate
+                       ? [self contentCenter]
+                       : [twoFingerDrag locationInView:twoFingerDrag.view];
+    [self pickGesturePivotAt:_tiltFingers];
     CGPoint midPoint = [twoFingerDrag translationInView:twoFingerDrag.view];
     // In the following if and for the first execution middlePoint
     // will be equal to dragGestureMiddlePoint and the resulting
@@ -2767,19 +2789,23 @@ public:
 
       CGFloat pitchNew = initialPitch - (gestureDistance / slowdown);
 
-      CGPoint centerPoint = [self anchorPointForGesture:twoFingerDrag];
-
       MLNMapCamera *oldCamera = self.camera;
       MLNMapCamera *toCamera = [self cameraByTiltingToPitch:pitchNew];
 
       if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
-        // Near and past the horizon the head tips back: the eye stays, the centre rises.
+        // Round the pivot; at the clearance, or over the sky, the head tips back instead.
         CGFloat clamped = std::clamp(pitchNew, self.minimumPitch, self.maximumPitch);
-        if (std::max(clamped, oldCamera.pitch) > MLNEyePivotPitch) {
+        [self followGesturePivotsGround];
+        if (_gesturePivot) {
+          self.mbglMap.pitchAroundTerrainPoint(*_gesturePivot, {_tiltFingers.x, _tiltFingers.y},
+                                               clamped);
+        } else if (std::max(clamped, oldCamera.pitch) > MLNTiltKeepsEyeAbovePitch) {
           self.mbglMap.setPitchKeepingEye(clamped);
         } else {
-          self.mbglMap.jumpTo(mln::CameraOptions().withPitch(pitchNew).withAnchor(
-              mln::ScreenCoordinate{centerPoint.x, centerPoint.y}));
+          // No ground to orbit (no terrain, or none above sea level yet): round the centre
+          CGPoint centre = [self contentCenter];
+          self.mbglMap.jumpTo(mln::CameraOptions().withPitch(clamped).withAnchor(
+              mln::ScreenCoordinate{centre.x, centre.y}));
         }
       }
 
@@ -2788,6 +2814,7 @@ public:
 
   } else if (twoFingerDrag.state == UIGestureRecognizerStateEnded ||
              twoFingerDrag.state == UIGestureRecognizerStateCancelled) {
+    [self releaseGesturePivotOnceTheFingersLift];
     [self notifyGestureDidEndWithDrift:NO];
     [self unrotateIfNeededForGesture];
     self.dragGestureMiddlePoint = CGPointZero;
@@ -2850,9 +2877,31 @@ public:
   return camera;
 }
 
-- (BOOL)isTooSteepForFingerAnchors {
-  return self.userTrackingMode == MLNUserTrackingModeNone &&
-         self.mbglMap.getCameraOptions().pitch.value_or(0) > MLNFingerAnchorPitch;
+- (void)pickGesturePivotAt:(CGPoint)point {
+  if (!_gesturePivotPicked) {
+    _gesturePivot = self.mbglMap.pickGesturePivot({point.x, point.y});
+    _gesturePivotPicked = YES;
+  }
+}
+
+- (void)followGesturePivotsGround {
+  // Relief growing in, or a finer mesh, moves the drawn ground under the pivot's place
+  if (_gesturePivot) {
+    if (const auto ground = self.mbglMap.getTerrainElevation(_gesturePivot->latLng)) {
+      _gesturePivot->elevation = *ground;
+    }
+  }
+}
+
+- (void)releaseGesturePivotOnceTheFingersLift {
+  auto holding = [](UIGestureRecognizer *gesture) {
+    return gesture.state == UIGestureRecognizerStateBegan ||
+           gesture.state == UIGestureRecognizerStateChanged;
+  };
+  if (!holding(self.pinch) && !holding(self.rotate) && !holding(self.twoFingerDrag)) {
+    _gesturePivot.reset();
+    _gesturePivotPicked = NO;
+  }
 }
 
 - (CGPoint)anchorPointForGesture:(UIGestureRecognizer *)gesture {
