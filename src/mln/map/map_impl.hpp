@@ -243,6 +243,10 @@ public:
     /// Metres the eye must rise to keep the terrain a clearance away, round it and ahead of it;
     /// below 0 where it could sink that far, -infinity with no heights to go by.
     double liftToClear(const LatLngAltitude& eye) const;
+    /// Where the eye was in the frame last handed to the renderer, and so where its report of the
+    /// ground under the eye (terrainEyeElevation) was read.
+    std::optional<LatLng> renderedEye;
+    std::optional<LatLng> terrainEyeReportedAt;
     /// The point the running gesture holds and the pixel it holds it at, empty after it.
     std::optional<std::pair<TerrainPoint, ScreenCoordinate>> gestureHeld;
     /// Lifts the camera, a transition's frame included, where the eye comes within the clearance.

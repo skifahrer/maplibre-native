@@ -603,7 +603,8 @@ TEST(TerrainGestures, FlingCoversNoMoreThanAFlatMap) {
                         tilted / onFlat,
                         onFlat);
             EXPECT_GT(tilted, 0) << reliefName(relief) << " pitch " << pitch;
-            EXPECT_LE(tilted, onFlat * 1.01) << reliefName(relief) << " pitch " << pitch;
+            // 287 an eye 10 m up reads its height to half a metre: 5 % of the ratio there
+            EXPECT_LE(tilted * height, onFlat * 1.01 * (height + 0.5)) << reliefName(relief) << " pitch " << pitch;
         }
     }
 }

@@ -194,6 +194,9 @@ void Map::Impl::onUpdate() {
     }
 
     renderedCenterAltitude = transform.getState().getCenterAltitude();
+    if (const auto eye = transform.getState().getFreeCameraOptions().getLocation()) {
+        renderedEye = eye->location;
+    }
 
     TransformState transformState = transform.getState();
     renderedLowestGround = lowestDrawnGround();
@@ -710,8 +713,10 @@ double Map::Impl::lowestDrawnGround() const {
 }
 
 double Map::Impl::eyeClearCenterAltitude() const {
-    // From the heights the map holds, round the eye and ahead of it, not the last frame's report
-    if (const auto eye = transform.getState().getFreeCameraOptions().getLocation()) {
+    // Moving, from the heights the map holds round the eye and ahead of it, not the last frame's
+    // report; at rest the report for the eye's own tile (keepEyeClear)
+    if (const auto eye = transform.getState().getFreeCameraOptions().getLocation();
+        eye && (transform.isGestureInProgress() || transform.inTransition() || transitionIsFling)) {
         if (const double lift = liftToClear(*eye); std::isfinite(lift)) {
             return transform.getState().getCenterAltitude() + lift;
         }
@@ -859,6 +864,7 @@ void Map::Impl::onTerrainTransitionTargetElevationChanged(double elevationMeters
 
 void Map::Impl::onTerrainEyeElevationChanged(double elevationMeters) {
     terrainEyeElevation = elevationMeters;
+    terrainEyeReportedAt = renderedEye;
     if (!centerClampedToGround) {
         return;
     }

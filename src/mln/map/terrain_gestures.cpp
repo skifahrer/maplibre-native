@@ -351,8 +351,7 @@ double Map::Impl::liftToClear(const LatLngAltitude& eye) const {
     // of it out to the near plane, from the heights the map holds, not the last frame's report
     const double clearance = clearanceMeters();
     const double metres = metresPerWorld(eye.location.latitude());
-    const auto reported = transform.getState().getFreeCameraOptions().getLocation();
-    const std::optional<LatLng> reportedEye = reported ? std::optional<LatLng>(reported->location) : std::nullopt;
+    const std::optional<LatLng>& reportedEye = terrainEyeReportedAt;
     const auto metresBetween = [&](const LatLng& a, const LatLng& b) {
         const Point<double> step = worldStep(a, b) * metres;
         return std::hypot(step.x, step.y);
@@ -393,7 +392,8 @@ double Map::Impl::liftToClear(const LatLngAltitude& eye) const {
 }
 
 void Map::Impl::keepEyeClear() {
-    if (!centerClampedToGround) {
+    // A camera at rest waits for the tile under its own eye: a coarser one only guesses there
+    if (!centerClampedToGround || !(transform.isGestureInProgress() || transform.inTransition() || transitionIsFling)) {
         return;
     }
     const auto eye = transform.getState().getFreeCameraOptions().getLocation();
