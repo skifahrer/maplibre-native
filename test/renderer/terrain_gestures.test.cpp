@@ -21,6 +21,8 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 using namespace mln;
 
@@ -140,6 +142,7 @@ struct Measures {
     double pitchChange = 0;  // degrees of pitch the fingers did not ask for
     double clearanceUnder = std::numeric_limits<double>::infinity(); // m, eye over the ground below it
     double clearanceAhead = std::numeric_limits<double>::infinity(); // m, line of sight over ground, 300 m
+    double eyeToGround = std::numeric_limits<double>::infinity();    // m, eye to the nearest terrain
     bool touchedGround = false;
 };
 
@@ -165,6 +168,8 @@ struct GestureTest {
             return res;
         };
         map.setBounds(BoundOptions().withMaxPitch(85.0));
+        // 287 TNV-006C as the app has it in 3D
+        map.setCenterClampedToGround(true);
         map.getStyle().loadJSON(terrainStyle);
         map.jumpTo(camera);
         render(6);
@@ -196,6 +201,16 @@ struct GestureTest {
             return;
         }
         measures.clearanceUnder = std::min(measures.clearanceUnder, eye->altitude - groundAt(eye->location));
+        // 287 TNV-006C the nearest terrain in any direction, 40 m round the eye
+        const double cosLatitude = std::cos(util::deg2rad(eye->location.latitude()));
+        for (double north = -40; north <= 40; north += 2) {
+            for (double east = -40; east <= 40; east += 2) {
+                const LatLng at{eye->location.latitude() + north / metresPerDegree,
+                                eye->location.longitude() + east / (metresPerDegree * cosLatitude)};
+                measures.eyeToGround = std::min(measures.eyeToGround,
+                                                std::hypot(north, east, std::max(0.0, eye->altitude - groundAt(at))));
+            }
+        }
         // Along the line of sight to the centre, the first 300 m
         const double centreAltitude = camera.centerAltitude.value_or(0);
         const double run = metresBetween(eye->location, *camera.center);
@@ -386,7 +401,7 @@ struct GestureTest {
 void report(const char* gesture, Relief relief, double pitch, const Measures& m) {
     std::printf(
         "TNV %-6s %-6s pitch %4.0f: touched drift %7.1f px, centre swing %7.1f px, pitch change %5.1f°, "
-        "clearance under %8.1f m, ahead %8.1f m\n",
+        "clearance under %8.1f m, ahead %8.1f m, to the ground %6.1f m\n",
         gesture,
         reliefName(relief),
         pitch,
@@ -394,7 +409,8 @@ void report(const char* gesture, Relief relief, double pitch, const Measures& m)
         m.centreSwing,
         m.pitchChange,
         m.clearanceUnder,
-        m.clearanceAhead);
+        m.clearanceAhead,
+        m.eyeToGround);
 }
 
 CameraOptions looking(double pitch, double zoom, double southOfPeak = 0) {
@@ -701,7 +717,8 @@ TEST(TerrainGestures, PinchKeepsThePivotInTheValley) {
     pinchKeepsThePivot(Relief::Valley);
 }
 
-// 286 TNV-005C a pinch far past the ground stops at the clearance, the pivot still in place.
+// 286 TNV-005C a pinch far past the ground stops at the clearance, the pivot still in place;
+// 287 TNV-006C clear of the cliff face round the eye too, not only of the pivot.
 TEST(TerrainGestures, PinchStopsAtTheClearance) {
     for (const double pitch : {0.0, 45.0, 80.0}) {
         GestureTest test(Relief::Cliff, looking(pitch, 13, 1500));
@@ -717,7 +734,10 @@ TEST(TerrainGestures, PinchStopsAtTheClearance) {
         const double distance = std::hypot(metresBetween(eye->location, pivot->latLng),
                                            eye->altitude - pivot->elevation);
         EXPECT_GE(distance, 9.9) << pitch;
-        EXPECT_LT(distance, 30) << pitch;
+        EXPECT_LT(distance, 100) << pitch;
+        Measures measures;
+        test.measureClearance(measures);
+        EXPECT_GE(measures.eyeToGround, 9.5) << pitch;
     }
 }
 
@@ -758,4 +778,164 @@ TEST(TerrainGestures, TiltOrbitsThePivot) {
         EXPECT_LE(measures.centreSwing, 2.0) << reliefName(relief);
         EXPECT_NEAR(test.pitch(), 85, 0.5) << reliefName(relief);
     }
+}
+
+namespace {
+
+// 287 TNV-006C the clearance the map keeps: 10 m, a little under it for the harness's 2 m grid.
+constexpr double keptClear = 9.5;
+
+void eyeKeepsClear(Relief relief) {
+    for (const double pitch : everyPitch) {
+        const auto start = [&] {
+            return looking(pitch, 13, 1500);
+        };
+        std::vector<std::pair<const char*, Measures>> all;
+        {
+            GestureTest test(relief, start());
+            all.emplace_back("pan",
+                             test.panHolding({test.centre().x, test.frontend.getSize().height * 0.7}, {0, 8}, 15));
+        }
+        {
+            GestureTest test(relief, start());
+            all.emplace_back("twist", test.twist({test.centre().x, test.frontend.getSize().height * 0.65}, 6, 15));
+        }
+        {
+            GestureTest test(relief, start());
+            all.emplace_back("pinch+", test.pinch({test.centre().x, test.frontend.getSize().height * 0.4}, 4096, 24));
+        }
+        {
+            GestureTest test(relief, start());
+            all.emplace_back("tilt", test.tilt({test.centre().x, test.frontend.getSize().height * 0.6}, 85, 12));
+        }
+        {
+            GestureTest test(relief, start());
+            Measures measures;
+            test.flingHolding({test.centre().x, test.frontend.getSize().height * 0.6}, {0, 20000});
+            test.measureClearance(measures);
+            all.emplace_back("fling", measures);
+        }
+        {
+            // 282 TNV-001C a camera set straight to the pitch, its centre at sea level
+            GestureTest test(relief, start());
+            Measures measures;
+            test.measureClearance(measures);
+            all.emplace_back("jump", measures);
+        }
+        for (const auto& [gesture, measures] : all) {
+            report(gesture, relief, pitch, measures);
+            EXPECT_GE(measures.eyeToGround, keptClear) << gesture << " " << reliefName(relief) << " pitch " << pitch;
+        }
+    }
+}
+
+// 287 TNV-006C the eye's height over the ground under it and ahead of it, out to `reach` metres.
+double clearanceNearEye(const GestureTest& test, double reach) {
+    const auto eye = test.map.getFreeCameraOptions().getLocation();
+    if (!eye) {
+        return -std::numeric_limits<double>::infinity();
+    }
+    const double heading = util::deg2rad(test.bearing());
+    double lowest = eye->altitude - test.groundAt(eye->location);
+    for (double along = 1; along <= reach; along += 1) {
+        const LatLng at{
+            eye->location.latitude() + along * std::cos(heading) / metresPerDegree,
+            eye->location.longitude() +
+                along * std::sin(heading) / (metresPerDegree * std::cos(util::deg2rad(eye->location.latitude())))};
+        lowest = std::min(lowest, eye->altitude - test.groundAt(at));
+    }
+    return lowest;
+}
+
+} // namespace
+
+// 287 TNV-006C the eye never comes within the clearance of the terrain, a fling into a slope
+// included, whatever the gesture and the pitch.
+TEST(TerrainGestures, EyeKeepsClearOfTheCone) {
+    eyeKeepsClear(Relief::Cone);
+}
+
+// 287 TNV-006C the same at a cliff.
+TEST(TerrainGestures, EyeKeepsClearOfTheCliff) {
+    eyeKeepsClear(Relief::Cliff);
+}
+
+// 287 TNV-006C the same in a valley.
+TEST(TerrainGestures, EyeKeepsClearOfTheValley) {
+    eyeKeepsClear(Relief::Valley);
+}
+
+// 287 TNV-006C a camera the app sets into the ground comes out at the clearance, not far above.
+TEST(TerrainGestures, ACameraSetIntoTheGroundRisesToTheClearance) {
+    GestureTest test(Relief::Cone, looking(85, 13, 6000));
+    Measures measures;
+    test.measureClearance(measures);
+    EXPECT_GE(measures.eyeToGround, keptClear);
+    EXPECT_LT(measures.clearanceUnder, 40);
+}
+
+// 287 TNV-006C with the clamp off the map leaves the camera where the app put it.
+TEST(TerrainGestures, WithoutTheClampTheEyeIsLeftAlone) {
+    GestureTest test(Relief::Cone, looking(40, 12.5));
+    test.map.setCenterClampedToGround(false);
+    test.map.jumpTo(looking(85, 13, 6000).withCenterAltitude(0));
+    test.render(2);
+    Measures measures;
+    test.measureClearance(measures);
+    EXPECT_LT(measures.clearanceUnder, 0);
+}
+
+// 287 TNV-006C at 85° a pinch and a pan up the slope keep the eye clear of the ground ahead.
+TEST(TerrainGestures, SteepGesturesKeepTheEyeClearAhead) {
+    for (const Relief relief : {Relief::Cone, Relief::Cliff}) {
+        GestureTest test(relief, looking(85, 13, 1500));
+        test.map.setCenterClampedToGround(true); // as MLNMapView sets it with terrain
+        test.render(2);
+        double worst = std::numeric_limits<double>::infinity();
+        test.map.setGestureInProgress(true);
+        test.map.anchorCenterOnTerrain();
+        const auto pivot = test.map.pickGesturePivot(test.centre());
+        for (int i = 0; i < 30; ++i) {
+            if (pivot) {
+                test.map.zoomAroundTerrainPoint(*pivot, test.centre(), 1.5);
+            }
+            test.map.moveBy({0, 6});
+            test.render(1);
+            worst = std::min(worst, clearanceNearEye(test, 20));
+        }
+        test.map.setGestureInProgress(false);
+        test.render(2);
+        std::printf("TNV clear  %-6s pitch   85: eye over the ground ahead %8.1f m\n", reliefName(relief), worst);
+        EXPECT_GE(worst, 9.9) << reliefName(relief) << ": within the 10 m clearance";
+    }
+}
+
+// 287 TNV-006C a fling up the slope stops at the clearance instead of going through.
+TEST(TerrainGestures, FlingUpTheSlopeKeepsTheEyeClear) {
+    GestureTest test(Relief::Cone, looking(80, 13, 3000));
+    test.map.setCenterClampedToGround(true); // as MLNMapView sets it with terrain
+    test.render(2);
+    double worst = std::numeric_limits<double>::infinity();
+    for (int i = 0; i < 6; ++i) {
+        test.flingHolding({test.centre().x, test.frontend.getSize().height * 0.7}, {0, 3000});
+        test.render(3);
+        worst = std::min(worst, clearanceNearEye(test, 20));
+    }
+    std::printf("TNV clear  fling  pitch   80: eye over the ground ahead %8.1f m\n", worst);
+    EXPECT_GE(worst, 9.9) << "within the 10 m clearance";
+}
+
+// 287 TNV-006C with no terrain the clearance leaves the camera alone.
+TEST(TerrainGestures, ClearanceWithoutTerrainLeavesTheCamera) {
+    GestureTest test(Relief::Cone, looking(60, 13, 3000));
+    test.map.setCenterClampedToGround(true); // as MLNMapView sets it with terrain
+    test.render(2);
+    test.map.getStyle().setTerrain(nullptr);
+    test.render(2);
+    test.map.setGestureInProgress(true);
+    const double before = test.map.getCameraOptions().centerAltitude.value_or(0);
+    test.map.moveBy({0, 4});
+    test.render(1);
+    EXPECT_NEAR(test.map.getCameraOptions().centerAltitude.value_or(0), before, 0.5);
+    test.map.setGestureInProgress(false);
 }

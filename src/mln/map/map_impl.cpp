@@ -126,12 +126,15 @@ void Map::Impl::onUpdate() {
 
     // Don't load/render anything in still mode until explicitly requested.
     if (mode != MapMode::Continuous && !stillImageRequest) {
+        keepEyeClear();
         return;
     }
 
     TimePoint timePoint = mode == MapMode::Continuous ? Clock::now() : Clock::time_point::max();
 
     transform.updateTransitions(timePoint);
+    // Every update, a gesture's and a fling's included, before the frame is drawn
+    keepEyeClear();
 
     // A running animation that is not a fling (a pinch's drift, a zoom, a recenter) owns the camera,
     // so the clamp does not jump it (applyCenterClamp); but its eased height ignores the ground under
@@ -162,6 +165,7 @@ void Map::Impl::onUpdate() {
     if (!transform.isGestureInProgress()) {
         gestureHeldCenterAltitude.reset();
         gesturePivotsOnEye = false;
+        gestureHeld.reset();
     }
 
     // The clamp stood aside for a transition or a gesture (applyCenterClamp); now that it is
@@ -706,6 +710,12 @@ double Map::Impl::lowestDrawnGround() const {
 }
 
 double Map::Impl::eyeClearCenterAltitude() const {
+    // From the heights the map holds, round the eye and ahead of it, not the last frame's report
+    if (const auto eye = transform.getState().getFreeCameraOptions().getLocation()) {
+        if (const double lift = liftToClear(*eye); std::isfinite(lift)) {
+            return transform.getState().getCenterAltitude() + lift;
+        }
+    }
     if (std::isnan(terrainEyeElevation)) {
         return -std::numeric_limits<double>::infinity();
     }
@@ -747,6 +757,13 @@ void Map::Impl::applyCenterClamp() {
         // every ridge and valley the drag passes. Only the eye clearance lifts it, and only as
         // far as the ground under the eye needs. The gesture's end anchors the center on the
         // ground keeping the view (onUpdate), as gl-js's recalculateZoomAndCenter does.
+        // A gesture holding a point keeps clear along its ray, so the point stays put
+        if (gestureHeld) {
+            centerAwaitingTerrainAnchor = true;
+            centerAnchorKeepsView = true;
+            keepEyeClear();
+            return;
+        }
         if (!gestureHeldCenterAltitude) {
             gestureHeldCenterAltitude = transform.getState().getCenterAltitude();
         }
