@@ -250,6 +250,42 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         }
     }
 
+    // 290 FTR-005C the DEM's mesh tiles a turn would bring in
+    for (const auto& ground : parameters.aheadGround) {
+        if (ground.canonical.z < zoomRange.min) {
+            continue;
+        }
+        const auto z = std::min(ground.canonical.z, zoomRange.max);
+        addUnlessCovered(OverscaledTileID(z, ground.wrap, ground.canonical.scaledTo(z)));
+    }
+    // 290 FTR-005C and a draped source's cover of the views turned at rest, the view's own limited
+    if (!parameters.aheadViews.empty() && std::cmp_greater_equal(overscaledZoom, zoomRange.min)) {
+        const auto idealZoom = static_cast<uint8_t>(std::min<int32_t>(zoomRange.max, overscaledZoom));
+        const std::vector<OverscaledTileID> viewTiles = idealTiles;
+        for (const auto& view : parameters.aheadViews) {
+            auto turned = tileCoverParameters;
+            turned.transformState = view;
+            auto ahead = util::tileCover(turned, idealZoom, zoomRange, static_cast<uint8_t>(tileZoom));
+            // the limits the view's own cover takes, so the turned view takes these same tiles
+            if (parameters.coverTileLimit > 0) {
+                util::mergeFarthestTiles(
+                    ahead, parameters.coverTileLimit, parameters.coverTileLimitOrigin, zoomRange.min);
+                util::keepTilesWithin(ahead, parameters.coverReach, parameters.coverTileLimitOrigin);
+            }
+            // only ground the view's own tiles leave out: a coarser tile over the view's finer ones
+            // would draw with them, and as the view turns the drapes under both would flicker
+            for (const auto& id : ahead) {
+                if (std::none_of(viewTiles.begin(), viewTiles.end(), [&](const OverscaledTileID& tile) {
+                        return tile.wrap == id.wrap &&
+                               (tile.canonical == id.canonical || id.canonical.isChildOf(tile.canonical) ||
+                                tile.canonical.isChildOf(id.canonical));
+                    })) {
+                    addUnlessCovered(id);
+                }
+            }
+        }
+    }
+
     // Stores a list of all the tiles that we're definitely going to retain.
     // There are two kinds of tiles we need: the ideal tiles determined by the
     // tile cover. They may not yet be in use because they're still loading. In
