@@ -326,6 +326,8 @@ enum { MLNAnnotationTagNotFound = UINT32_MAX };
 
 /// The threshold used to consider when a tilt gesture should start.
 const CLLocationDegrees MLNHorizontalTiltToleranceDegrees = 45.0;
+/// Past this pitch a tilt with no pivot keeps the eye, near and past the horizon.
+const CGFloat MLNTiltKeepsEyeAbovePitch = 84.0;
 
 /// Mapping from an annotation tag to metadata about that annotation, including
 /// the annotation itself.
@@ -2339,6 +2341,7 @@ public:
     MLNMapCamera *toCamera = [self cameraByZoomingToZoomLevel:newZoom
                                             aroundAnchorPoint:centerPoint];
 
+    [self followGesturePivotsGround];
     if (_gesturePivot) {
       // Toward the pivot by a share of the distance; it follows the fingers' midpoint.
       if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera] && _previousPinchScale > 0) {
@@ -2475,6 +2478,7 @@ public:
     if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
       // Round the pivot; over the sky, where there is none, the head turns where it stands.
       BOOL turned = NO;
+      [self followGesturePivotsGround];
       if (_gesturePivot) {
         turned = self.mbglMap.turnAroundTerrainPoint(*_gesturePivot, {centerPoint.x, centerPoint.y},
                                                      newDegrees);
@@ -2791,15 +2795,17 @@ public:
       if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
         // Round the pivot; at the clearance, or over the sky, the head tips back instead.
         CGFloat clamped = std::clamp(pitchNew, self.minimumPitch, self.maximumPitch);
+        [self followGesturePivotsGround];
         if (_gesturePivot) {
           self.mbglMap.pitchAroundTerrainPoint(*_gesturePivot, {_tiltFingers.x, _tiltFingers.y},
                                                clamped);
-        } else if (self.mbglMap.getStyle().getTerrain()) {
+        } else if (std::max(clamped, oldCamera.pitch) > MLNTiltKeepsEyeAbovePitch) {
           self.mbglMap.setPitchKeepingEye(clamped);
         } else {
-          // A flat map has no ground to orbit: it tilts round the fingers, as it always has
+          // No ground to orbit (no terrain, or none above sea level yet): round the centre
+          CGPoint centre = [self contentCenter];
           self.mbglMap.jumpTo(mln::CameraOptions().withPitch(clamped).withAnchor(
-              mln::ScreenCoordinate{_tiltFingers.x, _tiltFingers.y}));
+              mln::ScreenCoordinate{centre.x, centre.y}));
         }
       }
 
@@ -2875,6 +2881,15 @@ public:
   if (!_gesturePivotPicked) {
     _gesturePivot = self.mbglMap.pickGesturePivot({point.x, point.y});
     _gesturePivotPicked = YES;
+  }
+}
+
+- (void)followGesturePivotsGround {
+  // Relief growing in, or a finer mesh, moves the drawn ground under the pivot's place
+  if (_gesturePivot) {
+    if (const auto ground = self.mbglMap.getTerrainElevation(_gesturePivot->latLng)) {
+      _gesturePivot->elevation = *ground;
+    }
   }
 }
 

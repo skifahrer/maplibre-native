@@ -25,6 +25,8 @@ final class TurnKeepsItsPivotTests: TerrainMapTestCase {
     /// Now it turns round the ground between the fingers, at every pitch.
     func testATiltedTurnKeepsTheGroundBetweenTheFingers() throws {
         try loadMap()
+        // 286 riki-test maps stop at 60° unless told otherwise
+        mapView.maximumPitch = 85
         for pitch: CGFloat in [0, 45, 70, 80] {
             tilt(pitch)
             waitUntilFullyRendered()
