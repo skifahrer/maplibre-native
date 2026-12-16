@@ -428,8 +428,12 @@ void Map::Impl::keepEyeClear() {
     if (gestureHeldCenterAltitude) {
         gestureHeldCenterAltitude = std::max(*gestureHeldCenterAltitude, altitude);
     }
-    centerAwaitingTerrainAnchor = true;
-    centerAnchorKeepsView = true;
+    // After a jump the clamp settles the centre as before: anchoring it keeping the view held the
+    // camera up where the old report put it
+    if (transform.isGestureInProgress() || transform.inTransition()) {
+        centerAwaitingTerrainAnchor = true;
+        centerAnchorKeepsView = true;
+    }
 }
 
 std::optional<Map::Impl::PivotView> Map::Impl::clearOfTheGround(const TerrainPoint& pivot,
