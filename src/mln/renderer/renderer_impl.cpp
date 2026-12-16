@@ -297,6 +297,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         }
         std::size_t coverTexels = 0;
         drapesProvisional = false;
+        int provisionalCount = 0;
         for (const auto& id : demTileIDs) {
             const bool isNew = texturePool.sideOf(id) == 0;
             texturePool.createRenderTarget(context, id, renderTreeParameters.backgroundColor, sides.at(id));
@@ -313,7 +314,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                 }
             }
             target->holdProvisional(cameraMoving);
-            drapesProvisional = drapesProvisional || target->isProvisional();
+            provisionalCount += target->isProvisional() ? 1 : 0;
             texturePool.getRenderTarget(id)->setFar(
                 isFarDrape(id.canonical.z, nearestZoom, farDrapeLevels(updateParameters->farDrapeLevels)));
             coverTexels += std::size_t{sides.at(id)} * sides.at(id);
@@ -324,6 +325,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         context.renderingStats().numDrapeTargetsFreed += static_cast<int>(
             texturePool.removeStaleRenderTargets(demTileIDs, keptDrapeTexels(texelBudget, coverTexels)));
         frameDrapeTargetCount = demTileIDs.size();
+        drapesProvisional = provisionalCount > 0;
+        context.renderingStats().numDrapeTargetsProvisional = provisionalCount;
         // Hand the exact cover to RenderTerrain so its mesh matches this pool
         terrain->setFrameMeshCover(demTileIDs);
         // ...and to the DEM source, which loads the levels the mesh is drawn at.
@@ -334,6 +337,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         drapeGrowthHeldBack = false;
         drapesHalvedForMotion.clear();
         drapesProvisional = false;
+        context.renderingStats().numDrapeTargetsProvisional = 0;
         // The pool persists across frames, so release the drape targets when
         // terrain is disabled instead of holding their textures indefinitely
         context.renderingStats().numDrapeTargetsFreed += static_cast<int>(texturePool.removeStaleRenderTargets({}));
