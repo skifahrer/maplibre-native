@@ -82,6 +82,10 @@ public:
                               bool inViewportPixelUnits,
                               bool aligned);
 
+    /// The tile-local matrix a drawable draws with into a terrain drape target, carrying its tile
+    /// for apply_drape_transform.
+    static mat4 getDrapeTileMatrix(const UnwrappedTileID&);
+
 protected:
     /// Determine whether this tweaker should apply to the given drawable
     bool checkTweakDrawable(const gfx::Drawable&) const;

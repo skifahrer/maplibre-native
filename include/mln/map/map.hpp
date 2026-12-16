@@ -8,6 +8,7 @@
 #include <mln/map/mode.hpp>
 #include <mln/map/projection_mode.hpp>
 #include <mln/map/rendered_feature_properties.hpp>
+#include <mln/map/terrain_point.hpp>
 #include <mln/storage/resource_options.hpp>
 #include <mln/util/action_journal_options.hpp>
 #include <mln/util/chrono.hpp>
@@ -176,6 +177,8 @@ public:
     /// Location of the terrain surface under a screen pixel: the nearest surface along its view
     /// ray, so a ridge in front wins.
     LatLng latLngForPixelOnTerrain(const ScreenCoordinate&) const;
+    /// The terrain point a pixel's ray meets first, with its height; nullopt where none is.
+    std::optional<TerrainPoint> pickTerrainPoint(const ScreenCoordinate&) const;
     std::vector<ScreenCoordinate> pixelsForLatLngsOnTerrain(const std::vector<LatLng>&) const;
     std::vector<LatLng> latLngsForPixelsOnTerrain(const std::vector<ScreenCoordinate>&) const;
     /// The map's copy of the terrain heights, or null without terrain. It never changes, so it can
@@ -290,6 +293,16 @@ public:
     void setFarDrapeLevels(uint8_t levels);
     uint8_t getFarDrapeLevels() const;
 
+    /// 284 FTR-003C Drapes made while the camera moves paint at half their side, and whole once
+    /// it has rested; off by default, so every drape paints whole at once.
+    void setDrapesHalvedWhileMoving(bool halved);
+    bool getDrapesHalvedWhileMoving() const;
+
+    /// 289 FTR-004C A drape a zoom-out reveals while the camera moves is made from its four
+    /// children's drapes, and painted by the layers once it has rested; off by default.
+    void setDrapesFromChildrenWhileMoving(bool fromChildren);
+    bool getDrapesFromChildrenWhileMoving() const;
+
     /// 262 The share of the terrain load mode's drape budget the drapes may hold, so an app
     /// short of memory can keep fewer texels; 1, the default, is all of it. A share outside
     /// (0, 1] is taken as 1.
@@ -356,12 +369,36 @@ public:
     /// changing nothing, when the zoom limits, the bounds or the constrain mode would cut it short.
     bool setBearingKeepingEye(double bearingDegrees);
 
-    /// Turns to `bearingDegrees` round a point on the line of sight no farther ahead, on the
-    /// ground, than `reachPerEyeHeight` times the eye's height over the terrain under it, nor
-    /// than the centre: low over the ground the camera circles near, high up it circles wide.
-    /// Returns false, changing nothing, before the renderer has reported the ground under the
-    /// eye, or when the zoom limits, the bounds or the constrain mode would cut the turn short.
-    bool setBearingAroundNearPoint(double bearingDegrees, double reachPerEyeHeight);
+    /// The point a two-finger gesture turns, zooms and tilts round, picked once as the fingers
+    /// land: the terrain under their midpoint, else under the screen centre. Nullopt over the
+    /// sky, where a turn goes round the eye (setBearingKeepingEye).
+    std::optional<TerrainPoint> pickGesturePivot(const ScreenCoordinate& midpoint) const;
+
+    /// Turns to `bearingDegrees` round `pivot`, which stays at `pixel` and as far from the eye.
+    /// False, changing nothing, where the limits or the horizon refuse it.
+    bool turnAroundTerrainPoint(const TerrainPoint& pivot, const ScreenCoordinate& pixel, double bearingDegrees);
+
+    /// Moves the eye toward `pivot` until it is `factor` times nearer (farther, below 1), the
+    /// pivot staying at `pixel`. Zooming in stops at the clearance instead of going through.
+    bool zoomAroundTerrainPoint(const TerrainPoint& pivot, const ScreenCoordinate& pixel, double factor);
+
+    /// Tilts to `pitchDegrees` orbiting `pivot`, which stays at `pixel` and as far from the eye.
+    /// Where the orbit would bring the eye within the clearance of the ground, the eye stays and
+    /// the head tips back instead (setPitchKeepingEye).
+    bool pitchAroundTerrainPoint(const TerrainPoint& pivot, const ScreenCoordinate& pixel, double pitchDegrees);
+
+    /// Pans so `point`, picked under the finger as it landed (pickTerrainPoint), lies under
+    /// `pixel`: the camera slides level and the ground touched stays under the finger. A call
+    /// moves at most the ground a tenth of the view spans there. False, changing nothing, where
+    /// `pixel` looks above the point's height or the bounds would cut the move short.
+    bool panHoldingTerrainPoint(const TerrainPoint& point, const ScreenCoordinate& pixel);
+
+    /// The fling after such a pan: `velocity` in pixels a second, eased out with GL JS's caps and
+    /// measured in metres along the ground held, never farther than a flat map seen from the
+    /// eye's height above the ground would go. False where there is nothing to fling.
+    bool flingHoldingTerrainPoint(const TerrainPoint& point,
+                                  const ScreenCoordinate& pixel,
+                                  const ScreenCoordinate& velocity);
 
     /// Metres from the camera to where the line of sight through the centre meets the terrain,
     /// as the renderer last measured it (a frame behind a moving camera). NaN without terrain or
