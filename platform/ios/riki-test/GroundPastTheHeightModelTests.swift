@@ -9,13 +9,13 @@ final class GroundPastTheHeightModelTests: XCTestCase {
     /// The style's ground colour, which the drape lays wherever the mesh stands.
     private static let ground = "#d8e4c8"
 
-    // 296 bug: panned past the height model's bounds, 3D drew only the sky there
+    /// 296 bug: panned past the height model's bounds, 3D drew only the sky there
     func testTheMapLiesFlatPastTheHeightModel() throws {
         let past = try groundShare(in: snapshot(at: 20.05, bounds: [Self.modelEdge, 49.0, 20.5, 49.4]))
         XCTAssertGreaterThan(past, 0.3, "past the height model the ground was not drawn")
     }
 
-    // 296 the ground over the height model is drawn as before
+    /// 296 the ground over the height model is drawn as before
     func testTheMapStandsOverTheHeightModel() throws {
         let over = try groundShare(in: snapshot(at: 20.3, bounds: [Self.modelEdge, 49.0, 20.5, 49.4]))
         XCTAssertGreaterThan(over, 0.3, "over the height model the ground was not drawn")
@@ -67,10 +67,10 @@ final class GroundPastTheHeightModelTests: XCTestCase {
             "version": 8,
             "sources": [
                 "dem": ["type": "raster-dem", "tiles": [dem.absoluteString], "tileSize": 256, "maxzoom": 12,
-                        "bounds": bounds]
+                        "bounds": bounds],
             ],
             "layers": [["id": "background", "type": "background", "paint": ["background-color": ground]]],
-            "terrain": ["source": "dem", "exaggeration": 1]
+            "terrain": ["source": "dem", "exaggeration": 1],
         ]
         return try JSONSerialization.data(withJSONObject: style)
     }
