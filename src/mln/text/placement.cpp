@@ -254,7 +254,7 @@ void Placement::placeSymbolBucket(const BucketPlacementData& params, std::set<ui
                          collisionIndex.getTransformState(),
                          placementZoom,
                          collisionGroups.get(params.sourceId),
-                         getAvoidEdges(symbolBucket, symbolBucket.elevatedMatrix(renderTile.matrix)),
+                         getAvoidEdges(symbolBucket, renderTile.matrix),
                          placementTerrain};
     for (const SymbolInstance& symbol : getSortedSymbols(params, ctx.pixelRatio)) {
         if (!symbol.check(SYM_GUARD_LOC)) continue;
@@ -1547,7 +1547,7 @@ void TilePlacement::placeSymbolBucket(const BucketPlacementData& params, std::se
                          collisionIndex.getTransformState(),
                          placementZoom,
                          collisionGroups.get(params.sourceId),
-                         getAvoidEdges(bucket, bucket.elevatedMatrix(renderTile.matrix)),
+                         getAvoidEdges(bucket, renderTile.matrix),
                          placementTerrain};
 
     // In this case we first try to place symbols, which intersects the tile
@@ -1558,16 +1558,12 @@ void TilePlacement::placeSymbolBucket(const BucketPlacementData& params, std::se
 
     // Keeps the data necessary to find a feature location according to a tile.
     struct NeighborTileData {
-        NeighborTileData(const CollisionIndex& collisionIndex,
-                         const SymbolBucket& bucket,
-                         UnwrappedTileID id_,
-                         Point<float> shift_)
+        NeighborTileData(const CollisionIndex& collisionIndex, UnwrappedTileID id_, Point<float> shift_)
             : id(id_),
               shift(shift_),
               matrix() {
             collisionIndex.getTransformState().matrixFor(matrix, id);
             matrix::multiply(matrix, collisionIndex.getTransformState().getProjectionMatrix(), matrix);
-            matrix = bucket.elevatedMatrix(matrix);
             borders = collisionIndex.projectTileBoundaries(matrix);
         }
 
@@ -1588,10 +1584,10 @@ void TilePlacement::placeSymbolBucket(const BucketPlacementData& params, std::se
     uint32_t x = renderTile.id.canonical.x;
     uint32_t y = renderTile.id.canonical.y;
     const std::array<NeighborTileData, 4> neighbours{{
-        {collisionIndex, bucket, UnwrappedTileID(z, x, y - 1), {0.0f, util::EXTENT}},  // top
-        {collisionIndex, bucket, UnwrappedTileID(z, x, y + 1), {0.0f, -util::EXTENT}}, // bottom
-        {collisionIndex, bucket, UnwrappedTileID(z, x - 1, y), {util::EXTENT, 0.0f}},  // left
-        {collisionIndex, bucket, UnwrappedTileID(z, x + 1, y), {-util::EXTENT, 0.0f}}  // right
+        {collisionIndex, UnwrappedTileID(z, x, y - 1), {0.0f, util::EXTENT}},  // top
+        {collisionIndex, UnwrappedTileID(z, x, y + 1), {0.0f, -util::EXTENT}}, // bottom
+        {collisionIndex, UnwrappedTileID(z, x - 1, y), {util::EXTENT, 0.0f}},  // left
+        {collisionIndex, UnwrappedTileID(z, x + 1, y), {-util::EXTENT, 0.0f}}  // right
     }};
 
     // The symbol being checked and its elevation, raised by its `symbol-height-offset`. The tile borders are

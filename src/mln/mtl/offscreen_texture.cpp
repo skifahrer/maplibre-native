@@ -165,7 +165,6 @@ private:
     const Size size;
     const gfx::TextureChannelDataType type;
     const bool stencilInDepthTexture;
-    bool mipmapped = false;
     gfx::Texture2DPtr colorTexture;
     gfx::Texture2DPtr depthTexture;
     gfx::Texture2DPtr stencilTexture;

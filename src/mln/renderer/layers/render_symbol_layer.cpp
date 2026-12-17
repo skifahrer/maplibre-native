@@ -570,10 +570,10 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
     };
     const mat4 textDrawableMatrix = isScreenSpace
                                         ? getScreenMatrix(textTranslation)
-                                        : bucket.elevatedMatrix(getTileMatrix(textTranslation, textTranslationAnchor));
+                                        : getTileMatrix(textTranslation, textTranslationAnchor);
     const mat4 iconDrawableMatrix = isScreenSpace
                                         ? getScreenMatrix(iconTranslation)
-                                        : bucket.elevatedMatrix(getTileMatrix(iconTranslation, iconTranslationAnchor));
+                                        : getTileMatrix(iconTranslation, iconTranslationAnchor);
 
     const auto computeBufferBounds = [&](const SymbolBucket::Buffer& buffer, bool isText) {
         const auto values = isText ? textPropertyValues(evaluated, bucketLayout)

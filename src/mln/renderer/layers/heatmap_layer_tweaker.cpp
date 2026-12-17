@@ -84,7 +84,7 @@ void HeatmapLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamet
         const bool terrainEnabled = parameters.terrain && parameters.terrain->isEnabled();
         std::optional<RenderTerrain::TerrainData> terrainData;
         if (terrainEnabled) {
-            terrainData = parameters.terrain->getTerrainData(tileID, context);
+            terrainData = parameters.terrain->getTerrainData(tileID);
         }
         if (parameters.terrain) {
             drawable.setTexture(
