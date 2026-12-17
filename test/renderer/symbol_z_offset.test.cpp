@@ -23,7 +23,8 @@ uint16_t packedDecimetres(float zOffset) {
     const SymbolQuad quad({0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 0, 1, 1}, WritingModeType::Horizontal, {0, 0}, true,
                           {0, 0}, {0, 0}, {0, 0});
     const Anchor anchor(10, 20, 0, 0);
-    return SymbolBucket::layoutAttributes(quad, anchor, {12, 12}, zOffset).a6[2];
+    // 271 upstream's per-feature height offset follows; 0 leaves it out
+    return SymbolBucket::layoutAttributes(quad, anchor, {12, 12}, zOffset, 0.0f).a6[2];
 }
 #endif
 
