@@ -98,7 +98,7 @@ const c_offscreen_degenerate_triangle_location: f32 = -2.0;
 template <>
 struct ShaderSource<BuiltIn::SymbolIconShader, gfx::Backend::Type::WebGPU> {
     static constexpr const char* name = "SymbolIconShader";
-    static const std::array<AttributeInfo, 6> attributes;
+    static const std::array<AttributeInfo, 7> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 3> textures;
     static constexpr auto prelude = symbolShaderPrelude;
@@ -114,6 +114,7 @@ struct VertexInput {
 #ifndef HAS_UNIFORM_u_opacity
     @location(8) opacity: f32,
 #endif
+    @location(9) height_offset: f32, // `symbol-height-offset`, in meters
 };
 
 struct VertexOutput {
@@ -181,7 +182,7 @@ fn main(in: VertexInput) -> VertexOutput {
         size = drawable.size;
     }
 
-    let ele = get_elevation(a_pos, dem_texture, dem_sampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
+    let ele = get_elevation(a_pos, dem_texture, dem_sampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled) + in.height_offset;
     let projectedPoint = drawable.matrix * vec4<f32>(a_pos, ele, 1.0);
     let camera_to_anchor_distance = projectedPoint.w;
     let pitch_with_map = drawable.pitch_with_map != 0u;
@@ -262,7 +263,7 @@ fn main(in: FragmentInput) -> @location(0) vec4<f32> {
 template <>
 struct ShaderSource<BuiltIn::SymbolSDFShader, gfx::Backend::Type::WebGPU> {
     static constexpr const char* name = "SymbolSDFShader";
-    static const std::array<AttributeInfo, 10> attributes;
+    static const std::array<AttributeInfo, 11> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 3> textures;
     static constexpr auto prelude = symbolShaderPrelude;
@@ -290,6 +291,7 @@ struct VertexInput {
 #ifndef HAS_UNIFORM_u_halo_blur
     @location(12) halo_blur: f32,
 #endif
+    @location(13) height_offset: f32, // `symbol-height-offset`, in meters
 };
 
 struct VertexOutput {
@@ -364,7 +366,7 @@ fn main(in: VertexInput) -> VertexOutput {
         size = drawable.size;
     }
 
-    let ele = get_elevation(a_pos, dem_texture, dem_sampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
+    let ele = get_elevation(a_pos, dem_texture, dem_sampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled) + in.height_offset;
     let projectedPoint = drawable.matrix * vec4<f32>(a_pos, ele, 1.0);
     let camera_to_anchor_distance = projectedPoint.w;
     let pitch_with_map = drawable.pitch_with_map != 0u;
@@ -519,7 +521,7 @@ fn main(in: FragmentInput) -> @location(0) vec4<f32> {
 template <>
 struct ShaderSource<BuiltIn::SymbolTextAndIconShader, gfx::Backend::Type::WebGPU> {
     static constexpr const char* name = "SymbolTextAndIconShader";
-    static const std::array<AttributeInfo, 9> attributes;
+    static const std::array<AttributeInfo, 10> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 4> textures;
     static constexpr auto prelude = symbolShaderPrelude;
@@ -546,6 +548,7 @@ struct VertexInput {
 #ifndef HAS_UNIFORM_u_halo_blur
     @location(11) halo_blur: f32,
 #endif
+    @location(12) height_offset: f32, // `symbol-height-offset`, in meters
 };
 
 struct VertexOutput {
@@ -623,7 +626,7 @@ fn main(in: VertexInput) -> VertexOutput {
         size = drawable.size;
     }
 
-    let ele = get_elevation(a_pos, dem_texture, dem_sampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
+    let ele = get_elevation(a_pos, dem_texture, dem_sampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled) + in.height_offset;
     let projectedPoint = drawable.matrix * vec4<f32>(a_pos, ele, 1.0);
     let camera_to_anchor_distance = projectedPoint.w;
     let pitch_with_map = drawable.pitch_with_map != 0u;

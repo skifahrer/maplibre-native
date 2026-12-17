@@ -1525,7 +1525,8 @@ std::optional<Error> SymbolLayer::setPropertyInternal(const std::string& name, c
     if (property == Property::IconHaloBlur || property == Property::IconHaloWidth ||
         property == Property::IconOpacity || property == Property::TextHaloBlur ||
         property == Property::TextHaloWidth || property == Property::TextOpacity || property == Property::IconRotate ||
-        property == Property::IconSize || property == Property::SymbolSortKey || property == Property::SymbolZOffset ||
+        property == Property::IconSize || property == Property::SymbolHeightOffset ||
+        property == Property::SymbolSortKey || property == Property::SymbolZOffset ||
         property == Property::TextLetterSpacing || property == Property::TextMaxWidth ||
         property == Property::TextRadialOffset || property == Property::TextRotate || property == Property::TextSize) {
         Error error;
@@ -1571,6 +1572,11 @@ std::optional<Error> SymbolLayer::setPropertyInternal(const std::string& name, c
 
         if (property == Property::IconSize) {
             setIconSize(*typedValue);
+            return std::nullopt;
+        }
+
+        if (property == Property::SymbolHeightOffset) {
+            setSymbolHeightOffset(*typedValue);
             return std::nullopt;
         }
 
@@ -1807,6 +1813,16 @@ std::optional<Error> SymbolLayer::setPropertyInternal(const std::string& name, c
         return std::nullopt;
     }
     if (property == Property::SymbolHeightAnchor) {
+        Error error;
+        const auto& typedValue = convert<PropertyValue<SymbolHeightAnchorType>>(value, error, false, false);
+        if (!typedValue) {
+            return error;
+        }
+
+        setSymbolHeightAnchor(*typedValue);
+        return std::nullopt;
+    }
+    if (property == Property::SymbolPlacement) {
         Error error;
         const auto& typedValue = convert<PropertyValue<SymbolHeightAnchorType>>(value, error, false, false);
         if (!typedValue) {

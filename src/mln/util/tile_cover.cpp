@@ -263,15 +263,21 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
                                           (std::cos(util::deg2rad(transform.getLatLng().latitude())) * util::M2PI *
                                            util::EARTH_RADIUS_M);
     const double distanceToCenterZ = std::abs(centerAltitudeMercator - cameraCoord[2] / numTiles);
-    const double distanceToCenter2d = std::hypot(centerCoord[0] - cameraCoord[0], centerCoord[1] - cameraCoord[1]) /
-                                      numTiles;
+    // The 2D distance is measured from the map center too, not from centerCoord: that is where
+    // the view's center ray meets sea level, which over high ground lies well beyond the center,
+    // so the camera seemed farther away and the cover went a zoom finer than GL JS's.
+    const Point<double> center = Projection::project(transform.getLatLng(), static_cast<int32_t>(z));
+    const double distanceToCenter2d = std::hypot(center.x - cameraCoord[0], center.y - cameraCoord[1]) / numTiles;
     const double distanceToCenter3d = std::hypot(distanceToCenter2d, distanceToCenterZ);
     // The zoom the view asks for, before any source max-zoom clamp: GL JS passes
     // `transform.zoom + log2(transform.tileSize / source.tileSize)` and clamps the function's
     // *result* to maxZoom. `z` arrives already clamped, so using it here would shift every
-    // tile down by the amount of the clamp.
+    // tile down by the amount of the clamp. Without the caller's requestedCenterZoom it is
+    // worked out from the unclamped zoom, which is exact only for a floored zoom and a power
+    // of two tile size.
     const auto unclampedZ = static_cast<double>(overscaledZ.value_or(z));
-    const double requestedCenterZoom = transform.getZoom() + (unclampedZ - std::floor(transform.getZoom()));
+    const double requestedCenterZoom = state.requestedCenterZoom.value_or(
+        transform.getZoom() + (unclampedZ - std::floor(transform.getZoom())));
     // Only the adaptive mode reads the zoom function, whose constructor is mostly pow calls.
     const std::optional<util::TileZoomFunction> tileZoom = adaptiveLod ? std::optional<util::TileZoomFunction>(
                                                                              util::rad2deg(transform.getFieldOfView()))
@@ -711,7 +717,8 @@ std::vector<OverscaledTileID> TileCoverCache::cover(const TileCoverParameters& s
                   state.tileLimitOrigin,
                   state.coarserPastTheLimit,
                   state.elevationProvider,
-                  state.tileLodOrigin};
+                  state.tileLodOrigin,
+                  state.requestedCenterZoom};
     auto& made = covers[key];
     // 265: a deeper minzoom changes only tiles coarser than it, so a cover with none fits.
     for (const auto& one : made) {

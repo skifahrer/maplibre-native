@@ -140,6 +140,11 @@ public:
     /// Whether this drape target has drawn anything yet.
     bool hasContent() const { return hasRenderedContent; }
 
+    /// The frame on which the drape budget first put off this target's re-render, while it still waits for
+    /// one; unset once it has rendered or has nothing to render. The drape pass serves the targets that have
+    /// waited longest first.
+    std::optional<uint64_t> deferredSince() const noexcept { return deferredSinceFrame; }
+
 protected:
     void renderDrapedLayerGroups(RenderOrchestrator&, PaintParameters&);
 
@@ -236,6 +241,8 @@ protected:
     std::unique_ptr<DrapeCompose> compose;
     bool provisional = false;
     bool provisionalHeld = false;
+    // See deferredSince()
+    std::optional<uint64_t> deferredSinceFrame;
 
 public:
     void setRenderOnce(bool value) { renderOnce = value; }

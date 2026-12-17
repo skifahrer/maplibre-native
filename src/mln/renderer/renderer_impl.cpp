@@ -11,6 +11,7 @@
 #include <mln/gfx/renderable.hpp>
 #include <mln/gfx/upload_pass.hpp>
 #include <mln/math/angles.hpp>
+#include <mln/gfx/vertex_attribute.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/pattern_atlas.hpp>
 #include <mln/renderer/renderer_observer.hpp>
@@ -34,7 +35,10 @@
 #include <mln/renderer/bucket.hpp>      // drape signature: Bucket::getID content revision
 #include <mln/util/hash.hpp>            // drape signature: hash_combine
 #include <mln/renderer/drape_turns.hpp>
+#include <algorithm>
+#include <limits>
 #include <map>
+#include <vector>
 #include <mln/renderer/render_terrain.hpp>
 #include <mln/renderer/dem_elevation_provider.hpp>
 #include <mln/renderer/layers/terrain_layer_tweaker.hpp>
@@ -591,10 +595,19 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
     // Each surface drawable represents one terrain tile; depth drawables live in a separate group.
     context.renderingStats().numTerrainTiles = 0;
+    context.renderingStats().numTerrainDepthTiles = 0;
     if (const auto* terrain = orchestrator.getRenderTerrain()) {
         if (const auto& group = terrain->getLayerGroup()) {
             context.renderingStats().numTerrainTiles = static_cast<int>(group->getDrawableCount());
             context.renderingStats().numTerrainVertices += terrain->surfaceVertices();
+        }
+        if (const auto& group = terrain->getDepthLayerGroup()) {
+            static_cast<LayerGroup&>(*group).visitDrawables([&](const gfx::Drawable& drawable) {
+                // An instanced drawable draws one tile per instance, any other draws one tile
+                const auto& instances = drawable.getInstanceAttributes();
+                context.renderingStats().numTerrainDepthTiles += instances ? static_cast<int>(instances->getMinCount())
+                                                                           : 1;
+            });
         }
     }
 

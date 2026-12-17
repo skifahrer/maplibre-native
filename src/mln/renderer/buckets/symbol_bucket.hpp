@@ -56,10 +56,13 @@ using SymbolLayoutAttributes = gfx::Vertex<TypeList<attributes::pos_scale,
                                                     attributes::offset_blbr,
                                                     attributes::texture_rect,
                                                     attributes::pixeloffset,
-                                                    attributes::size_sdf>>;
+                                                    attributes::size_sdf,
+                                                    attributes::height_offset>>;
 #else
-using SymbolLayoutAttributes =
-    gfx::Vertex<TypeList<attributes::pos_offset, attributes::data<uint16_t, 4>, attributes::pixeloffset>>;
+using SymbolLayoutAttributes = gfx::Vertex<TypeList<attributes::pos_offset,
+                                                    attributes::data<uint16_t, 4>,
+                                                    attributes::pixeloffset,
+                                                    attributes::height_offset>>;
 #endif
 
 using SymbolDynamicLayoutAttributes = gfx::Vertex<TypeList<attributes::projected_pos>>;
@@ -252,6 +255,8 @@ public:
     // support placement for orientation variants.
     std::optional<style::TextWritingModeType> placedOrientation;
     float angle = 0;
+    /// The evaluated `symbol-height-offset` of the symbol's feature, in meters
+    float heightOffset = 0;
 
     // Reference to placed icon, only applicable for text symbols.
     std::optional<size_t> placedIconIndex;
@@ -289,9 +294,8 @@ public:
                                                        const RenderTile&,
                                                        const SymbolElevationFn* getElevation) override;
 
-    /// Returns `matrix` translated up by `symbol-height-offset` meters, so that the anchors of this bucket's
-    /// symbols are projected at that height. Used for drawing, placement and collision alike.
-    mat4 elevatedMatrix(const mat4& matrix) const;
+    /// Returns `matrix` translated up by `heightOffset` meters (a `symbol-height-offset`).
+    static mat4 elevatedMatrix(const mat4& matrix, float heightOffset);
 
     /// Whether `symbol-height-offset` is measured from the terrain surface (`symbol-height-anchor: ground`) rather
     /// than from sea level.
@@ -341,7 +345,8 @@ public:
     static SymbolLayoutAttributes layoutAttributes(const SymbolQuad& symbol,
                                                    const Anchor& labelAnchor,
                                                    const Range<float>& sizeData,
-                                                   float zOffset) {
+                                                   float zOffset,
+                                                   float heightOffset) {
         const uint16_t aSizeMin = (std::min(MAX_PACKED_SIZE, static_cast<uint16_t>(sizeData.min * SIZE_PACK_FACTOR))
                                    << 1) +
                                   uint16_t(symbol.isSDF);
@@ -370,7 +375,11 @@ public:
                        static_cast<int16_t>(symbol.pixelOffsetBR.x * 16),
                        static_cast<int16_t>(symbol.pixelOffsetBR.y * 16)},
 
-                .a6 = {aSizeMin, aSizeMax, decimetres, 0}};
+                .a6 = {aSizeMin, aSizeMax, decimetres, 0},
+
+                .a7 = {
+                    heightOffset
+                }};
     }
 #else
     static SymbolLayoutAttributes layoutAttributes(Point<float> labelAnchor,
@@ -381,7 +390,8 @@ public:
                                                    const Range<float>& sizeData,
                                                    bool isSDF,
                                                    Point<float> pixelOffset,
-                                                   Point<float> minFontScale) {
+                                                   Point<float> minFontScale,
+                                                   float heightOffset) {
         const uint16_t aSizeMin = (std::min(MAX_PACKED_SIZE, static_cast<uint16_t>(sizeData.min * SIZE_PACK_FACTOR))
                                    << 1) +
                                   uint16_t(isSDF);
@@ -398,6 +408,7 @@ public:
                     static_cast<int16_t>(pixelOffset.y * 16),
                     static_cast<int16_t>(minFontScale.x * 256),
                     static_cast<int16_t>(minFontScale.y * 256)}},
+            .a4 = {{heightOffset}},
         };
     }
 #endif
