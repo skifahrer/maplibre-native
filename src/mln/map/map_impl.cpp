@@ -233,6 +233,7 @@ void Map::Impl::onUpdate() {
                                .farDrapeLevels = farDrapeLevels,
                                .drapesHalvedWhileMoving = drapesHalvedWhileMoving,
                                .drapesFromChildrenWhileMoving = drapesFromChildrenWhileMoving,
+                               .drapesAheadAtRest = drapesAheadAtRest,
                                .drapeTexelShare = drapeTexelShare,
                                .debugAboveGroundLog = debugAboveGroundLog,
                                .transitionTargetCenter = centerClampedToGround && !transitionIsFling

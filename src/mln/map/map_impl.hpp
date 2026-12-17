@@ -145,6 +145,7 @@ public:
     uint8_t farDrapeLevels = 0;
     bool drapesHalvedWhileMoving = false;
     bool drapesFromChildrenWhileMoving = false;
+    bool drapesAheadAtRest = false;
     double drapeTexelShare = 1.0;
     /// Off by default. Opt in with Map::setCenterClampedToGround. A gesture holds the center's
     /// height, and its end anchors the center on the ground keeping the view, the way GL JS's

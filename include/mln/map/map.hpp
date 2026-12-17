@@ -303,6 +303,11 @@ public:
     void setDrapesFromChildrenWhileMoving(bool fromChildren);
     bool getDrapesFromChildrenWhileMoving() const;
 
+    /// 290 FTR-005C While the camera rests, the ground a turn would bring in is loaded and its
+    /// drapes painted, so the turn finds them made; off by default.
+    void setDrapesAheadAtRest(bool ahead);
+    bool getDrapesAheadAtRest() const;
+
     /// 262 The share of the terrain load mode's drape budget the drapes may hold, so an app
     /// short of memory can keep fewer texels; 1, the default, is all of it. A share outside
     /// (0, 1] is taken as 1.

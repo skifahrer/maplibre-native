@@ -74,6 +74,8 @@ public:
     bool drapesHalvedWhileMoving = false;
     /// 289 FTR-004C A drape a zoom-out reveals while the camera moves is made from its children's.
     bool drapesFromChildrenWhileMoving = false;
+    /// 290 FTR-005C While the camera rests, the ground a turn would bring in has its drapes made.
+    bool drapesAheadAtRest = false;
     /// 262 The share of the load mode's drape budget the drapes may hold, 1 for all of it.
     double drapeTexelShare = 1.0;
     // Debug: when set, RenderTerrain logs the camera eye's clearance over the terrain
