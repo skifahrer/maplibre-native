@@ -1822,28 +1822,12 @@ std::optional<Error> SymbolLayer::setPropertyInternal(const std::string& name, c
         setSymbolHeightAnchor(*typedValue);
         return std::nullopt;
     }
-    if (property == Property::SymbolPlacement) {
-        Error error;
-        const auto& typedValue = convert<PropertyValue<SymbolHeightAnchorType>>(value, error, false, false);
-        if (!typedValue) {
-            return error;
-        }
-
-        setSymbolHeightAnchor(*typedValue);
-        return std::nullopt;
-    }
-    if (property == Property::SymbolHeightOffset || property == Property::SymbolSpacing ||
-        property == Property::TextLineHeight || property == Property::TextMaxAngle ||
-        property == Property::TextPadding) {
+    if (property == Property::SymbolSpacing || property == Property::TextLineHeight ||
+        property == Property::TextMaxAngle || property == Property::TextPadding) {
         Error error;
         const auto& typedValue = convert<PropertyValue<float>>(value, error, false, false);
         if (!typedValue) {
             return error;
-        }
-
-        if (property == Property::SymbolHeightOffset) {
-            setSymbolHeightOffset(*typedValue);
-            return std::nullopt;
         }
 
         if (property == Property::SymbolSpacing) {
