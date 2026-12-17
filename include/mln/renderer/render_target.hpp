@@ -137,6 +137,8 @@ public:
     bool isProvisional() const { return provisional; }
     /// 289 FTR-004C While held, a provisional drape keeps its picture; let go, the layers paint it.
     void holdProvisional(bool held) { provisionalHeld = held; }
+    /// 290 FTR-005C While held, a drape made ahead of a turn keeps its picture.
+    void holdAhead(bool held) { aheadHeld = held; }
     /// Whether this drape target has drawn anything yet.
     bool hasContent() const { return hasRenderedContent; }
 
@@ -236,6 +238,7 @@ protected:
     std::unique_ptr<DrapeCompose> compose;
     bool provisional = false;
     bool provisionalHeld = false;
+    bool aheadHeld = false;
 
 public:
     void setRenderOnce(bool value) { renderOnce = value; }

@@ -87,6 +87,12 @@ public:
     /// 245: for a raster source drawn on the terrain, the mesh's last cover: ground rising into
     /// view that the cover's flat test culled still gets a tile, or its drape shows bare.
     std::vector<UnwrappedTileID> drapedGround{};
+    /// 290 FTR-005C For the terrain's DEM source, at rest: mesh tiles a turn would bring in.
+    std::vector<UnwrappedTileID> aheadGround{};
+    /// 290 FTR-005C For a source drawn on the terrain: the views turned either way at the last rest,
+    /// whose cover it loads as well, so a drape made ahead is painted from the tiles the turned view
+    /// itself takes; fixed until the next rest, or a turn would move them along with it.
+    std::vector<TransformState> aheadViews{};
     /// Positions the source asks a tile for as well, wherever the view is: the ground under the
     /// camera's eye, often outside the frustum the cover is taken from, and the ground under the
     /// map's center, whose height the center clamp needs. None where the cover holds one already.

@@ -815,6 +815,16 @@ bool Map::getDrapesFromChildrenWhileMoving() const {
     return impl->drapesFromChildrenWhileMoving;
 }
 
+void Map::setDrapesAheadAtRest(bool ahead) {
+    if (impl->drapesAheadAtRest == ahead) return;
+    impl->drapesAheadAtRest = ahead;
+    impl->onUpdate();
+}
+
+bool Map::getDrapesAheadAtRest() const {
+    return impl->drapesAheadAtRest;
+}
+
 void Map::setDrapeTexelShare(double share) {
     const double kept = share > 0.0 && share < 1.0 ? share : 1.0;
     if (impl->drapeTexelShare == kept) return;
