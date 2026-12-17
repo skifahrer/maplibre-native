@@ -84,8 +84,7 @@ final class GestureBoundsTests: TerrainMapTestCase {
 
     /// 295 TNV-008M a pinch keeps the ground between the fingers within 2 px, pitch untouched
     func testAPinchHoldsItsGroundAndPitch() throws {
-        try loadMap()
-        mapView.maximumPitch = 85
+        try loadMapAsTheAppDoes()
         for pitch: CGFloat in [45, 70, 84] {
             try holdsTheGround(at: pitch, what: "pinch") { at in
                 let pinch = BoundsPinch()
@@ -103,8 +102,7 @@ final class GestureBoundsTests: TerrainMapTestCase {
 
     /// 295 TNV-008M a twist turns round the ground between the fingers within 2 px
     func testATwistHoldsItsGroundAndPitch() throws {
-        try loadMap()
-        mapView.maximumPitch = 85
+        try loadMapAsTheAppDoes()
         for pitch: CGFloat in [45, 70, 84] {
             try holdsTheGround(at: pitch, what: "twist") { at in
                 let turn = BoundsTurn()
@@ -122,8 +120,7 @@ final class GestureBoundsTests: TerrainMapTestCase {
 
     /// 295 TNV-008M a tilt orbits the ground where the fingers landed, within 2 px
     func testATiltHoldsTheGroundWhereTheFingersLanded() throws {
-        try loadMap()
-        mapView.maximumPitch = 85
+        try loadMapAsTheAppDoes()
         for (from, to): (CGFloat, CGFloat) in [(30, 60), (45, 75)] {
             tilt(from)
             waitUntilFullyRendered()
@@ -148,8 +145,7 @@ final class GestureBoundsTests: TerrainMapTestCase {
 
     /// 295 TNV-008M pinching ever closer, tipped, never brings the eye inside the clearance
     func testPinchingInNeverTakesTheEyeIntoTheGround() throws {
-        try loadMap()
-        mapView.maximumPitch = 85
+        try loadMapAsTheAppDoes()
         tilt(70, distance: 600)
         waitUntilFullyRendered()
         let pinch = BoundsPinch()
@@ -167,6 +163,13 @@ final class GestureBoundsTests: TerrainMapTestCase {
     }
 
     // MARK: - Measures
+
+    /// The app's 3D: tipped up to 85°, the centre riding the ground, so the eye is over it.
+    private func loadMapAsTheAppDoes() throws {
+        try loadMap()
+        mapView.maximumPitch = 85
+        mapView.isCenterClampedToGround = true
+    }
 
     private func holdsTheGround(at pitch: CGFloat, what: String, gesture: (CGPoint) -> Void) throws {
         tilt(pitch)
