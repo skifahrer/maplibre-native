@@ -37,6 +37,9 @@
 #include <cmath>
 #include <set>
 
+#include <algorithm>
+#include <chrono>
+
 namespace mln {
 
 using namespace style;
@@ -181,6 +184,7 @@ void RenderSymbolLayer::evaluate(const PropertyEvaluationParameters& parameters)
                  : RenderPass::None;
     properties->renderPasses = mln::underlying_type(passes);
     evaluatedProperties = std::move(properties);
+    ++paintGeneration;
 
     // The symbol tweaker supports updating properties.
     // When the style changes, it will be replaced in `RenderLayer::layerChanged`
@@ -356,6 +360,19 @@ void updateTileAttributes(const SymbolBucket::Buffer& buffer,
                                sizeof(SymbolOpacityAttributes),
                                gfx::AttributeDataType::Float);
     }
+}
+
+/// 299 FTR-010C The last change to the data a label drawable reads that placement rewrites.
+std::chrono::duration<double> symbolDataModified(const SymbolBucket& bucket, style::SymbolType type) {
+    const auto& buffer = type == style::SymbolType::Text
+                             ? bucket.text
+                             : (type == style::SymbolType::IconSDF ? bucket.sdfIcon : bucket.icon);
+    auto latest = std::max(buffer.sharedDynamicAttributeData->getLastModified(),
+                           buffer.sharedOpacityAttributeData->getLastModified());
+#if MLN_USE_SYMBOL_INSTANCING
+    latest = std::max(latest, buffer.sharedSortedInstances->getLastModified());
+#endif
+    return latest;
 }
 
 void updateTileDrawable(gfx::Drawable& drawable,
@@ -948,6 +965,20 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
             if (drawable.getLayerTweaker() != layerTweaker) {
                 // This drawable was produced on a previous style/bucket, and should not be updated.
                 return false;
+            }
+
+            // 299 FTR-010C a turn changes no attribute: rewriting them made every label upload again
+            if (auto* data = static_cast<gfx::SymbolDrawableData*>(drawable.getData().get())) {
+                const auto modified = symbolDataModified(bucket, data->symbolType);
+                if (data->attributesCurrent(&bucket, paintGeneration, modified) &&
+                    data->bucketVariablePlacement == bucket.hasVariablePlacement) {
+                    return true;
+                }
+                propertiesAsUniforms.first.clear();
+                propertiesAsUniforms.second.clear();
+                updateTileDrawable(drawable, bucket, bucketPaintProperties, evaluated);
+                data->attributesWritten(&bucket, paintGeneration, modified);
+                return true;
             }
 
             propertiesAsUniforms.first.clear();
