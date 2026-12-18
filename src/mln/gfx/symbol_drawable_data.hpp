@@ -58,7 +58,6 @@ private:
     const void* writtenBucket = nullptr;
     uint64_t writtenPaint = 0;
 };
-};
 
 using UniqueSymbolDrawableData = std::unique_ptr<SymbolDrawableData>;
 
