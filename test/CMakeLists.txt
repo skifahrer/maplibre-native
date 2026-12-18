@@ -226,6 +226,7 @@ if(MLN_WITH_METAL)
     target_sources(
         mbgl-test
         PRIVATE
+            ${PROJECT_SOURCE_DIR}/test/renderer/metal_depth_stencil.test.cpp
             ${PROJECT_SOURCE_DIR}/test/renderer/metal_renderable.test.cpp
     )
 endif()
