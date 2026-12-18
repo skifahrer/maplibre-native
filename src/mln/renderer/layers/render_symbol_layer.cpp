@@ -37,9 +37,6 @@
 #include <cmath>
 #include <set>
 
-#include <algorithm>
-#include <chrono>
-
 namespace mln {
 
 using namespace style;
@@ -360,19 +357,6 @@ void updateTileAttributes(const SymbolBucket::Buffer& buffer,
                                sizeof(SymbolOpacityAttributes),
                                gfx::AttributeDataType::Float);
     }
-}
-
-/// 299 FTR-010C The last change to the data a label drawable reads that placement rewrites.
-std::chrono::duration<double> symbolDataModified(const SymbolBucket& bucket, style::SymbolType type) {
-    const auto& buffer = type == style::SymbolType::Text
-                             ? bucket.text
-                             : (type == style::SymbolType::IconSDF ? bucket.sdfIcon : bucket.icon);
-    auto latest = std::max(buffer.sharedDynamicAttributeData->getLastModified(),
-                           buffer.sharedOpacityAttributeData->getLastModified());
-#if MLN_USE_SYMBOL_INSTANCING
-    latest = std::max(latest, buffer.sharedSortedInstances->getLastModified());
-#endif
-    return latest;
 }
 
 void updateTileDrawable(gfx::Drawable& drawable,
@@ -967,17 +951,16 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                 return false;
             }
 
-            // 299 FTR-010C a turn changes no attribute: rewriting them made every label upload again
+            // 299 FTR-010C the attributes share the bucket's vectors, whose changes upload by themselves
             if (auto* data = static_cast<gfx::SymbolDrawableData*>(drawable.getData().get())) {
-                const auto modified = symbolDataModified(bucket, data->symbolType);
-                if (data->attributesCurrent(&bucket, paintGeneration, modified) &&
+                if (data->attributesCurrent(&bucket, paintGeneration) &&
                     data->bucketVariablePlacement == bucket.hasVariablePlacement) {
                     return true;
                 }
                 propertiesAsUniforms.first.clear();
                 propertiesAsUniforms.second.clear();
                 updateTileDrawable(drawable, bucket, bucketPaintProperties, evaluated);
-                data->attributesWritten(&bucket, paintGeneration, modified);
+                data->attributesWritten(&bucket, paintGeneration);
                 return true;
             }
 
