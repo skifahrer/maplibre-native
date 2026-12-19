@@ -632,6 +632,18 @@ struct StencilModeVisitor {
     }
 };
 
+/// The stencil test's function and mask, as `StencilModeVisitor` sets them.
+struct StencilTestVisitor {
+    template <gfx::StencilFunctionType F>
+    std::pair<gfx::StencilFunctionType, uint32_t> operator()(const gfx::StencilMode::SimpleTest<F>& mode) {
+        return {mode.func, std::numeric_limits<uint32_t>::max()};
+    }
+    template <gfx::StencilFunctionType F>
+    std::pair<gfx::StencilFunctionType, uint32_t> operator()(const gfx::StencilMode::MaskedTest<F>& mode) {
+        return {mode.func, mode.mask};
+    }
+};
+
 // helper type for the visitor #4
 void applyStencilMode(const gfx::StencilMode& stencilMode, MTL::StencilDescriptor* desc) {
     mapbox::util::apply_visitor(StencilModeVisitor{desc}, stencilMode.test);
@@ -646,54 +658,63 @@ void applyStencilMode(const gfx::StencilMode& stencilMode, MTL::StencilDescripto
 MTLDepthStencilStatePtr Context::makeDepthStencilState(const gfx::DepthMode& depthMode,
                                                        const gfx::StencilMode& stencilMode,
                                                        const gfx::Renderable& renderable) const {
+    // Setting depth/stencil properties when the corresponding target textures aren't set causes, e.g.:
+    // `Draw Errors Validation MTLDepthStencilDescriptor sets depth test but MTLRenderPassDescriptor has a nil
+    // depthAttachment texture`
+    bool depth = false;
+    bool stencil = false;
+    const auto& renderableResource = renderable.getResource<RenderableResource>();
+    if (const auto& rpd = renderableResource.getRenderPassDescriptor()) {
+        depth = rpd->depthAttachment() && rpd->depthAttachment()->texture();
+        stencil = rpd->stencilAttachment() && rpd->stencilAttachment()->texture();
+    }
+
+    // 298 the key comes from the modes, so a state already made costs no descriptor
+    const auto key = depthStencilKey(depthMode, stencilMode, depth, stencil);
+    if (const auto found = depthStencilStates.find(key); found != depthStencilStates.end()) {
+        return found->second;
+    }
+
     auto depthStencilDescriptor = NS::TransferPtr(MTL::DepthStencilDescriptor::alloc()->init());
     if (!depthStencilDescriptor) {
         return {};
     }
-
-    auto& device = backend.getDevice();
-    const auto& renderableResource = renderable.getResource<RenderableResource>();
-    uint64_t key = 0;
-    if (const auto& rpd = renderableResource.getRenderPassDescriptor()) {
-        // Setting depth/stencil properties when the corresponding target textures aren't set causes, e.g.:
-        // `Draw Errors Validation MTLDepthStencilDescriptor sets depth test but MTLRenderPassDescriptor has a nil
-        // depthAttachment texture`
-        if (auto* depthTarget = rpd->depthAttachment()) {
-            if (depthTarget->texture()) {
-                applyDepthMode(depthMode, depthStencilDescriptor.get());
-                key |= 1ULL | (uint64_t(depthStencilDescriptor->depthCompareFunction()) << 1) |
-                       (uint64_t(depthStencilDescriptor->isDepthWriteEnabled()) << 5);
-            }
+    if (depth) {
+        applyDepthMode(depthMode, depthStencilDescriptor.get());
+    }
+    if (stencil) {
+        auto stencilDescriptor = NS::TransferPtr(MTL::StencilDescriptor::alloc()->init());
+        if (!stencilDescriptor) {
+            return {};
         }
-        if (auto* stencilTarget = rpd->stencilAttachment()) {
-            if (stencilTarget->texture()) {
-                auto stencilDescriptor = NS::TransferPtr(MTL::StencilDescriptor::alloc()->init());
-                if (!stencilDescriptor) {
-                    return {};
-                }
-
-                applyStencilMode(stencilMode, stencilDescriptor.get());
-
-                depthStencilDescriptor->setFrontFaceStencil(stencilDescriptor.get());
-                depthStencilDescriptor->setBackFaceStencil(stencilDescriptor.get());
-                key |= (1ULL << 6) | (uint64_t(stencilDescriptor->stencilCompareFunction()) << 7) |
-                       (uint64_t(stencilDescriptor->stencilFailureOperation()) << 11) |
-                       (uint64_t(stencilDescriptor->depthFailureOperation()) << 15) |
-                       (uint64_t(stencilDescriptor->depthStencilPassOperation()) << 19) |
-                       (uint64_t(stencilDescriptor->readMask()) << 23) |
-                       (uint64_t(stencilDescriptor->writeMask() != stencilDescriptor->readMask()) << 55);
-            }
-        }
+        applyStencilMode(stencilMode, stencilDescriptor.get());
+        depthStencilDescriptor->setFrontFaceStencil(stencilDescriptor.get());
+        depthStencilDescriptor->setBackFaceStencil(stencilDescriptor.get());
     }
 
-    if (const auto found = depthStencilStates.find(key); found != depthStencilStates.end()) {
-        return found->second;
-    }
-    auto state = NS::TransferPtr(device->newDepthStencilState(depthStencilDescriptor.get()));
+    auto state = NS::TransferPtr(backend.getDevice()->newDepthStencilState(depthStencilDescriptor.get()));
     if (state) {
         depthStencilStates.emplace(key, state);
     }
     return state;
+}
+
+uint64_t depthStencilKey(const gfx::DepthMode& depthMode,
+                         const gfx::StencilMode& stencilMode,
+                         bool depth,
+                         bool stencil) {
+    uint64_t key = 0;
+    if (depth) {
+        key |= 1ULL | (uint64_t(mapFunc(depthMode.func)) << 1) |
+               (uint64_t(depthMode.mask == gfx::DepthMaskType::ReadWrite) << 5);
+    }
+    if (stencil) {
+        const auto [func, mask] = mapbox::util::apply_visitor(StencilTestVisitor{}, stencilMode.test);
+        key |= (1ULL << 6) | (uint64_t(mapFunc(func)) << 7) | (uint64_t(mapOperation(stencilMode.fail)) << 11) |
+               (uint64_t(mapOperation(stencilMode.depthFail)) << 15) |
+               (uint64_t(mapOperation(stencilMode.pass)) << 19) | (uint64_t(mask) << 23);
+    }
+    return key;
 }
 
 void Context::bindGlobalUniformBuffers(gfx::RenderPass& renderPass) const noexcept {
