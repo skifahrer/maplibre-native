@@ -181,6 +181,7 @@ void RenderSymbolLayer::evaluate(const PropertyEvaluationParameters& parameters)
                  : RenderPass::None;
     properties->renderPasses = mln::underlying_type(passes);
     evaluatedProperties = std::move(properties);
+    ++paintGeneration;
 
     // The symbol tweaker supports updating properties.
     // When the style changes, it will be replaced in `RenderLayer::layerChanged`
@@ -948,6 +949,19 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
             if (drawable.getLayerTweaker() != layerTweaker) {
                 // This drawable was produced on a previous style/bucket, and should not be updated.
                 return false;
+            }
+
+            // 299 FTR-010C the attributes share the bucket's vectors, whose changes upload by themselves
+            if (auto* data = static_cast<gfx::SymbolDrawableData*>(drawable.getData().get())) {
+                if (data->attributesCurrent(&bucket, paintGeneration) &&
+                    data->bucketVariablePlacement == bucket.hasVariablePlacement) {
+                    return true;
+                }
+                propertiesAsUniforms.first.clear();
+                propertiesAsUniforms.second.clear();
+                updateTileDrawable(drawable, bucket, bucketPaintProperties, evaluated);
+                data->attributesWritten(&bucket, paintGeneration);
+                return true;
             }
 
             propertiesAsUniforms.first.clear();
