@@ -1,6 +1,7 @@
 #include <mln/test/util.hpp>
 
 #include <mln/gfx/symbol_drawable_data.hpp>
+#include <mln/renderer/layers/render_symbol_layer.hpp>
 #include <mln/style/types.hpp>
 
 using namespace mln;
