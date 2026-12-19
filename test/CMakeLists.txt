@@ -29,6 +29,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/fill_extrusion_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/feature_tracking.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/hillshade_drawable_current.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/symbol_drawable_current.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/group_by_layout.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/hillshade_layer.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/image_manager.test.cpp
@@ -227,6 +228,7 @@ if(MLN_WITH_METAL)
     target_sources(
         mbgl-test
         PRIVATE
+            ${PROJECT_SOURCE_DIR}/test/renderer/metal_depth_stencil.test.cpp
             ${PROJECT_SOURCE_DIR}/test/renderer/metal_renderable.test.cpp
     )
 endif()

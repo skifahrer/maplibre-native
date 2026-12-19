@@ -259,14 +259,6 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
         zoomShift = updateParameters->tileLodZoomShift;
     }
 
-    std::optional<LatLngBounds> demBounds;
-    const RenderTileSource* demTiles = nullptr;
-    if (demSource->baseImpl->type == style::SourceType::RasterDEM) {
-        demTiles = static_cast<const RenderTileSource*>(demSource);
-        if (const auto& tileset = static_cast<const style::TileSource::Impl&>(*demSource->baseImpl).tileset) {
-            demBounds = tileset->bounds;
-        }
-    }
     // Tipped level over high ground the walk split tens of thousands of tiles to the horizon,
     // which the cap then merged back into a few dozen: it stops well short of that.
     util::TileCoverParameters walk = coverParams;
@@ -308,12 +300,8 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
         meshCoverMemo.emplace(key, viewCover());
     }
     out = meshCoverMemo->second;
-    // The map ends where the height model does: past its bounds, or where a tile came back
-    // empty, there is no DEM to stand on, and sea level under it stood as a cliff.
-    std::erase_if(out, [&](const UnwrappedTileID& id) {
-        return (demBounds && !demBounds->intersects(LatLngBounds(id.canonical))) ||
-               (demTiles && demTiles->tileHasNoData(id));
-    });
+    // 296: past the height model the map lies flat at sea level on the placeholder DEM, as the
+    // plane does within it; cut off there, the view past the model showed only the sky.
     // Standing low, a nearer ridge hides the ground behind it: that ground gets no mesh or drape.
     // Only a loaded DEM's range counts, its own or an ancestor's: the nearby guess may stand higher.
     if (demWithRanges) {

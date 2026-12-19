@@ -97,6 +97,8 @@ private:
     float textSize = 16.0f;
 
     bool hasFormatSectionOverrides = false;
+    // 299 FTR-010C moves on each evaluation, so label drawables rewrite their paint attributes
+    uint64_t paintGeneration = 0;
 
     gfx::ShaderGroupPtr symbolIconGroup;
     gfx::ShaderGroupPtr symbolSDFGroup;
