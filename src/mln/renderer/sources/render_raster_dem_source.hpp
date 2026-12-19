@@ -5,6 +5,7 @@
 #include <mln/util/containers.hpp>
 #include <mln/util/range.hpp>
 
+#include <limits>
 #include <optional>
 #include <unordered_map>
 #include <vector>
@@ -40,8 +41,10 @@ public:
     /// those inside its deepest ancestor that has any, so the whole of the loaded DEM only when
     /// nothing nearer has loaded. It contains the range of every loaded tile inside `id`, and
     /// like getElevationRange it changes only when DEM data arrives. nullopt until a tile has
-    /// loaded.
-    std::optional<Range<int32_t>> getNearbyElevationRange(const CanonicalTileID& id) const;
+    /// loaded, or when none has loaded inside the tile's ancestors up to `levels` zoom levels above
+    /// where the search starts (the tile's zoom, or the one below the tileset's max if that is less).
+    std::optional<Range<int32_t>> getNearbyElevationRange(const CanonicalTileID& id,
+                                                          int levels = std::numeric_limits<int>::max()) const;
 
     /// Lowest and highest elevation, in meters, of the tiles loaded inside `id`, deeper than it;
     /// nullopt when none has. A coarse tile's own DEM is averaged down and misses the peaks its

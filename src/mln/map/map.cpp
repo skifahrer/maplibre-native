@@ -582,7 +582,8 @@ LatLng Map::latLngForPixelOnTerrain(const ScreenCoordinate& tapped) const {
                 impl->transform.getState(),
                 pixel,
                 [&](const LatLng& latLng) { return index->getElevation(latLng); },
-                index->getMaxElevation())) {
+                index->getMaxElevation(),
+                index->getMinElevation())) {
             return *surface;
         }
     }
@@ -598,7 +599,8 @@ std::optional<TerrainPoint> Map::pickTerrainPoint(const ScreenCoordinate& pixel)
         impl->transform.getState(),
         pixel,
         [&](const LatLng& latLng) { return index->getElevation(latLng); },
-        index->getMaxElevation());
+        index->getMaxElevation(),
+        index->getMinElevation());
 }
 
 std::vector<ScreenCoordinate> Map::pixelsForLatLngsOnTerrain(const std::vector<LatLng>& latLngs) const {
