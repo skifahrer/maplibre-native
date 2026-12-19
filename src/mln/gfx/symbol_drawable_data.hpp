@@ -4,6 +4,7 @@
 #include <mln/style/types.hpp>
 #include <mln/util/tiny_unordered_map.hpp>
 
+#include <cstdint>
 #include <memory>
 
 namespace mln {
@@ -39,6 +40,23 @@ struct SymbolDrawableData : public DrawableData {
     const style::SymbolPlacementType placement;
     const style::IconTextFitType textFit;
     const bool isOffset;
+
+    /// 299 FTR-010C Whether the attributes set last still hold: the same bucket and paint.
+    bool attributesCurrent(const void* bucket, uint64_t paintGeneration) const {
+        return written && bucket == writtenBucket && paintGeneration == writtenPaint;
+    }
+
+    /// 299 FTR-010C Notes the attributes as set from this bucket and paint.
+    void attributesWritten(const void* bucket, uint64_t paintGeneration) {
+        written = true;
+        writtenBucket = bucket;
+        writtenPaint = paintGeneration;
+    }
+
+private:
+    bool written = false;
+    const void* writtenBucket = nullptr;
+    uint64_t writtenPaint = 0;
 };
 
 using UniqueSymbolDrawableData = std::unique_ptr<SymbolDrawableData>;
