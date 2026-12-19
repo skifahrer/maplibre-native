@@ -207,7 +207,8 @@ std::optional<TerrainPoint> Map::Impl::pickGesturePivot(const ScreenCoordinate& 
             state,
             pixel,
             [&](const LatLng& latLng) { return terrainElevationIndex->getElevation(latLng); },
-            terrainElevationIndex->getMaxElevation());
+            terrainElevationIndex->getMaxElevation(),
+            terrainElevationIndex->getMinElevation());
     };
     if (auto under = pick(midpoint)) {
         return under;
