@@ -45,6 +45,7 @@
 #include <mln/util/geo.hpp>
 #include <mln/util/projection.hpp>
 #include <mln/math/angles.hpp>
+#include <mln/math/log2.hpp>
 #include <mln/util/logging.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/mat4.hpp>
@@ -266,6 +267,9 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
         walk.tileLimitOrigin = meshTileCapOrigin(state);
         walk.coarserPastTheLimit = true;
     }
+    // The adaptive rule's zoom at the centre, before rounding (GL JS's requestedCenterZoom)
+    walk.requestedCenterZoom = util::clamp<double>(state.getZoom() + zoomShift, state.getMinZoom(), state.getMaxZoom()) +
+                               util::log2(util::tileSize_D / terrainCoverTileSize);
     const auto viewCover = [&]() {
         std::set<UnwrappedTileID> cover;
         const double zoom = util::clamp<double>(state.getZoom() + zoomShift, state.getMinZoom(), state.getMaxZoom());
@@ -1568,7 +1572,11 @@ std::optional<LatLng> RenderTerrain::pickLatLng(const TransformState& state, con
         return std::nullopt;
     }
     return pickTerrainSurface(
-        state, pixel, [&index](const LatLng& latLng) { return index->getElevation(latLng); }, index->getMaxElevation());
+        state,
+        pixel,
+        [&index](const LatLng& latLng) { return index->getElevation(latLng); },
+        index->getMaxElevation(),
+        index->getMinElevation());
 }
 
 bool RenderTerrain::ElevationGridCopy::isCopyOf(const DEMData* dem) const {

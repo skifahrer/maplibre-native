@@ -42,6 +42,9 @@ using UniqueShaderProgram = std::unique_ptr<ShaderProgram>;
 using UniqueVertexBufferResource = std::unique_ptr<VertexBufferResource>;
 using UniqueUniformBufferArray = std::unique_ptr<gfx::UniformBufferArray>;
 
+/// The key a depth-stencil state is kept under, from its modes and the targets it draws to.
+uint64_t depthStencilKey(const gfx::DepthMode&, const gfx::StencilMode&, bool depth, bool stencil);
+
 class Context final : public gfx::Context {
 public:
     Context(RendererBackend&);

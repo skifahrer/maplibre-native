@@ -89,6 +89,12 @@ struct TileCoverParameters {
     /// finest zoom, and the zoom drops with distance from it. Unset (the default) measures from
     /// the map centre. Only read once the pitch passes `tileLodPitchThreshold`.
     std::optional<std::array<double, 2>> tileLodOrigin = std::nullopt;
+    /// The zoom the source's tiles are asked for at the map center, before rounding and before the
+    /// zoom range's clamp: the view's zoom plus log2(512 / the source's tile size). GL JS's
+    /// `requestedCenterZoom`. The zoom the cover is given cannot stand in for it: a rounded zoom
+    /// reads one too fine from half way between zooms, and a tile size that is not a power of two
+    /// does not land on a whole zoom. Only `TileLodMode::Adaptive` reads it.
+    std::optional<double> requestedCenterZoom = std::nullopt;
 };
 
 /// Tiles a capped cover walks per tile it keeps, before merging the far ones down to the cap.
@@ -155,7 +161,8 @@ private:
                            std::array<double, 2>,
                            bool,
                            const TileElevationProvider*,
-                           std::optional<std::array<double, 2>>>;
+                           std::optional<std::array<double, 2>>,
+                           std::optional<double>>;
     std::map<Key, std::vector<Cover>> covers;
 };
 
