@@ -500,6 +500,10 @@ public:
   // The one point a pinch, turn and tilt go round, picked as the fingers land (TNV-005C)
   std::optional<mln::TerrainPoint> _gesturePivot;
   BOOL _gesturePivotPicked;
+  // Where the fingers hold the pivot, how many do, and whether one has lifted since
+  CGPoint _gesturePivotPoint;
+  NSUInteger _gesturePivotTouches;
+  BOOL _gesturePivotLostAFinger;
   CGPoint _tiltFingers;
   CGFloat _previousPinchScale;
 
@@ -2325,7 +2329,7 @@ public:
   if (pinch.state == UIGestureRecognizerStateBegan) {
     // With terrain, turn round the ground being looked at, not a sea-level point behind it.
     self.mbglMap.anchorCenterOnTerrain();
-    [self pickGesturePivotAt:centerPoint];
+    [self pickGesturePivotAt:centerPoint fingers:pinch.numberOfTouches];
     _previousPinchScale = pinch.scale;
     self.scale = powf(2, [self zoomLevel]);
 
@@ -2341,11 +2345,12 @@ public:
     MLNMapCamera *toCamera = [self cameraByZoomingToZoomLevel:newZoom
                                             aroundAnchorPoint:centerPoint];
 
+    CGPoint pivotPoint = [self pivotPointForGesture:pinch at:centerPoint];
     [self followGesturePivotsGround];
     if (_gesturePivot) {
       // Toward the pivot by a share of the distance; it follows the fingers' midpoint.
       if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera] && _previousPinchScale > 0) {
-        self.mbglMap.zoomAroundTerrainPoint(*_gesturePivot, {centerPoint.x, centerPoint.y},
+        self.mbglMap.zoomAroundTerrainPoint(*_gesturePivot, {pivotPoint.x, pivotPoint.y},
                                             pow(pinch.scale / _previousPinchScale, self.zoomRate));
       }
       _previousPinchScale = pinch.scale;
@@ -2449,7 +2454,7 @@ public:
   if (rotate.state == UIGestureRecognizerStateBegan) {
     // With terrain, turn round the ground being looked at, not a sea-level point behind it.
     self.mbglMap.anchorCenterOnTerrain();
-    [self pickGesturePivotAt:centerPoint];
+    [self pickGesturePivotAt:centerPoint fingers:rotate.numberOfTouches];
   }
   if (rotate.state == UIGestureRecognizerStateBegan || !self.isRotating) {
     self.angle = MLNRadiansFromDegrees(*self.mbglMap.getCameraOptions().bearing) * -1;
@@ -2478,9 +2483,10 @@ public:
     if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
       // Round the pivot; over the sky, where there is none, the head turns where it stands.
       BOOL turned = NO;
+      CGPoint pivotPoint = [self pivotPointForGesture:rotate at:centerPoint];
       [self followGesturePivotsGround];
       if (_gesturePivot) {
-        turned = self.mbglMap.turnAroundTerrainPoint(*_gesturePivot, {centerPoint.x, centerPoint.y},
+        turned = self.mbglMap.turnAroundTerrainPoint(*_gesturePivot, {pivotPoint.x, pivotPoint.y},
                                                      newDegrees);
       } else if (_gesturePivotPicked) {
         turned = self.mbglMap.setBearingKeepingEye(newDegrees);
@@ -2752,7 +2758,7 @@ public:
     _tiltFingers = self.anchorRotateOrZoomGesturesToCenterCoordinate
                        ? [self contentCenter]
                        : [twoFingerDrag locationInView:twoFingerDrag.view];
-    [self pickGesturePivotAt:_tiltFingers];
+    [self pickGesturePivotAt:_tiltFingers fingers:twoFingerDrag.numberOfTouches];
     CGPoint midPoint = [twoFingerDrag translationInView:twoFingerDrag.view];
     // In the following if and for the first execution middlePoint
     // will be equal to dragGestureMiddlePoint and the resulting
@@ -2877,11 +2883,28 @@ public:
   return camera;
 }
 
-- (void)pickGesturePivotAt:(CGPoint)point {
+- (void)pickGesturePivotAt:(CGPoint)point fingers:(NSUInteger)fingers {
   if (!_gesturePivotPicked) {
     _gesturePivot = self.mbglMap.pickGesturePivot({point.x, point.y});
     _gesturePivotPicked = YES;
+    _gesturePivotPoint = point;
+    _gesturePivotTouches = fingers;
+    _gesturePivotLostAFinger = NO;
   }
+}
+
+- (CGPoint)pivotPointForGesture:(UIGestureRecognizer *)gesture at:(CGPoint)point {
+  // One finger lifts first, and the gesture's place jumps to the other: the pivot stays put
+  if (gesture.numberOfTouches < _gesturePivotTouches) {
+    _gesturePivotLostAFinger = YES;
+    return _gesturePivotPoint;
+  }
+  if (_gesturePivotLostAFinger || gesture.numberOfTouches > _gesturePivotTouches) {
+    _gesturePivotPicked = NO;
+    [self pickGesturePivotAt:point fingers:gesture.numberOfTouches];
+  }
+  _gesturePivotPoint = point;
+  return point;
 }
 
 - (void)followGesturePivotsGround {
