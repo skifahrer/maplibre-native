@@ -40,7 +40,6 @@ These options belong to the map and not to the style:
 
 - `setTerrainLoadMode(TerrainLoadMode.BALANCED)` spreads tile and drape work over frames. `QUALITY` is the default and `PERFORMANCE` is the smoothest on weak GPUs.
 - `setTerrainSkirtLength(TerrainSkirtLength.NONE)` removes the vertical skirts, which show over a transparent map background.
-- `setTerrainHazeColor` and `setTerrainHazeRange` fade far terrain toward a color. The haze is off until the range is above 1.
 
 To place the camera at a given position and height, see [Eye position and field of view](../camera/eye-position.md).
 
