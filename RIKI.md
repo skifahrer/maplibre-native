@@ -107,7 +107,8 @@ Upstream's terrain haze calls are not in the Android API: our core has no haze.
 
 Our rendering and camera changes since the fork, read from the code at `254d9e94`. Nothing here was
 checked on an Android device or emulator, and no Android test was run for it. Upstream's merges are
-not listed, nor #14, #16, #18, #21 (the cutaway) and #20, since removed or replaced (#296).
+not listed, nor #14 and #16 (the cutaway, switched off by #21; #287 keeps the eye clear instead) and
+#20 (the map ending where the height model does, replaced by #296).
 
 Code: **C** shared C++ (`src/mln`, `include/mln`), **M** Metal, **G** OpenGL, **V** Vulkan, **A**
 `platform/ios` and `platform/darwin`.
@@ -137,7 +138,7 @@ Code: **C** shared C++ (`src/mln`, `include/mln`), **M** Metal, **G** OpenGL, **
 
 | PR | Fix | Code | Android lacks |
 |---|---|---|---|
-| 3, 11 | Tile LOD mode, Adaptive LOD capped at the view's zoom | C, A | `setTileLodMode` |
+| 3, 11, 18 | Tile LOD mode; Adaptive LOD capped at the view's zoom, finer near the camera | C, A | `setTileLodMode` |
 | 4, 114 | Draw distance (and fog), set without stopping a camera move | C, A | a setter |
 | 53 | Sky colour above the horizon | C, A | a setter |
 | 54 | Close-up terrain mode | C, A | `TerrainLoadMode.CLOSE_UP` |
@@ -185,9 +186,11 @@ The same shared code is built for Android.
 | 221 | The DEM loads only the tiles the mesh draws from | C |
 | 219 | A mountain looked up at stays in view | C |
 | 213 | Unchanged raster and relief drawables are left alone | C, M, G |
+| 212 | A drape whose own tile is drawn ignores its ancestors coming and going | C |
 | 211 | A drape is never wider than the screen | C |
 | 209, 230, 236, 197 | Drape and hillshade counters (not read by Java) | C, A |
 | 208 | A new map's terrain loads none of the previous map's ground | C |
+| 204 | Kept drape targets have a reserve of their own, so a full cover keeps some | C |
 | 202 | Drape targets stay a while after their tile leaves | C |
 | 201 | The terrain grid follows the tile's size on screen | C |
 | 199 | 32 x 32 mesh in the terrain depth pass | C |
@@ -226,6 +229,7 @@ The same shared code is built for Android.
 | 25, 27 | Far tiles merge into parents, near detail kept; drape sized to the screen | C |
 | 24, 28 | The centre clamp follows the ground looked at (`setCenterClampedToGround`, `anchorCenterOnTerrain`) | C |
 | 22 | Near terrain drapes at screen density | C |
+| 21 | The terrain is not cut away in front of the centre | C |
 | 15 | Flat ground at sea level where no DEM is loaded | C |
 | 12 | A capped cover is whole out to the fog (its camera rule went with #14) | C |
 | 8 | Hillshade is prepared once (superseded by #196) | C |
