@@ -1,16 +1,22 @@
 #include <mln/test/util.hpp>
 
 #include <mln/renderer/terrain_curtain.hpp>
+#include <mln/shaders/gl/prelude.hpp>
+#include <mln/shaders/gl/terrain.hpp>
+#include <mln/shaders/gl/terrain_depth.hpp>
 
 #if MLN_RENDER_BACKEND_METAL
 #include <mln/shaders/mtl/common.hpp>
 #include <mln/shaders/mtl/terrain.hpp>
 #include <mln/shaders/mtl/terrain_depth.hpp>
-
-#include <string>
+#elif MLN_RENDER_BACKEND_VULKAN
+#include <mln/shaders/vulkan/common.hpp>
+#include <mln/shaders/vulkan/terrain.hpp>
+#include <mln/shaders/vulkan/terrain_depth.hpp>
 #endif
 
 #include <optional>
+#include <string>
 
 using namespace mln;
 using namespace mln::terrain;
@@ -70,5 +76,38 @@ TEST(TerrainCurtain, TheMetalShadersReadTheEdges) {
         EXPECT_NE(std::string::npos, source.find("faces_no_ground(pos, drawable.dem_coords.w)"));
         EXPECT_NE(std::string::npos, source.find("curtain_depth(elevation, to_table,"));
     }
+}
+#endif
+
+// 310 On OpenGL and Vulkan the plane a model writes where it has no ground stood as real ground.
+namespace {
+template <gfx::Backend::Type backend>
+void expectNoGroundIsKnown(const std::string& demCoords) {
+    using namespace shaders;
+    const std::string prelude(ShaderSource<BuiltIn::Prelude, backend>::vertex);
+    for (const auto* helper : {"bool dem_has_ground(", "bool faces_no_ground(", "bool ground_throughout("}) {
+        EXPECT_NE(std::string::npos, prelude.find(helper)) << helper;
+    }
+    // Symbols and other raised layers stand on the same ground: dem_coords.w is the plane
+    EXPECT_NE(std::string::npos, prelude.find("dem_exaggeration, dem_coords.w);"));
+
+    const std::string terrain(ShaderSource<BuiltIn::TerrainShader, backend>::vertex);
+    const std::string depth(ShaderSource<BuiltIn::TerrainDepthShader, backend>::vertex);
+    for (const auto& source : {terrain, depth}) {
+        EXPECT_NE(std::string::npos, source.find("no_ground);"));
+        EXPECT_NE(std::string::npos, source.find("curtain_depth("));
+    }
+    EXPECT_NE(std::string::npos, terrain.find("floor(" + demCoords + ".w)"));
+    EXPECT_NE(std::string::npos, terrain.find("faces_no_ground(pos, " + demCoords + ".w)"));
+}
+} // namespace
+
+TEST(TerrainCurtain, TheOpenGLShadersKnowNoGround) {
+    expectNoGroundIsKnown<gfx::Backend::Type::OpenGL>("u_dem_tile_coords");
+}
+
+#if MLN_RENDER_BACKEND_VULKAN
+TEST(TerrainCurtain, TheVulkanShadersKnowNoGround) {
+    expectNoGroundIsKnown<gfx::Backend::Type::Vulkan>("drawable.dem_coords");
 }
 #endif

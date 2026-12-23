@@ -1361,14 +1361,11 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
             if (lc == drawableDemLayer.end() || lc->second < 0.0f || instances.size() >= maxDepthInstances) {
                 continue;
             }
-            const auto cc = drawableDemCoords.find(tileID);
-            const std::array<float, 4> coords =
-                cc != drawableDemCoords.end()
-                    ? cc->second
-                    : std::array<float, 4>{{1.0f / util::EXTENT, 0.0f, 0.0f, static_cast<float>(demDim)}};
+            const auto coords = getDrawableDemCoords(tileID);
             instances.push_back({tileID, coords, lc->second});
             util::hash_combine(sig, std::hash<OverscaledTileID>{}(tileID));
             util::hash_combine(sig, static_cast<int>(lc->second));
+            util::hash_combine(sig, coords[3]);
         }
         depthInstances = std::move(instances);
         if (sig != depthInstanceSignature) {

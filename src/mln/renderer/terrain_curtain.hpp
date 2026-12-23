@@ -42,7 +42,7 @@ uint8_t curtainlessEdges(const CanonicalTileID& tile, const GroundAt& groundAt) 
     return edges;
 }
 
-/// The DEM size with the curtainless edges in its fraction, for the Metal shaders.
+/// The DEM size with the curtainless edges in its fraction, for the terrain shaders.
 inline float withCurtainlessEdges(float demDim, uint8_t edges) {
     return std::floor(demDim) + static_cast<float>(edges & 15) / 16.0f;
 }

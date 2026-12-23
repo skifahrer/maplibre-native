@@ -21,7 +21,7 @@ layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp vec4 u_unpack;
     highp float u_exaggeration;
     highp float u_elevation_offset;
-    lowp float props_pad1;
+    highp float u_no_ground; // the DEM's height where it has no ground
     lowp float props_pad2;
 };
 
@@ -49,10 +49,15 @@ void main() {
 
     vec2 pos = a_pos.xy;
 
+    float dem_size = floor(dem_coords.w);
     float elevation = get_elevation_array(pos, u_dem_array, dem_layer, dem_coords,
-                                          u_unpack, dem_coords.w, u_exaggeration);
+                                          u_unpack, dem_size, u_exaggeration, u_no_ground);
 
-    float ele_delta = a_pos.z == 1.0 ? u_elevation_offset : 0.0;
+    bool skirt = a_pos.z == 1.0;
+    bool to_table = skirt && (faces_no_ground(pos, dem_coords.w) ||
+                              !ground_throughout_array(u_dem_array, dem_layer, dem_coords, dem_size,
+                                                       u_unpack, u_no_ground));
+    float ele_delta = skirt ? curtain_depth(elevation, to_table, u_elevation_offset) : 0.0;
     gl_Position = matrix * vec4(pos.x, pos.y, elevation - ele_delta, 1.0);
     // Carry clip-space NDC z (not gl_FragCoord.z window depth) so the packed value is
     // independent of glDepthRange and matches the symbol's frag.z = pos.z/pos.w, exactly

@@ -10,7 +10,7 @@ layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp vec4 u_unpack;
     highp float u_exaggeration;
     highp float u_elevation_offset;
-    lowp float props_pad1;
+    highp float u_no_ground; // the DEM's height where it has no ground
     lowp float props_pad2;
 };
 
@@ -28,12 +28,16 @@ void main() {
     // sampled NEAREST and interpolated after decoding, matching maplibre-gl-js and
     // the elevated layers). Map into the bound DEM tile; an ancestor tile is bound
     // as a fallback while this tile's own DEM loads. dem_coords.w = DEM dimension.
-    v_elevation = get_elevation(pos, u_dem, u_dem_tile_coords, u_unpack,
-                                u_dem_tile_coords.w, u_exaggeration, 1.0);
+    float dem_size = floor(u_dem_tile_coords.w);
+    v_elevation = get_ground_elevation(pos, u_dem, u_dem_tile_coords, u_unpack,
+                                       dem_size, u_exaggeration, u_no_ground);
 
     // Skirt vertices hang below the surface by u_elevation_offset, forming a
     // curtain that hides the cracks between neighbouring tiles at different zoom
     // levels (maplibre-gl-js u_ele_delta).
-    float ele_delta = a_pos.z == 1.0 ? u_elevation_offset : 0.0;
+    bool skirt = a_pos.z == 1.0;
+    bool to_table = skirt && (faces_no_ground(pos, u_dem_tile_coords.w) ||
+                              !ground_throughout(u_dem, u_dem_tile_coords, dem_size, u_unpack, u_no_ground));
+    float ele_delta = skirt ? curtain_depth(v_elevation, to_table, u_elevation_offset) : 0.0;
     gl_Position = u_matrix * vec4(pos.x, pos.y, v_elevation - ele_delta, 1.0);
 }
