@@ -135,6 +135,8 @@ OrbitCounts orbit(double zoom,
     map.setDrapesHalvedWhileMoving(halved);
     map.setDrapesFromChildrenWhileMoving(fromChildren);
     map.setDrapesAheadAtRest(ahead);
+    // a map tips no further than 60 degrees unless told
+    map.setBounds(BoundOptions().withMaxPitch(std::max(pitch, 60.0)));
     const auto look = [&](double bearing, double at) {
         map.jumpTo(
             CameraOptions().withCenter(LatLng{peakLat, peakLon}).withZoom(at).withPitch(pitch).withBearing(bearing));
@@ -342,4 +344,18 @@ TEST(TerrainDrapeOrbit, DrapesAheadAreTheMapsAndOffByDefault) {
     EXPECT_FALSE(map.getDrapesFromChildrenWhileMoving()) << "the settings are one";
     map.setDrapesAheadAtRest(false);
     EXPECT_FALSE(map.getDrapesAheadAtRest());
+}
+
+// 306 FTR-013C near the horizon the ground is seen edge-on, so drapes paint under half the texels
+// they did (3.6 million a drape), and a turn seldom changes their size
+TEST(TerrainDrapeOrbit, NearTheHorizonDrapesAreSmallerAndKeepTheirSize) {
+    // an iPad's view, where drapes are wide enough to shrink
+    const Size iPad{1112, 834};
+    for (const double pitch : {85.0, 90.0}) {
+        const auto level = orbit(14.5, pitch, 36, false, 360.0, std::nullopt, false, iPad);
+        ASSERT_GT(level.rendered, 0) << pitch;
+        EXPECT_LT(level.texels / level.rendered, 1'800'000) << pitch;
+        EXPECT_LE(level.resized, level.frames / 3) << "drapes changed size as the camera turned, " << pitch;
+        EXPECT_EQ(level.stillResized, 0) << "a still map settles on a size, " << pitch;
+    }
 }

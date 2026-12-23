@@ -1089,7 +1089,9 @@ std::map<UnwrappedTileID, uint32_t> Renderer::Impl::drapeSides(const RenderTerra
     for (const auto& id : tiles) {
         // a tile under a tipped camera reaches past the screen; texels beyond it are never seen
         const double screen = std::max(state.getSize().width, state.getSize().height);
-        const double edge = std::min(terrain.screenEdge(id, state), screen) * pixelRatio;
+        // 306 one seen edge-on shows few of its texels, and the GPU paints them all
+        const double seen = drapeEdgeShare(terrain.screenFlatness(id, state));
+        const double edge = std::min(terrain.screenEdge(id, state), screen) * pixelRatio * seen;
         auto side = static_cast<uint32_t>(std::ceil(edge / drapeTileSize)) * drapeTileSize;
         side = std::clamp(side, drapeTileSize, maxDrapeSide);
         // A kept target counts as current, so a tile coming back keeps it rather than regrowing
