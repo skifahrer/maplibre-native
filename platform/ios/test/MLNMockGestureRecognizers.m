@@ -52,4 +52,12 @@
     }
     return self.firstFingerPoint;
 }
+
+- (CGPoint)translationInView:(UIView *)view {
+    return self.mockTranslation;
+}
+
+- (void)setTranslation:(CGPoint)translation inView:(UIView *)view {
+    self.mockTranslation = translation;
+}
 @end

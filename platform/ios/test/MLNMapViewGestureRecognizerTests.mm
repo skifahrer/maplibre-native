@@ -10,6 +10,7 @@
 
 @interface MLNMapView (MLNMapViewGestureRecognizerTests)
 
+- (void)handlePanGesture:(UIPanGestureRecognizer *)pan;
 - (void)handlePinchGesture:(UIPinchGestureRecognizer *)pinch;
 - (void)handleRotateGesture:(UIRotationGestureRecognizer *)rotate;
 - (void)handleDoubleTapGesture:(UITapGestureRecognizer *)doubleTap;
@@ -339,6 +340,63 @@
   cameraPadding = self.mapView.mbglMap.getCameraOptions().padding;
   XCTAssertEqual(edgePadding, cameraPadding,
                  @"When a gesture recognizer is performed camera paddings must not be changed.");
+}
+
+// 311: a drag whose changes a busy main thread swallowed left the map where it was
+- (void)testAPanEndedWithoutAChangeStillMovesTheMap {
+  UIPanGestureRecognizerMock *pan = [self panThatBegan];
+  CLLocationCoordinate2D start = self.mapView.centerCoordinate;
+
+  pan.mockTranslation = CGPointMake(0, -100);
+  pan.state = UIGestureRecognizerStateEnded;
+  [self.mapView handlePanGesture:pan];
+
+  XCTAssertLessThan(self.mapView.centerCoordinate.latitude, start.latitude,
+                    @"The drag's whole way came with its end and was lost.");
+  XCTAssertTrue(CGPointEqualToPoint(pan.mockTranslation, CGPointZero));
+}
+
+// 311: the way left at the end adds to the changes before it, once
+- (void)testAPanMovesAsFarHoweverItsEventsArrive {
+  UIPanGestureRecognizerMock *pan = [self panThatBegan];
+  CLLocationCoordinate2D start = self.mapView.centerCoordinate;
+  pan.state = UIGestureRecognizerStateChanged;
+  pan.mockTranslation = CGPointMake(0, -100);
+  [self.mapView handlePanGesture:pan];
+  pan.state = UIGestureRecognizerStateEnded;
+  [self.mapView handlePanGesture:pan];
+  CLLocationDegrees whole = self.mapView.centerCoordinate.latitude;
+
+  self.mapView.centerCoordinate = start;
+  pan = [self panThatBegan];
+  pan.state = UIGestureRecognizerStateChanged;
+  pan.mockTranslation = CGPointMake(0, -60);
+  [self.mapView handlePanGesture:pan];
+  pan.state = UIGestureRecognizerStateEnded;
+  pan.mockTranslation = CGPointMake(0, -40);
+  [self.mapView handlePanGesture:pan];
+
+  XCTAssertEqualWithAccuracy(self.mapView.centerCoordinate.latitude, whole, 1e-7);
+}
+
+// 311: a drag the system took away moves nothing more
+- (void)testACancelledPanLeavesTheMap {
+  UIPanGestureRecognizerMock *pan = [self panThatBegan];
+  CLLocationCoordinate2D start = self.mapView.centerCoordinate;
+
+  pan.mockTranslation = CGPointMake(0, -100);
+  pan.state = UIGestureRecognizerStateCancelled;
+  [self.mapView handlePanGesture:pan];
+
+  XCTAssertEqualWithAccuracy(self.mapView.centerCoordinate.latitude, start.latitude, 1e-7);
+}
+
+- (UIPanGestureRecognizerMock *)panThatBegan {
+  UIPanGestureRecognizerMock *pan = [[UIPanGestureRecognizerMock alloc] initWithTarget:nil
+                                                                                action:nil];
+  pan.state = UIGestureRecognizerStateBegan;
+  [self.mapView handlePanGesture:pan];
+  return pan;
 }
 
 @end

@@ -26,4 +26,5 @@
 @property (assign) CGPoint firstFingerPoint;
 @property (assign) CGPoint secondFingerPoint;
 @property (nonatomic, readwrite) NSUInteger numberOfTouches;
+@property (assign) CGPoint mockTranslation;
 @end

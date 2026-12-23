@@ -2213,6 +2213,34 @@ public:
   }
 }
 
+/// Moves the map by the pan's translation and takes it off the recognizer.
+- (void)moveByTranslationOfPan:(UIPanGestureRecognizer *)pan fromCamera:(MLNMapCamera *)oldCamera {
+  CGPoint delta = [pan translationInView:pan.view];
+  switch (self.panScrollingMode) {
+    case MLNPanScrollingModeVertical:
+      delta.x = 0;
+      break;
+    case MLNPanScrollingModeHorizontal:
+      delta.y = 0;
+      break;
+    default:
+      break;
+  }
+  MLNMapCamera *toCamera = [self cameraByPanningWithTranslation:delta panGesture:pan];
+
+  if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
+    _panFinger = CGPointMake(_panFinger.x + delta.x, _panFinger.y + delta.y);
+    // Where the finger leaves the held ground's height, the rest of the pan is the old one.
+    if (!_panHeldGround ||
+        !self.mbglMap.panHoldingTerrainPoint(*_panHeldGround, {_panFinger.x, _panFinger.y})) {
+      _panHeldGround.reset();
+      self.mbglMap.moveBy({delta.x, delta.y});
+    }
+
+    [pan setTranslation:CGPointZero inView:pan.view];
+  }
+}
+
 - (void)handlePanGesture:(UIPanGestureRecognizer *)pan {
   if (!self.isScrollEnabled) return;
 
@@ -2234,34 +2262,18 @@ public:
 
     [self notifyGestureDidBegin];
   } else if (pan.state == UIGestureRecognizerStateChanged) {
-    CGPoint delta = [pan translationInView:pan.view];
-    switch (self.panScrollingMode) {
-      case MLNPanScrollingModeVertical:
-        delta.x = 0;
-        break;
-      case MLNPanScrollingModeHorizontal:
-        delta.y = 0;
-        break;
-      default:
-        break;
-    }
-    MLNMapCamera *toCamera = [self cameraByPanningWithTranslation:delta panGesture:pan];
-
-    if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
-      _panFinger = CGPointMake(_panFinger.x + delta.x, _panFinger.y + delta.y);
-      // Where the finger leaves the held ground's height, the rest of the pan is the old one.
-      if (!_panHeldGround ||
-          !self.mbglMap.panHoldingTerrainPoint(*_panHeldGround, {_panFinger.x, _panFinger.y})) {
-        _panHeldGround.reset();
-        self.mbglMap.moveBy({delta.x, delta.y});
-      }
-
-      [pan setTranslation:CGPointZero inView:pan.view];
-    }
+    [self moveByTranslationOfPan:pan fromCamera:oldCamera];
 
     [self cameraIsChanging];
   } else if (pan.state == UIGestureRecognizerStateEnded ||
              pan.state == UIGestureRecognizerStateCancelled) {
+    // A main thread busy since the last change gets the rest of the drag only with its end.
+    if (pan.state == UIGestureRecognizerStateEnded &&
+        !CGPointEqualToPoint([pan translationInView:pan.view], CGPointZero)) {
+      [self moveByTranslationOfPan:pan fromCamera:oldCamera];
+      oldCamera = self.camera;
+    }
+
     CGPoint velocity = [pan velocityInView:pan.view];
     if (self.decelerationRate == MLNMapViewDecelerationRateImmediate ||
         sqrtf(velocity.x * velocity.x + velocity.y * velocity.y) < 100) {
