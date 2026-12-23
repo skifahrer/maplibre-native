@@ -2,6 +2,7 @@
 
 import io
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -152,8 +153,14 @@ class SampleTests(unittest.TestCase):
                 made = file.read()
             self.assertIn('implementation(files("libs/MapLibreAndroid-opengl-release.aar"))', made)
             self.assertIn("org.maplibre.gl:maplibre-android-gestures:", made)
-            for path in ("libs/MapLibreAndroid-opengl-release.aar", "src/main/java/sample/Main.java"):
+            for path in ("libs/MapLibreAndroid-opengl-release.aar", "src/main/java/riki/sample/Main.java"):
                 self.assertTrue(os.path.exists(os.path.join(out, path)), path)
+            # 303 the manifest merger failed a namespace without a dot: `sample`
+            namespace = re.search(r'namespace = "([^"]+)"', made).group(1)
+            self.assertRegex(namespace, r"^[a-z]\w*(\.[a-z]\w*)+$")
+            main = os.path.join(out, "src/main/java", *namespace.split("."), "Main.java")
+            with open(main) as file:
+                self.assertIn(f"package {namespace};", file.read())
 
 
 if __name__ == "__main__":

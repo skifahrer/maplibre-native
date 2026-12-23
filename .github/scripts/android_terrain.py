@@ -83,6 +83,10 @@ def agp_version(plugin):
     return found.group(1)
 
 
+# the merger takes no package name without a dot
+SAMPLE_PACKAGE = "riki.sample"
+
+
 def sample(aar, catalog, agp, out):
     """An app project that names the AAR by file, as an app taking the release does."""
     name = os.path.basename(aar)
@@ -97,7 +101,7 @@ def sample(aar, catalog, agp, out):
         "build.gradle.kts": (
             f'plugins {{\n    id("com.android.application") version "{agp}"\n}}\n'
             "android {\n"
-            '    namespace = "sample"\n'
+            f'    namespace = "{SAMPLE_PACKAGE}"\n'
             "    compileSdk = 34\n"
             "    defaultConfig {\n        minSdk = 23\n        targetSdk = 33\n    }\n"
             "    compileOptions {\n"
@@ -112,8 +116,8 @@ def sample(aar, catalog, agp, out):
             '    <application>\n        <activity android:name=".Main" android:exported="false"/>\n'
             "    </application>\n</manifest>\n"
         ),
-        "src/main/java/sample/Main.java": (
-            "package sample;\n\n"
+        f"src/main/java/{SAMPLE_PACKAGE.replace('.', '/')}/Main.java": (
+            f"package {SAMPLE_PACKAGE};\n\n"
             "import android.app.Activity;\n"
             "import android.os.Bundle;\n\n"
             "import org.maplibre.android.MapLibre;\n"
