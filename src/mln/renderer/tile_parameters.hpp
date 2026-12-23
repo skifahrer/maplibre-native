@@ -3,6 +3,7 @@
 #include <mln/actor/scheduler.hpp>
 #include <mln/map/mode.hpp>
 #include <mln/map/rendered_feature_properties.hpp>
+#include <mln/map/transform_state.hpp>
 #include <mln/util/feature.hpp>
 #include <mln/tile/tile_id.hpp>
 #include <mln/util/geo.hpp>
@@ -18,7 +19,6 @@
 
 namespace mln {
 
-class TransformState;
 class FileSource;
 class AnnotationManager;
 class ImageManager;
