@@ -414,8 +414,8 @@ public:
         auto coords = it != drawableDemCoords.end()
                           ? it->second
                           : std::array<float, 4>{{1.0f / util::EXTENT, 0.0f, 0.0f, static_cast<float>(demDim)}};
-#if MLN_RENDER_BACKEND_METAL
-        // Only the Metal shaders know ground from none, so only they read the edges
+#if !MLN_RENDER_BACKEND_WEBGPU
+        // WebGPU's shaders read .w as the DEM's size alone, with no edges in it
         if (const auto edges = curtainlessByTile.find(tileID); edges != curtainlessByTile.end()) {
             coords[3] = terrain::withCurtainlessEdges(coords[3], edges->second);
         }

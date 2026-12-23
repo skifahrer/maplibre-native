@@ -1,0 +1,215 @@
+name: android-terrain
+
+# Builds MapLibre Android from this repository: on a pull request, or a dispatch on a branch, to
+# check it; on master to release it.
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild and release even if this commit already has a release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# by branch, so a pull request's run and a dispatch on its branch stop each other
+concurrency:
+  group: android-terrain-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # another repository's pull request gets a read-only token
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      tag: ${{ steps.plan.outputs.tag }}
+      build: ${{ steps.plan.outputs.build }}
+      release: ${{ steps.plan.outputs.release }}
+      flavors: ${{ steps.plan.outputs.flavors }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || '' }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+          BEFORE: ${{ github.event.before || '' }}
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          sha=${PR_HEAD:-$GITHUB_SHA}
+          tag="android-terrain-${sha:0:7}"
+          from=${PR_BASE:-$BEFORE}
+          # on master, against the last release: a cancelled run may have left a change unreleased
+          if [ "$GITHUB_REF" = refs/heads/master ] && [ -z "$PR_HEAD" ]; then
+            last=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+                     -q '[.[] | select(.tag_name | startswith("android-terrain-"))][0].target_commitish // ""' || true)
+            # without a release yet, the first one is built whatever the push changed
+            from=$last
+          fi
+          [ -z "$from" ] && [ "$GITHUB_REF" != refs/heads/master ] && from=master
+          if [ -n "$from" ] && [ "$from" != 0000000000000000000000000000000000000000 ]; then
+            gh api "repos/$GITHUB_REPOSITORY/compare/$from...$sha" \
+              -q '.files[] | .filename, .previous_filename // empty' > files.txt || echo unknown > files.txt
+          else
+            echo unknown > files.txt
+          fi
+          released=false
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 && released=true
+          python3 .github/scripts/android_terrain.py plan --event "$GITHUB_EVENT_NAME" --ref "$GITHUB_REF" \
+            --files files.txt --released "$released" --force "$FORCE" > plan.txt
+          cat plan.txt
+          { echo "sha=$sha"; echo "tag=$tag"; cat plan.txt; } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      FLAVORS: ${{ needs.check.outputs.flavors }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 1500M
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_COMPILERCHECK: content
+    steps:
+      # the runner's own disk does not hold two renderers for two ABIs with their symbols
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            platform/android/**/*.gradle.kts
+            platform/android/gradle/**
+
+      - name: Install ccache and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache ninja-build
+          echo "cmake.dir=$(dirname "$(dirname "$(command -v cmake)")")" >> platform/android/local.properties
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-android-${{ needs.check.outputs.sha }}-${{ github.run_id }}
+          restore-keys: ccache-android-
+
+      - name: Test the library on the JVM
+        working-directory: platform/android
+        run: ./gradlew -Pmaplibre.abis=none :MapLibreAndroid:testOpenglDebugUnitTest
+
+      # only these variants: assembleRelease would build flavours that fail (TERRAIN.md)
+      - name: Build the AARs
+        working-directory: platform/android
+        run: |
+          tasks=()
+          for flavor in $FLAVORS; do
+            tasks+=(":MapLibreAndroid:assemble${flavor^}Release")
+          done
+          # the ABIs are split on spaces
+          ./gradlew "${tasks[@]}" "-Pmaplibre.abis=arm64-v8a x86_64"
+          ccache --show-stats
+
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-android-${{ needs.check.outputs.sha }}-${{ github.run_id }}
+
+      - name: Package
+        run: |
+          mkdir -p out symbols
+          built=platform/android/MapLibreAndroid/build
+          for flavor in $FLAVORS; do
+            aar=MapLibreAndroid-$flavor-release.aar
+            cp "$built/outputs/aar/$aar" out/
+            for abi in arm64-v8a x86_64; do
+              unzip -l "out/$aar" | grep -q "jni/$abi/libmaplibre.so" || {
+                echo "::error::$aar lacks $abi"
+                exit 1
+              }
+              # the libraries of the variant before they are stripped
+              so=$(echo "$built"/intermediates/merged_native_libs/"$flavor"Release/*/out/lib/"$abi"/libmaplibre.so)
+              readelf -S "$so" | grep -q '\.debug_info' || {
+                echo "::error::$flavor $abi has no debug symbols"
+                exit 1
+              }
+              mkdir -p "symbols/$flavor/$abi"
+              cp "$so" "symbols/$flavor/$abi/"
+            done
+          done
+          (cd symbols && zip -qr ../out/debug-symbols.zip .)
+          (cd out && sha256sum ./*.aar debug-symbols.zip | sed 's|\./||' > checksums.txt)
+          cat out/checksums.txt
+          ls -l out
+
+      # an app takes a release as a file, which carries no dependencies of its own
+      - name: Build a sample app on each AAR
+        run: |
+          for flavor in $FLAVORS; do
+            python3 .github/scripts/android_terrain.py sample --aar "out/MapLibreAndroid-$flavor-release.aar" \
+              --catalog platform/android/gradle/libs.versions.toml \
+              --plugin platform/android/MapLibrePlugin/build.gradle.kts --out "sample-$flavor"
+            platform/android/gradlew -p "sample-$flavor" assembleDebug
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.check.outputs.tag }}
+          path: out
+          retention-days: 7
+          if-no-files-found: error
+
+  release:
+    needs: [check, build]
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.check.outputs.tag }}
+          path: out
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          gh release delete "$TAG" -R "$GITHUB_REPOSITORY" --cleanup-tag --yes 2> /dev/null || true
+          # never "latest", which stays with the iOS builds' releases
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$SHA" --latest=false \
+            --title "Android terrain build ${SHA:0:7}" \
+            --notes "MapLibre Native Android from [${SHA:0:7}](https://github.com/$GITHUB_REPOSITORY/commit/$SHA), \
+          OpenGL ES and Vulkan, arm64-v8a and x86_64.
+
+          \`\`\`
+          $(cat out/checksums.txt)
+          \`\`\`" \
+            out/*.aar out/debug-symbols.zip out/checksums.txt
