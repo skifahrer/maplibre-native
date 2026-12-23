@@ -276,22 +276,76 @@ float dem_texel(sampler2D dem, ivec2 texel, vec4 dem_unpack) {
     return dot(data, dem_unpack);
 }
 
+// Ground, unless the DEM's height there is the plane it writes where it has none: exact in
+// Terrarium's 1/256 m steps, and no real surface holds one height over the whole area.
+bool dem_has_ground(float height, float no_ground) {
+    return abs(height - no_ground) > 0.002;
+}
+
+// The height from the taps that stand on ground; where none does, sea level.
+float get_ground_elevation(vec2 pos, sampler2D dem, vec4 dem_coords, vec4 dem_unpack,
+                           float dem_dim, float dem_exaggeration, float no_ground) {
+    vec2 coord = (pos * dem_coords.x + dem_coords.yz) * dem_dim + 1.5;
+    vec2 f = fract(coord);
+    ivec2 c = ivec2(floor(coord));
+    ivec2 hi = textureSize(dem, 0) - 1;
+    ivec2 taps[4] = ivec2[4](c, c + ivec2(1, 0), c + ivec2(0, 1), c + ivec2(1, 1));
+    float weights[4] = float[4]((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+    float on = 0.0;
+    float on_weight = 0.0;
+    for (int i = 0; i < 4; i++) {
+        float height = dem_texel(dem, clamp(taps[i], ivec2(0), hi), dem_unpack);
+        if (dem_has_ground(height, no_ground)) {
+            on += weights[i] * height;
+            on_weight += weights[i];
+        }
+    }
+    float elevation = on_weight > 0.0 ? on / on_weight : 0.0;
+    return elevation * dem_exaggeration;
+}
+
+// Whether `pos` lies on an edge the DEM size's fraction flags as having no ground past it
+// (terrain::withCurtainlessEdges)
+bool faces_no_ground(vec2 pos, float dem_size_and_edges) {
+    int bare = int(floor(fract(dem_size_and_edges) * 16.0 + 0.5));
+    return (pos.x <= 0.0 && (bare & 1) != 0) || (pos.x >= 8192.0 && (bare & 2) != 0) ||
+           (pos.y <= 0.0 && (bare & 4) != 0) || (pos.y >= 8192.0 && (bare & 8) != 0);
+}
+
+// A curtain where the model ends reaches the table: a fixed one hung in mid-air.
+float curtain_depth(float elevation, bool to_table, float offset) {
+    return to_table ? max(elevation, offset) : offset;
+}
+
+// Whether the tile has ground throughout, on a 9 by 9 grid. A tile edge's curtain hangs only
+// in such a tile: one reaching the model's edge has a neighbour without ground.
+bool ground_throughout(sampler2D dem, vec4 dem_coords, float dem_dim, vec4 dem_unpack, float no_ground) {
+    // The 1x1 placeholder: no DEM here, so nothing for a curtain to join
+    if (textureSize(dem, 0).x < 2) {
+        return false;
+    }
+    ivec2 hi = textureSize(dem, 0) - 1;
+    for (int y = 0; y <= 8; y++) {
+        for (int x = 0; x <= 8; x++) {
+            vec2 pos = vec2(x, y) * 1024.0;
+            ivec2 c = ivec2(floor((pos * dem_coords.x + dem_coords.yz) * dem_dim + 2.0));
+            if (!dem_has_ground(dem_texel(dem, clamp(c, ivec2(0), hi), dem_unpack), no_ground)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// Where the model has no ground, at sea level, as the terrain draws it
 float get_elevation(vec2 pos, sampler2D dem, vec4 dem_coords, vec4 dem_unpack,
                     float dem_dim, float dem_exaggeration, float dem_enabled) {
     if (dem_enabled == 0.0) {
         return 0.0;
     }
     // DEM pixel i is centred at uv (i + 0.5) / dim and sits at texel i + 2 behind the border.
-    vec2 coord = (pos * dem_coords.x + dem_coords.yz) * dem_dim + 1.5;
-    vec2 f = fract(coord);
-    ivec2 c = ivec2(floor(coord));
-    ivec2 hi = textureSize(dem, 0) - 1;
-    float tl = dem_texel(dem, clamp(c, ivec2(0), hi), dem_unpack);
-    float tr = dem_texel(dem, clamp(c + ivec2(1, 0), ivec2(0), hi), dem_unpack);
-    float bl = dem_texel(dem, clamp(c + ivec2(0, 1), ivec2(0), hi), dem_unpack);
-    float br = dem_texel(dem, clamp(c + ivec2(1, 1), ivec2(0), hi), dem_unpack);
-    float elevation = mix(mix(tl, tr, f.x), mix(bl, br, f.x), f.y);
-    return elevation * dem_exaggeration;
+    // dem_coords.w: the model's no-ground height
+    return get_ground_elevation(pos, dem, dem_coords, dem_unpack, dem_dim, dem_exaggeration, dem_coords.w);
 }
 
 )";

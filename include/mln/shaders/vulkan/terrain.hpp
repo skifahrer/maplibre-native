@@ -44,7 +44,7 @@ layout(set = LAYER_SET_INDEX, binding = idTerrainEvaluatedPropsUBO) uniform Terr
     vec4 unpack;
     float exaggeration;
     float elevation_offset;
-    float pad1;
+    float no_ground;
     float pad2;
 } props;
 
@@ -65,13 +65,18 @@ void main() {
     // NEAREST and interpolated after decoding, matching maplibre-gl-js and the
     // elevated layers). Map into the bound DEM tile; an ancestor tile is bound as
     // a fallback while this tile's own DEM loads. dem_coords.w = DEM dimension.
-    frag_elevation = get_elevation(pos, dem_sampler, drawable.dem_coords, props.unpack,
-                                   drawable.dem_coords.w, props.exaggeration, 1.0);
+    const float dem_size = floor(drawable.dem_coords.w);
+    frag_elevation = get_ground_elevation(pos, dem_sampler, drawable.dem_coords, props.unpack,
+                                          dem_size, props.exaggeration, props.no_ground);
 
     // Skirt vertices hang below the surface by elevation_offset, forming a curtain
     // that hides the cracks between neighbouring tiles at different zoom levels
     // (maplibre-gl-js u_ele_delta). in_position.z carries the skirt flag.
-    const float ele_delta = in_position.z == 1 ? props.elevation_offset : 0.0;
+    const bool skirt = in_position.z == 1;
+    const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) ||
+                                    !ground_throughout(dem_sampler, drawable.dem_coords, dem_size,
+                                                       props.unpack, props.no_ground));
+    const float ele_delta = skirt ? curtain_depth(frag_elevation, to_table, props.elevation_offset) : 0.0;
     gl_Position = drawable.matrix * vec4(pos.x, pos.y, frag_elevation - ele_delta, 1.0);
     applySurfaceTransform();
 }
