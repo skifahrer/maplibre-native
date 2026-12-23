@@ -73,6 +73,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/layer_min_zoom_tiles.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_cache_policy.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/drape_budget.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/tile_parameters.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_mesh_cover.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/texture_pool.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_ground_background.test.cpp
