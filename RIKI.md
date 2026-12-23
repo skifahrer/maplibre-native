@@ -105,8 +105,9 @@ Upstream's terrain haze calls are not in the Android API: our core has no haze.
 
 ### Which of our fixes Android has
 
-Our rendering and camera changes since the fork, read from the code at `254d9e94`. Nothing here was
-checked on an Android device or emulator, and no Android test was run for it. Upstream's merges are
+Our rendering and camera changes since the fork, read from the code at `667842ff`. Nothing here was
+checked on an Android device or emulator, and no Android test was run for it; only #224's row was
+run, as a Vulkan render test on Linux. Upstream's merges are
 not listed, nor #14 and #16 (the cutaway, switched off by #21; #287 keeps the eye clear instead) and
 #20 (the map ending where the height model does, replaced by #296).
 
@@ -115,13 +116,19 @@ Code: **C** shared C++ (`src/mln`, `include/mln`), **M** Metal, **G** OpenGL, **
 
 #### Needs it
 
+**Draws wrong**
+
+| PR | Fix | Code | Android shows |
+|---|---|---|---|
+| 224 | Hillshade not mirrored north to south inside each tile | C (Metal guard), V | Vulkan: every tile's hillshade mirrored. Its shader flips rows as Metal's does, but gets north-first slopes. On Linux Vulkan 2 of the 50 hillshade render tests run pass, all 50 with south-first rows. OpenGL's shader does not flip |
+
 **Shaders: only Metal draws it**
 
 | PR | Fix | Code | Android lacks |
 |---|---|---|---|
 | 6, 113 | Terrain fog, held still as tiles come and go | C, M, A | GLSL and Vulkan fog, a setter |
 | 25, 143 | A clay face down to sea level where the model ends | C, M | the face |
-| 23, 117 | The no-ground plane lies flat; a curtain hangs only over ground | C, M | both |
+| 23, 117 | The no-ground plane lies flat; a curtain hangs only over ground | C, M | both: a style's `terrain.plane` is drawn as ground at that height |
 | 29 | A settable clay colour | C, M, A | shaders, a setter |
 | 155 | One colour past the height model | C, M, A | shaders, a setter |
 | 9 | A label over no drawn terrain is hidden | M | the rule |
@@ -162,6 +169,13 @@ The same shared code is built for Android.
 
 | PR | Fix | Code |
 |---|---|---|
+| 306 | Ground seen edge-on gets a smaller drape | C |
+| 255 | A tile laid out during exit no longer crashes | C, A, `platform/android` |
+| 198 | A new exaggeration redraws the terrain depth pass | C |
+| 164 | A draped layer shows a paint change at once; upstream's drape mips stay out | C, M, G |
+| 120 | Screen-aligned symbols drawn again over terrain on GL and Vulkan | C |
+| 118 | A drag or fling on a tilted map moves as far as it looks | C |
+| 108 | A GeoJSON tile reaches the map without a second copy | C |
 | 299 | Label drawables are not rewritten on unchanged frames | C |
 | 296 | Past the height model the map lies flat, not sky | C |
 | 293 | No drape made from children is left at rest (count not read by Java) | C |
@@ -248,7 +262,6 @@ Judged by where the code is; no test says so.
 | 111 | A Metal drawable keeps its vertex layout | M |
 | 129 | No attribution HTML parsed for a bare snapshot | A (`MLNMapSnapshotter`) |
 | 132 | Terrain added and removed from iOS (Android has `Style.setTerrain`) | A |
-| 224 | Hillshade mirrored in each tile; GL and Vulkan keep north-first rows | C (Metal guard) |
 
 #### Not determined
 
