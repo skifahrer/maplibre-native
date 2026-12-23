@@ -291,6 +291,27 @@ TEST(RasterDEMTile, TheWorkerMakesTheSlopes) {
     EXPECT_EQ(tile.getBucket()->slopes->size, Size(18, 18));
 }
 
+// 309 Vulkan's hillshade flips rows as Metal's does, so north first slopes drew mirrored
+TEST(RasterDEMTile, SlopesAreStoredAsTheDrawReadsThem) {
+    PremultipliedImage ramp({16, 16});
+    for (size_t i = 0; i < ramp.bytes(); i += 4) {
+        ramp.data[i] = 128;
+        ramp.data[i + 1] = static_cast<uint8_t>((i / 64) * (i / 64));
+        ramp.data[i + 3] = 255;
+    }
+    HillshadeBucket bucket(std::move(ramp), Tileset::RasterEncoding::Terrarium);
+    bucket.makeSlopes(14);
+#if MLN_RENDER_BACKEND_METAL || MLN_RENDER_BACKEND_VULKAN
+    constexpr auto read = HillshadeSlopes::Rows::SouthFirst;
+#else
+    constexpr auto read = HillshadeSlopes::Rows::NorthFirst;
+#endif
+    const auto expected = HillshadeSlopes::make(bucket.getDEMData(), 14, read);
+    ASSERT_TRUE(bucket.slopes);
+    ASSERT_EQ(bucket.slopes->bytes(), expected.bytes());
+    EXPECT_TRUE(std::equal(expected.data.get(), expected.data.get() + expected.bytes(), bucket.slopes->data.get()));
+}
+
 // 196 a backfill remakes the slopes' edges from the new border and marks them for upload
 // 224 in the bucket's own row order, which Metal has south first
 TEST(RasterDEMTile, BackfillRemakesTheSlopesEdges) {

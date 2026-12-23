@@ -48,9 +48,9 @@ public:
     /// hillshade prepare texture, which needs NEAREST filtering where this needs Linear.
     std::shared_ptr<gfx::Texture2D> colorReliefDEMTexture;
 
-    /// 224: Metal's hillshade draw flips Y for the prepare pass's target, which Metal stores
+    /// 224: Metal's and Vulkan's hillshade draws flip Y for the prepare pass's target, stored
     /// south first; the slopes are stored the same way, so the flip holds for both.
-#if MLN_RENDER_BACKEND_METAL
+#if MLN_RENDER_BACKEND_METAL || MLN_RENDER_BACKEND_VULKAN
     static constexpr auto slopeRows = HillshadeSlopes::Rows::SouthFirst;
 #else
     static constexpr auto slopeRows = HillshadeSlopes::Rows::NorthFirst;
