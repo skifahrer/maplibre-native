@@ -130,7 +130,12 @@ public:
                 .gapwidth_t = 0.f,
                 .offset_t = 0.f,
                 .width_t = 0.f,
-                .pad1 = 0.f
+                .pad1 = 0.f,
+                .dem_coords = {0.f, 0.f, 0.f, 0.f},
+                .dem_dim = 0.f,
+                .dem_exaggeration = 0.f,
+                .dem_encoding = 0.f,
+                .hidden_eye_z = 0.f
             };
 
 #if MLN_UBO_CONSOLIDATION
