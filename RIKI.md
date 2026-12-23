@@ -105,9 +105,9 @@ Upstream's terrain haze calls are not in the Android API: our core has no haze.
 
 ### Which of our fixes Android has
 
-Our rendering and camera changes since the fork, read from the code at `667842ff`. Nothing here was
+Our rendering and camera changes since the fork, read from the code at `77c91cc0`. Nothing here was
 checked on an Android device or emulator, and no Android test was run for it; only #224's row was
-run, as a Vulkan render test on Linux. Upstream's merges are
+run, as Vulkan render tests on Linux. Upstream's merges are
 not listed, nor #14 and #16 (the cutaway, switched off by #21; #287 keeps the eye clear instead) and
 #20 (the map ending where the height model does, replaced by #296).
 
@@ -115,12 +115,6 @@ Code: **C** shared C++ (`src/mln`, `include/mln`), **M** Metal, **G** OpenGL, **
 `platform/ios` and `platform/darwin`.
 
 #### Needs it
-
-**Draws wrong**
-
-| PR | Fix | Code | Android shows |
-|---|---|---|---|
-| 224 | Hillshade not mirrored north to south inside each tile | C (Metal guard), V | Vulkan: every tile's hillshade mirrored. Its shader flips rows as Metal's does, but gets north-first slopes. On Linux Vulkan 2 of the 50 hillshade render tests run pass, all 50 with south-first rows. OpenGL's shader does not flip |
 
 **Shaders: only Metal draws it**
 
@@ -197,6 +191,7 @@ The same shared code is built for Android.
 | 237 | A drape kept while only the detail under it changes (reverted by #241) | C |
 | 227 | A bounded source asks for no stand-ins past its bounds | C |
 | 226 | Raster texture bytes are counted (not read by Java) | C, M, V; G in #264 |
+| 224, 309 | Hillshade not mirrored north to south in each tile: Vulkan since #309 (50 of 50 hillshade render tests run pass on Linux, 2 before), OpenGL's shader never flips | C, V |
 | 221 | The DEM loads only the tiles the mesh draws from | C |
 | 219 | A mountain looked up at stays in view | C |
 | 213 | Unchanged raster and relief drawables are left alone | C, M, G |
