@@ -81,3 +81,18 @@ TEST(DrapeBudget, AShareCutsTheModesBudget) {
         EXPECT_EQ(drapeTexelBudget(mode, 1.0), drapeTexelBudget(mode));
     }
 }
+
+// 306 FTR-013C seen from above, or tipped to where a tile is a quarter as tall as wide, a drape keeps its side
+TEST(DrapeBudget, ADrapeSeenFromAboveKeepsItsSide) {
+    EXPECT_DOUBLE_EQ(drapeEdgeShare(1.0), 1.0);
+    EXPECT_DOUBLE_EQ(drapeEdgeShare(0.5), 1.0) << "60 degrees";
+    EXPECT_DOUBLE_EQ(drapeEdgeShare(0.25), 1.0);
+    EXPECT_NEAR(drapeEdgeShare(0.1), 0.632, 0.001);
+}
+
+// 306 FTR-013C edge-on it is halved and no more, whatever the numbers
+TEST(DrapeBudget, ADrapeSeenEdgeOnIsHalved) {
+    EXPECT_DOUBLE_EQ(drapeEdgeShare(0.0625), 0.5);
+    EXPECT_DOUBLE_EQ(drapeEdgeShare(0.0), 0.5);
+    EXPECT_DOUBLE_EQ(drapeEdgeShare(-1.0), 0.5);
+}

@@ -160,6 +160,9 @@ public:
     /// how many texels its drape can show. Corners behind the camera count as at the near plane.
     double screenEdge(const UnwrappedTileID& id, const TransformState& state) const;
 
+    /// 306 FTR-013C groundFlatness of the tile, at the height of the ground at its middle.
+    double screenFlatness(const UnwrappedTileID& id, const TransformState& state) const;
+
     /// Squared distance from `origin` (normalized web-mercator) to the nearest point of the tile.
     static double nearestPointDist2(const UnwrappedTileID& id, const std::array<double, 2>& origin);
 
