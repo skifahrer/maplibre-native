@@ -105,7 +105,7 @@ Upstream's terrain haze calls are not in the Android API: our core has no haze.
 
 ### Which of our fixes Android has
 
-Our rendering and camera changes since the fork, read from the code at `77c91cc0`. Nothing here was
+Our rendering and camera changes since the fork, read from the code at `77c91cc0`, #310 added. Nothing here was
 checked on an Android device or emulator, and no Android test was run for it; only #224's row was
 run, as Vulkan render tests on Linux. Upstream's merges are
 not listed, nor #14 and #16 (the cutaway, switched off by #21; #287 keeps the eye clear instead) and
@@ -121,8 +121,7 @@ Code: **C** shared C++ (`src/mln`, `include/mln`), **M** Metal, **G** OpenGL, **
 | PR | Fix | Code | Android lacks |
 |---|---|---|---|
 | 6, 113 | Terrain fog, held still as tiles come and go | C, M, A | GLSL and Vulkan fog, a setter |
-| 25, 143 | A clay face down to sea level where the model ends | C, M | the face |
-| 23, 117 | The no-ground plane lies flat; a curtain hangs only over ground | C, M | both: a style's `terrain.plane` is drawn as ground at that height |
+| 25, 143 | A clay face down to sea level where the model ends | C, M | the face: since #310 the map's picture is drawn down it |
 | 29 | A settable clay colour | C, M, A | shaders, a setter |
 | 155 | One colour past the height model | C, M, A | shaders, a setter |
 | 9 | A label over no drawn terrain is hidden | M | the rule |
@@ -163,6 +162,7 @@ The same shared code is built for Android.
 
 | PR | Fix | Code |
 |---|---|---|
+| 23, 117, 310 | Where the model has no ground the map lies flat, with a curtain only over ground: OpenGL and Vulkan since #310 | C, M, G, V |
 | 306 | Ground seen edge-on gets a smaller drape | C |
 | 255 | A tile laid out during exit no longer crashes | C, A, `platform/android` |
 | 198 | A new exaggeration redraws the terrain depth pass | C |
