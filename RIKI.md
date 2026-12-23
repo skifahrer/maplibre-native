@@ -8,6 +8,8 @@ What is ours besides those commits:
 
 - `.github/workflows/terrain-ios.yml` and `upstream.yml`, with `.github/scripts/terrain_ios.py`;
   upstream's own workflows stay in the tree but are switched off.
+- `.github/workflows/android-terrain.yml`, with `.github/scripts/android_terrain.py`: the Android
+  release ([Android](#android)).
 - `platform/ios/riki-test/`: simulator tests of what our changes promise the app.
 - `CLAUDE.md` and this file.
 
@@ -78,3 +80,177 @@ When the release step itself fails (a run the Intel fallback dispatched was refu
 403), the three files are kept a week as the run's `terrain-<commit>` artifact. Publish them by
 hand: `gh run download <run> -n terrain-<commit>`, then `gh release create terrain-<commit>
 --target <commit> MapLibre.xcframework.zip MapLibre.framework.dSYM.zip checksum.txt`.
+
+## Android
+
+`android-terrain` builds the Android library from this tree, upstream's `platform/android` with
+`minSdk` 23. On a pull request it runs the library's JVM unit tests, builds the OpenGL flavour (both
+when the workflow or its script changes) and builds a sample app on the `.aar`. No render or device
+test runs.
+
+Each push to `master` that changes the library publishes `android-terrain-<commit>`, never as
+"latest":
+
+- `MapLibreAndroid-opengl-release.aar` and `MapLibreAndroid-vulkan-release.aar`, `arm64-v8a` and
+  `x86_64`
+- `debug-symbols.zip`: the unstripped `libmaplibre.so` of each flavour and ABI
+- `checksums.txt`: the sha256 of the three files above
+
+A change only to `.github/`, `docs/`, `tools/`, `platform/{ios,darwin,macos}/`, Bazel files,
+`Package.swift` or `*.md` builds nothing. Run it by hand with `force` to rebuild a released commit.
+When only the release step fails, the files stay a week as the run's artifact. An app that takes an
+`.aar` as a file gets no dependencies with it: it declares those `android_terrain.py` lists.
+
+Upstream's terrain haze calls are not in the Android API: our core has no haze.
+
+### Which of our fixes Android has
+
+Our rendering and camera changes since the fork, read from the code at `254d9e94`. Nothing here was
+checked on an Android device or emulator, and no Android test was run for it. Upstream's merges are
+not listed, nor #14, #16, #18, #21 (the cutaway) and #20, since removed or replaced (#296).
+
+Code: **C** shared C++ (`src/mln`, `include/mln`), **M** Metal, **G** OpenGL, **V** Vulkan, **A**
+`platform/ios` and `platform/darwin`.
+
+#### Needs it
+
+**Shaders: only Metal draws it**
+
+| PR | Fix | Code | Android lacks |
+|---|---|---|---|
+| 6, 113 | Terrain fog, held still as tiles come and go | C, M, A | GLSL and Vulkan fog, a setter |
+| 25, 143 | A clay face down to sea level where the model ends | C, M | the face |
+| 23, 117 | The no-ground plane lies flat; a curtain hangs only over ground | C, M | both |
+| 29 | A settable clay colour | C, M, A | shaders, a setter |
+| 155 | One colour past the height model | C, M, A | shaders, a setter |
+| 9 | A label over no drawn terrain is hidden | M | the rule |
+| 38 | A name behind a hill is hidden, not half strength | M | the rule (upstream's half strength) |
+| 135 | A name shows whole, never cut by slopes | M | the rule |
+| 91 | Buildings hide the symbols behind them | C, M | symbol depth |
+| 215, 217 | Lines, dashed too, drawn over terrain and hidden behind it | C, M, V, A | line shaders, a setter |
+| 170, 218 | A line stands on the terrain and follows it between points | C, M | line shaders, a setter |
+| 220 | Roads over terrain: casing, coarse tiles, high ground | C | follows 215 |
+| 205 | KTX2 photos as ASTC textures, a quarter of the memory | C, M, G (enum) | only Metal turns ASTC on |
+| 80 | `symbol-z-offset` (Vulkan **has it**) | C, M, V | OpenGL draws it on the ground |
+
+**Settings and gestures: no Java or JNI call reaches them**
+
+| PR | Fix | Code | Android lacks |
+|---|---|---|---|
+| 3, 11 | Tile LOD mode, Adaptive LOD capped at the view's zoom | C, A | `setTileLodMode` |
+| 4, 114 | Draw distance (and fog), set without stopping a camera move | C, A | a setter |
+| 53 | Sky colour above the horizon | C, A | a setter |
+| 54 | Close-up terrain mode | C, A | `TerrainLoadMode.CLOSE_UP` |
+| 203 | Far drapes draw only fills, hillshade and rasters (off by default) | C, A | a setter |
+| 262 | Drape texel share (its memory release **has it**, `onLowMemory`) | C, A | a setter |
+| 284 | Half-size drapes while the camera moves (off by default) | C, A | a setter |
+| 289 | Children's drapes on a zoom-out (off by default) | C, A | a setter |
+| 290 | Drapes a turn brings in made at rest (off by default) | C, A | a setter |
+| 49 | A camera with its centre in the air | A | the camera call |
+| 94 | Tilt past the horizon | C, A | the call; `MAXIMUM_TILT` is 60 |
+| 131, 138 | Turning and tilting keep the eye where it stands | C, A | gesture calls |
+| 182 | A two-finger turn's circle follows the eye's height | C, A | gesture calls |
+| 150 | A gentler pinch zoom rate | A | the setting |
+| 282 | A terrain pick holding the point's height | C | the call |
+| 285 | The pan grabs the ground under the finger | C, A | gesture calls |
+| 286 | One pivot for twist, pinch and tilt | C, A | gesture calls |
+
+#### Has it
+
+The same shared code is built for Android.
+
+| PR | Fix | Code |
+|---|---|---|
+| 299 | Label drawables are not rewritten on unchanged frames | C |
+| 296 | Past the height model the map lies flat, not sky | C |
+| 293 | No drape made from children is left at rest (count not read by Java) | C |
+| 288 | A tap on the sky answers the horizon under it (`latLngForPixel`) | C |
+| 287 | The eye keeps clear of the terrain, with the centre clamp on | C |
+| 281 | Faster tile cover walk, ported onto ours | C |
+| 276 | A drape keeps its tile zoom's bake when the camera stops | C |
+| 274 | Elevation ranges in flat hash maps | C |
+| 273 | Tiles held filed only under the ideal tiles' zooms | C |
+| 269 | Flat large table in `TinyUnorderedMap` | C |
+| 267 | The horizon shares its cells' corners | C |
+| 266 | Flat per-frame tile sets | C |
+| 265 | Sources with other zoom ranges share a frame's cover | C |
+| 261 | Sources share a frame's far-tile merge | C |
+| 259 | Reverts #256's drape keeping, which drew slower | C |
+| 256 | Drapes kept as detail changes (reverted by #259) | C |
+| 245 | Ground rising into view gets its aerial photo | C |
+| 241 | Loaded 3D tiles no longer vanish (reverts #237) | C |
+| 237 | A drape kept while only the detail under it changes (reverted by #241) | C |
+| 227 | A bounded source asks for no stand-ins past its bounds | C |
+| 226 | Raster texture bytes are counted (not read by Java) | C, M, V; G in #264 |
+| 221 | The DEM loads only the tiles the mesh draws from | C |
+| 219 | A mountain looked up at stays in view | C |
+| 213 | Unchanged raster and relief drawables are left alone | C, M, G |
+| 211 | A drape is never wider than the screen | C |
+| 209, 230, 236, 197 | Drape and hillshade counters (not read by Java) | C, A |
+| 208 | A new map's terrain loads none of the previous map's ground | C |
+| 202 | Drape targets stay a while after their tile leaves | C |
+| 201 | The terrain grid follows the tile's size on screen | C |
+| 199 | 32 x 32 mesh in the terrain depth pass | C |
+| 196 | Hillshade slopes made on the tile worker | C |
+| 181 | Terrain tiles merge only with their siblings | C |
+| 178 | No bands where a polygon's tile cut its outline | C |
+| 172 | A reloaded DEM tile takes its borders again | C |
+| 159 | Faster merging of the farthest tiles | C |
+| 158 | Drape budget from `MLN_DRAPE_MEGATEXELS` (no Android code sets it) | C |
+| 157 | Switching the centre clamp on puts the centre on the ground (`setCenterClampedToGround`) | C |
+| 156 | Drapes that leave the view are freed a few a frame | C |
+| 154 | Peak names keep their summit's height | C |
+| 153 | Each source walks only its own layers | C |
+| 148 | A gesture follows terrain that grows under it (`setGestureInProgress`) | C |
+| 144 | Far slopes are not cut off behind the ridge | C |
+| 141 | Terrain exaggeration changes keep mesh and drapes | C |
+| 136 | Ground hidden behind a ridge is not meshed | C |
+| 128 | No tile loads past where the 3D ground ends | C |
+| 127 | A held-back drape is redrawn first | C |
+| 116 | Terrain covers walk no further than their caps | C |
+| 115 | Layers and sources found by id without a scan | C |
+| 112 | A hillshade tile keeps its drawable | C |
+| 110 | Symbols re-placed at the usual pace in motion | C |
+| 106 | A slope across the valley draws sharp | C |
+| 101 | Ground between camera and centre draws finer | C |
+| 85 | Faster terrain cover | C |
+| 84 | New drapes spread over frames | C |
+| 78 | Performance drapes as many texels as Balanced | C |
+| 72, 69 | A drape redraws deferred and replaced raster layers | C |
+| 70 | One shared quad index buffer for hillshade and relief | C |
+| 68 | A backfilled hillshade border is not rebuilt (superseded by #196) | C |
+| 67 | A point on screen meets the terrain under the centre | C |
+| 61 | No lighter hillshade line along a tile edge | C |
+| 42 | A still map no longer flips meshes at the model's edge | C |
+| 32 | A style's layers are added at once | C |
+| 25, 27 | Far tiles merge into parents, near detail kept; drape sized to the screen | C |
+| 24, 28 | The centre clamp follows the ground looked at (`setCenterClampedToGround`, `anchorCenterOnTerrain`) | C |
+| 22 | Near terrain drapes at screen density | C |
+| 15 | Flat ground at sea level where no DEM is loaded | C |
+| 12 | A capped cover is whole out to the fog (its camera rule went with #14) | C |
+| 8 | Hillshade is prepared once (superseded by #196) | C |
+| 2 | Terrain load mode (`setTerrainLoadMode`) | C |
+| 5 | Labels and circles behind the terrain are hidden (upstream's shaders do it on GL and Vulkan) | M |
+
+#### Does not apply
+
+Judged by where the code is; no test says so.
+
+| PR | Fix | Code |
+|---|---|---|
+| 7, 298 | Metal depth-stencil cache, texture bind count | M |
+| 73 | A drape's depth and stencil take no memory | M |
+| 96, 97 | Metal shaders compile in the background | M (and its hooks in C) |
+| 111 | A Metal drawable keeps its vertex layout | M |
+| 129 | No attribution HTML parsed for a bare snapshot | A (`MLNMapSnapshotter`) |
+| 132 | Terrain added and removed from iOS (Android has `Style.setTerrain`) | A |
+| 224 | Hillshade mirrored in each tile; GL and Vulkan keep north-first rows | C (Metal guard) |
+
+#### Not determined
+
+| PR | Fix | Code | Not determined |
+|---|---|---|---|
+| 82 | A target Metal cannot allocate is skipped | C | whether GL or Vulkan report that failure |
+| 133 | Drawing a drape does not wait for the GPU | M | whether GL or Vulkan wait |
+| 142, 151 | GPU time and drawable wait in the stats | C, A | what Android's stats report |
+| 302 | The map stays as a finger of a turn lifts | A | how `MapGestureDetector` behaves |
