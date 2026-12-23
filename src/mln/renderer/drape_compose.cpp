@@ -95,7 +95,9 @@ bool DrapeCompose::prepare(PaintParameters& parameters, const Children& children
         builder->setTexture(textures[i], idRasterImage0Texture);
         builder->setTexture(textures[i], idRasterImage1Texture);
         builder->flush(context);
-        drawableUBOs[i] = {.matrix = util::cast<float>(LayerTweaker::getDrapeTileMatrix(children[i]))};
+        drawableUBOs[i] = {.matrix = util::cast<float>(LayerTweaker::getDrapeTileMatrix(children[i])),
+                           .image_warp = {0.0f, 0.0f, 1.0f},
+                           .pad1 = 0.0f};
         const OverscaledTileID tileID(children[i].canonical.z, children[i].wrap, children[i].canonical);
         for (auto& drawable : builder->clearDrawables()) {
             drawable->setTileID(tileID);

@@ -6,6 +6,7 @@
 
 #include <mln/map/camera.hpp>
 #include <mln/map/transform.hpp>
+#include <mln/renderer/drape_budget.hpp>
 #include <mln/renderer/render_terrain.hpp>
 #include <mln/util/tile_cover.hpp>
 #include <mln/tile/tile_id.hpp>
@@ -1035,6 +1036,51 @@ TEST(TerrainMeshBuild, ATippedViewsTilesAllKeepTheFullGrid) {
         EXPECT_EQ(grids.size(), 1u) << "lod " << static_cast<int>(lod);
         EXPECT_TRUE(grids.contains(RenderTerrain::meshGridFor(1000.0, 0)));
     }
+}
+
+namespace {
+// Flatness of the z14 tile holding `at`, an iPad-sized view centred on 49.17, 20.11 looking north.
+double flatnessAt(LatLng at, double pitch, double zoom = 14.0) {
+    Transform transform;
+    transform.resize({1024, 768});
+    // the look past level is the app's own setting
+    transform.setMaxPitch(120.0);
+    transform.jumpTo(CameraOptions().withCenter(LatLng{49.17, 20.11}).withZoom(zoom).withPitch(pitch));
+    const auto place = Projection::project(at, 14);
+    const UnwrappedTileID id{14, static_cast<int64_t>(place.x), static_cast<int64_t>(place.y)};
+    const RenderTerrain terrain{makeMutable<style::Terrain::Impl>("dem", 1.0f)};
+    return terrain.screenFlatness(id, transform.getState());
+}
+const LatLng underCentre{49.17, 20.11};
+const LatLng ahead{49.23, 20.11};
+const LatLng farBehind{48.60, 20.11};
+} // namespace
+
+// 306 FTR-013C a map seen from above is as flat as it was, at the screen's edge too
+TEST(TerrainMeshBuild, SeenFromAboveEveryTileKeepsItsShape) {
+    EXPECT_NEAR(flatnessAt(underCentre, 0.0), 1.0, 0.01);
+    EXPECT_NEAR(flatnessAt({49.17, 20.145}, 0.0), 1.0, 0.01) << "cut by the screen's edge";
+    EXPECT_GE(drapeEdgeShare(flatnessAt(underCentre, 60.0)), 1.0) << "60 degrees keeps its sharpness";
+}
+
+// 306 FTR-013C the lower the look, the flatter the ground; at the horizon it is all but a line
+TEST(TerrainMeshBuild, TheHorizonShowsTheGroundEdgeOn) {
+    EXPECT_LT(flatnessAt(ahead, 75.0), flatnessAt(ahead, 60.0));
+    EXPECT_LT(flatnessAt(ahead, 90.0), flatnessAt(ahead, 75.0));
+    EXPECT_DOUBLE_EQ(drapeEdgeShare(flatnessAt(ahead, 90.0)), 0.5);
+}
+
+// 306 FTR-013C a tile under the camera reaches behind it, and one wholly behind says nothing
+TEST(TerrainMeshBuild, ATileBehindTheCameraHasAFlatness) {
+    for (const double pitch : {75.0, 90.0, 120.0}) {
+        for (const auto& at : {underCentre, LatLng{49.15, 20.11}, farBehind}) {
+            const double flatness = flatnessAt(at, pitch, 15.5);
+            EXPECT_TRUE(std::isfinite(flatness)) << pitch;
+            EXPECT_GE(flatness, 0.0) << pitch;
+            EXPECT_LE(flatness, 1.0) << pitch;
+        }
+    }
+    EXPECT_DOUBLE_EQ(flatnessAt(farBehind, 90.0), 1.0);
 }
 
 // 201 3CB1 tiles on different grids count their own grid's vertices, not the full grid's
