@@ -11,7 +11,7 @@ class DEMData;
 /// The slope image the hillshade prepare shader draws, made on the CPU from a tile's heights.
 class HillshadeSlopes {
 public:
-    /// The image's first row: the tile's north, or its south as a Metal render target has it.
+    /// The image's first row: the tile's north, or its south as Metal and Vulkan read it.
     enum class Rows : uint8_t {
         NorthFirst,
         SouthFirst
