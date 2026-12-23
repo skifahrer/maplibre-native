@@ -1,4 +1,5 @@
 #include <mln/renderer/render_terrain.hpp>
+#include <mln/renderer/drape_budget.hpp>
 #include <mln/gfx/cull_face_mode.hpp>
 #include <mln/renderer/sources/render_tile_source.hpp>
 #include <mln/renderer/tile_pyramid.hpp>
@@ -268,7 +269,8 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
         walk.coarserPastTheLimit = true;
     }
     // The adaptive rule's zoom at the centre, before rounding (GL JS's requestedCenterZoom)
-    walk.requestedCenterZoom = util::clamp<double>(state.getZoom() + zoomShift, state.getMinZoom(), state.getMaxZoom()) +
+    walk.requestedCenterZoom = util::clamp<double>(
+                                   state.getZoom() + zoomShift, state.getMinZoom(), state.getMaxZoom()) +
                                util::log2(util::tileSize_D / terrainCoverTileSize);
     const auto viewCover = [&]() {
         std::set<UnwrappedTileID> cover;
@@ -566,6 +568,19 @@ double RenderTerrain::screenEdge(const UnwrappedTileID& id, const TransformState
         longest = std::max(longest, std::hypot(b[0] - a[0], b[1] - a[1]));
     }
     return longest;
+}
+
+double RenderTerrain::screenFlatness(const UnwrappedTileID& id, const TransformState& state) const {
+    const double tiles = std::exp2(id.canonical.z);
+    const double worldSize = Projection::worldSize(state.getScale());
+    const double west = (id.canonical.x / tiles + id.wrap) * worldSize;
+    const double north = id.canonical.y / tiles * worldSize;
+    const double side = worldSize / tiles;
+    const LatLng middle = Projection::unproject({west + side / 2, north + side / 2}, state.getScale());
+    const double height = getElevationForLatLng(middle).value_or(0.0) /
+                          Projection::getMetersPerPixelAtLatitude(middle.latitude(), state.getZoom());
+    const auto size = state.getSize();
+    return groundFlatness(state.getProjectionMatrix(), west, north, side, height, size.width, size.height);
 }
 
 bool RenderTerrain::sightBlocked(const TransformState& state) const {
