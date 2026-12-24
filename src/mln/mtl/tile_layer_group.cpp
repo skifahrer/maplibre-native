@@ -124,7 +124,7 @@ void TileLayerGroup::render(RenderOrchestrator&, PaintParameters& parameters) {
 
     bool bindUBOs = false;
     visitDrawables([&](gfx::Drawable& drawable) {
-        if (!drawable.getEnabled() || !drawable.hasRenderPass(parameters.pass)) {
+        if (!drawable.getEnabled() || drawable.getHidden() || !drawable.hasRenderPass(parameters.pass)) {
             return;
         }
 

@@ -89,7 +89,7 @@ void TileLayerGroup::render(RenderOrchestrator&, PaintParameters& parameters) {
     visitDrawables([&](gfx::Drawable& drawable) {
         visitCount++;
 
-        if (!drawable.getEnabled() || !drawable.hasRenderPass(parameters.pass)) {
+        if (!drawable.getEnabled() || drawable.getHidden() || !drawable.hasRenderPass(parameters.pass)) {
             return;
         }
         drawCount++;

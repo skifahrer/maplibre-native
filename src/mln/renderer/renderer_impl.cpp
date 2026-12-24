@@ -16,6 +16,7 @@
 #include <mln/renderer/pattern_atlas.hpp>
 #include <mln/renderer/renderer_observer.hpp>
 #include <mln/renderer/render_static_data.hpp>
+#include <mln/renderer/solid_cover.hpp>
 #include <mln/renderer/render_tree.hpp>
 #include <mln/renderer/render_tile.hpp>
 #include <mln/renderer/terrain_cache_policy.hpp>
@@ -792,6 +793,36 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 #endif
         }
     };
+
+    // A photo hides the shading and height colours under it, which cost most of a flat frame
+    SolidCover solidCover;
+    std::map<UnwrappedTileID, bool> mayShow;
+    const auto tileShows = [&](const UnwrappedTileID& id) {
+        const auto found = mayShow.find(id);
+        return found != mayShow.end()
+                   ? found->second
+                   : mayShow.emplace(id, tileMayShow(parameters.matrixForTile(id))).first->second;
+    };
+    orchestrator.visitLayerGroupsReversed([&](LayerGroupBase& layerGroup) {
+        if (layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup) {
+            return;
+        }
+        auto& tileGroup = static_cast<TileLayerGroup&>(layerGroup);
+        if (tileGroup.getDrawsInsideTiles()) {
+            tileGroup.visitDrawables([&](gfx::Drawable& drawable) {
+                const auto& id = drawable.getTileID();
+                drawable.setHidden(!parameters.terrain && !solidCover.empty() && id &&
+                                   solidCover.hides(id->toUnwrapped(), tileShows));
+            });
+        }
+        if (!parameters.terrain && tileGroup.getEnabled()) {
+            for (const auto& id : tileGroup.getSolidTileIDs()) {
+                if (tileGroup.getDrawableCount(RenderPass::Translucent, id)) {
+                    solidCover.add(id.toUnwrapped());
+                }
+            }
+        }
+    });
 
     // Actually render the layers
     // Drawables
