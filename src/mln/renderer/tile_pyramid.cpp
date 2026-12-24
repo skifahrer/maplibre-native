@@ -253,7 +253,7 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                 continue;
             }
             const auto z = std::min(ground.canonical.z, zoomRange.max);
-            addUnlessCovered(OverscaledTileID(z, ground.wrap, ground.canonical.scaledTo(z)));
+            util::addWhereBare(idealTiles, OverscaledTileID(z, ground.wrap, ground.canonical.scaledTo(z)));
         }
     }
 

@@ -186,7 +186,7 @@ The same shared code is built for Android.
 | 261 | Sources share a frame's far-tile merge | C |
 | 259 | Reverts #256's drape keeping, which drew slower | C |
 | 256 | Drapes kept as detail changes (reverted by #259) | C |
-| 245 | Ground rising into view gets its aerial photo | C |
+| 245, 314 | Ground rising into view gets its aerial photo, never over finer ones | C |
 | 241 | Loaded 3D tiles no longer vanish (reverts #237) | C |
 | 237 | A drape kept while only the detail under it changes (reverted by #241) | C |
 | 227 | A bounded source asks for no stand-ins past its bounds | C |

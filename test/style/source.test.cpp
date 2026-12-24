@@ -1339,3 +1339,72 @@ TEST(Source, DrapedGroundGetsARasterTile) {
     static_cast<RenderSource&>(source).update(initialized.baseImpl, layers, true, false, parameters);
     EXPECT_TRUE(drawn());
 }
+
+namespace {
+// The raster tiles drawn at zoom 4 around `centre` with the mesh on `ground`.
+std::set<UnwrappedTileID> photosOver(LatLng centre, std::vector<UnwrappedTileID> ground, Range<uint8_t> zooms) {
+    SourceTest test;
+    RasterSource initialized("source", Tileset{{"tiles"}, zooms}, 512);
+    initialized.loadDescription(*test.fileSource);
+    LoadingTileSource source{initialized.baseImpl, test.threadPool};
+    source.loads = [](const OverscaledTileID&) {
+        return true;
+    };
+    RasterLayer layer("id", "source");
+    std::vector<Immutable<LayerProperties>> layers{
+        makeMutable<RasterLayerProperties>(staticImmutableCast<RasterLayer::Impl>(layer.baseImpl))};
+    test.transform.jumpTo(CameraOptions().withCenter(centre).withZoom(4));
+    test.transformState = test.transform.getState();
+    auto parameters = test.tileParameters();
+    parameters.drapedGround = std::move(ground);
+    static_cast<RenderSource&>(source).update(initialized.baseImpl, layers, true, false, parameters);
+    std::set<UnwrappedTileID> drawn;
+    for (const auto& entry : source.getTilePyramid().getRenderedTiles()) {
+        drawn.insert(entry.first);
+    }
+    return drawn;
+}
+constexpr Range<uint8_t> anyZoom{0, 22};
+} // namespace
+
+// 314 a coarser photo was drawn over the finer ones, and the ground at the camera went blurry
+TEST(Source, DrapedGroundUnderFinerTilesGetsNoCoarserTile) {
+    const LatLng middle{UnwrappedTileID(4, 9, 9)};
+    const std::set<UnwrappedTileID> finer{{4, 8, 8}, {4, 8, 9}, {4, 9, 8}, {4, 9, 9}};
+    ASSERT_EQ(finer, photosOver(middle, {}, anyZoom));
+    EXPECT_EQ(finer, photosOver(middle, {UnwrappedTileID(3, 4, 4)}, anyZoom));
+}
+
+// 314 the quarters the view's own tiles leave bare are filled, at every level down to them
+TEST(Source, DrapedGroundPartlyUnderFinerTilesGetsItsBareQuarters) {
+    const std::set<UnwrappedTileID> view{{4, 7, 7}, {4, 7, 8}, {4, 8, 7}, {4, 8, 8}};
+    ASSERT_EQ(view, photosOver(LatLng{0, 0}, {}, anyZoom));
+
+    auto filled = view;
+    filled.insert({{4, 6, 6}, {4, 6, 7}, {4, 7, 6}});
+    EXPECT_EQ(filled, photosOver(LatLng{0, 0}, {UnwrappedTileID(3, 3, 3)}, anyZoom));
+
+    filled.insert({{3, 2, 2}, {3, 2, 3}, {3, 3, 2}});
+    EXPECT_EQ(filled, photosOver(LatLng{0, 0}, {UnwrappedTileID(2, 1, 1)}, anyZoom));
+}
+
+// 314 a mesh finer than the source's last zoom asks for the tile the view already has
+TEST(Source, DrapedGroundPastTheSourcesZoomGetsNoSecondTile) {
+    const std::set<UnwrappedTileID> view{{3, 3, 3}, {3, 3, 4}, {3, 4, 3}, {3, 4, 4}};
+    ASSERT_EQ(view, photosOver(LatLng{0, 0}, {}, {0, 3}));
+    EXPECT_EQ(view, photosOver(LatLng{0, 0}, {UnwrappedTileID(5, 16, 16)}, {0, 3}));
+}
+
+// 314 finer tiles across the date line cover the ground of their own world copy alone
+TEST(Source, DrapedGroundAcrossTheDateLineIsCoveredInItsOwnWorld) {
+    const LatLng dateLine{0, 179.9};
+    const UnwrappedTileID here(0, {3, 0, 3});
+    const UnwrappedTileID across(1, {3, 0, 3});
+    const auto view = photosOver(dateLine, {}, anyZoom);
+    ASSERT_TRUE(view.contains(UnwrappedTileID(1, {4, 0, 7})));
+
+    const auto drawn = photosOver(dateLine, {here, across}, anyZoom);
+    EXPECT_TRUE(drawn.contains(here));
+    EXPECT_FALSE(drawn.contains(across));
+    EXPECT_TRUE(drawn.contains(UnwrappedTileID(1, {4, 1, 6})));
+}

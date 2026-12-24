@@ -864,6 +864,22 @@ void keepTilesWithin(std::vector<OverscaledTileID>& tiles, double reach, const s
     });
 }
 
+void addWhereBare(std::vector<OverscaledTileID>& tiles, const OverscaledTileID& wanted) {
+    bool finerOnIt = false;
+    for (const auto& tile : tiles) {
+        if (tile.wrap != wanted.wrap) continue;
+        if (tile.canonical == wanted.canonical || wanted.canonical.isChildOf(tile.canonical)) return;
+        finerOnIt = finerOnIt || tile.canonical.isChildOf(wanted.canonical);
+    }
+    if (!finerOnIt) {
+        tiles.push_back(wanted);
+        return;
+    }
+    for (const auto& quarter : wanted.canonical.children()) {
+        addWhereBare(tiles, OverscaledTileID(quarter.z, wanted.wrap, quarter));
+    }
+}
+
 void keepTilesIn(std::vector<OverscaledTileID>& tiles, const TileRange& range) {
     std::erase_if(tiles, [&](const OverscaledTileID& id) { return !range.contains(id.canonical); });
 }
