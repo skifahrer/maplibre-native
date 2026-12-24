@@ -27,7 +27,8 @@ void updateRenderables(GetTileFn getTile,
                        const IdealTileIDs& idealTileIDs,
                        const PrefetchedTileMap& prefetchedTiles,
                        const Range<uint8_t>& zoomRange,
-                       const std::optional<uint8_t>& maxParentOverscaleFactor = std::nullopt) {
+                       const std::optional<uint8_t>& maxParentOverscaleFactor = std::nullopt,
+                       const uint8_t childLevels = 1) {
     mln::unordered_set<OverscaledTileID> checked;
 
     // The renderable tiles of `prefetchedTiles` by the tiles they lie under, so that finding the
@@ -117,20 +118,27 @@ void updateRenderables(GetTileFn getTile,
                     covered = false;
                 }
             } else {
-                // Check all four actual child tiles.
-                for (const auto& childTileID : idealDataTileID.canonical.children()) {
-                    const OverscaledTileID childDataTileID(overscaledZ, idealRenderTileID.wrap, childTileID);
-                    tile = getTile(childDataTileID);
-                    if (tile && tile->isRenderable()) {
-                        retainTile(*tile, TileNecessity::Optional);
-                        renderTile(childDataTileID.toUnwrapped(), *tile);
-                        parentOrChildTileFound = true;
-                    } else {
-                        // At least one child tile doesn't exist, so we are
-                        // going to look for parents as well.
-                        covered = false;
+                // Check all four actual child tiles, and under each missing one the next level down.
+                const auto drawChildren =
+                    [&](const auto& self, const CanonicalTileID& over, const int32_t z, const uint8_t levels) -> bool {
+                    bool allDrawn = true;
+                    for (const auto& childTileID : over.children()) {
+                        const OverscaledTileID childDataTileID(z, idealRenderTileID.wrap, childTileID);
+                        auto* child = getTile(childDataTileID);
+                        if (child && child->isRenderable()) {
+                            retainTile(*child, TileNecessity::Optional);
+                            renderTile(childDataTileID.toUnwrapped(), *child);
+                            parentOrChildTileFound = true;
+                        } else if (levels <= 1 || std::cmp_greater_equal(z, zoomRange.max) ||
+                                   !self(self, childTileID, z + 1, static_cast<uint8_t>(levels - 1))) {
+                            // At least one child tile doesn't exist, so we are
+                            // going to look for parents as well.
+                            allDrawn = false;
+                        }
                     }
-                }
+                    return allDrawn;
+                };
+                covered = drawChildren(drawChildren, idealDataTileID.canonical, overscaledZ, childLevels);
             }
 
             if (!covered) {

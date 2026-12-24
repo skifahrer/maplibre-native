@@ -422,14 +422,17 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     }
 
     renderPass = true;
-    algorithm::updateRenderables(getTileFn,
-                                 createTileFn,
-                                 retainTileFn,
-                                 renderTileFn,
-                                 idealTiles,
-                                 tiles,
-                                 zoomRange,
-                                 maxParentTileOverscaleFactor);
+    algorithm::updateRenderables(
+        getTileFn,
+        createTileFn,
+        retainTileFn,
+        renderTileFn,
+        idealTiles,
+        tiles,
+        zoomRange,
+        maxParentTileOverscaleFactor,
+        // 317 3D holds photos this much finer than the flat view that follows it
+        type == SourceType::Raster ? std::max<uint8_t>(1, util::nearDetailLevels()) : uint8_t{1});
 
     for (auto previouslyRenderedTile : previouslyRenderedTiles) {
         Tile& tile = previouslyRenderedTile.second;

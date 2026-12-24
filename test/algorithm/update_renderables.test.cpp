@@ -1511,3 +1511,76 @@ TEST(UpdateRenderables, TilesHeldStandInOnlyUnderTheTileAboveThem) {
     ASSERT_EQ(1u, rendered.size());
     EXPECT_EQ((RenderTileAction{{10, 4, 4}, *under}), rendered[0]);
 }
+
+namespace {
+
+// What is drawn for 8/0/0, not loaded, with its parent and the tiles `held` loaded.
+std::vector<UnwrappedTileID> drawnUnder(const std::vector<CanonicalTileID>& held,
+                                        const uint8_t childLevels,
+                                        const Range<uint8_t> zoomRange = {0, 16}) {
+    ActionLog log;
+    MockSource source;
+    auto getTileData = getTileDataFn(log, source.dataTiles);
+    auto createTileData = createTileDataFn(log, source.dataTiles);
+    auto retainTileData = retainTileDataFn(log);
+    auto renderTile = renderTileFn(log);
+    source.idealTiles.emplace(OverscaledTileID{8, 0, {8, 0, 0}});
+    source.createTileData(OverscaledTileID{7, 0, {7, 0, 0}})->renderable = true;
+    for (const auto& id : held) source.createTileData(OverscaledTileID{id.z, 0, id})->renderable = true;
+
+    algorithm::updateRenderables(getTileData,
+                                 createTileData,
+                                 retainTileData,
+                                 renderTile,
+                                 source.idealTiles,
+                                 source.dataTiles,
+                                 zoomRange,
+                                 std::nullopt,
+                                 childLevels);
+    std::vector<UnwrappedTileID> drawn;
+    for (const auto& entry : log) {
+        if (entry.is<RenderTileAction>()) drawn.push_back(entry.get<RenderTileAction>().tileID);
+    }
+    return drawn;
+}
+
+const UnwrappedTileID coarseParent{0, {7, 0, 0}};
+
+} // namespace
+
+// 317 as 3D ends the flat view asks for coarser photos than the sharp ones held two levels down
+TEST(UpdateRenderables, TilesTwoLevelsDownStandInBeforeACoarserParent) {
+    std::vector<CanonicalTileID> held;
+    for (uint32_t x = 0; x < 4; ++x) {
+        for (uint32_t y = 0; y < 4; ++y) held.emplace_back(static_cast<uint8_t>(10), x, y);
+    }
+    const auto drawn = drawnUnder(held, 2);
+    EXPECT_EQ(16u, drawn.size());
+    EXPECT_EQ(drawn.end(), std::find(drawn.begin(), drawn.end(), coarseParent));
+    // looking one level down, as every other source does, the parent stands in alone
+    EXPECT_EQ(std::vector<UnwrappedTileID>{coarseParent}, drawnUnder(held, 1));
+}
+
+// 317 children and grandchildren share the ground, and the parent fills only a gap
+TEST(UpdateRenderables, TilesOneAndTwoLevelsDownStandInTogether) {
+    std::vector<CanonicalTileID> held{{9, 0, 0}, {9, 0, 1}, {9, 1, 0}, {10, 2, 2}, {10, 2, 3}, {10, 3, 2}, {10, 3, 3}};
+    auto drawn = drawnUnder(held, 2);
+    EXPECT_EQ(7u, drawn.size());
+    EXPECT_EQ(drawn.end(), std::find(drawn.begin(), drawn.end(), coarseParent));
+
+    held.pop_back();
+    drawn = drawnUnder(held, 2);
+    EXPECT_EQ(7u, drawn.size());
+    EXPECT_NE(drawn.end(), std::find(drawn.begin(), drawn.end(), coarseParent));
+
+    // a loaded child is drawn alone, not with the tiles under it
+    held = {{9, 0, 0}, {9, 0, 1}, {9, 1, 0}, {9, 1, 1}, {10, 2, 2}};
+    EXPECT_EQ(4u, drawnUnder(held, 2).size());
+}
+
+// 317 no tile past the source's maxzoom is looked for
+TEST(UpdateRenderables, TilesTwoLevelsDownStopAtTheMaxzoom) {
+    const std::vector<CanonicalTileID> held{{10, 0, 0}};
+    EXPECT_EQ(std::vector<UnwrappedTileID>{coarseParent}, drawnUnder(held, 2, {0, 9}));
+    EXPECT_EQ(2u, drawnUnder(held, 2, {0, 10}).size());
+}
