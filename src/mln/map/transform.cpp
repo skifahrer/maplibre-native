@@ -369,6 +369,8 @@ void Transform::flyTo(const CameraOptions& inputCamera,
             /// ρ-screenfuls.
             double s = k * S;
             double us = k == 1.0 ? 1.0 : u(s);
+            // 316 a tilt or a zoom covers no ground, so the height eases by time
+            const double risen = isClose ? k : us;
 
             // Calculate the current point and zoom level along the flight path.
             Point<double> framePoint = util::interpolate(startPoint, endPoint, us);
@@ -384,10 +386,11 @@ void Transform::flyTo(const CameraOptions& inputCamera,
             LatLng frameLatLng = Projection::unproject(framePoint, startScale);
             state.setLatLngZoom(frameLatLng, frameZoom);
             if (centerAltitudeEase) {
-                centerAltitudeEase->progress = us;
-                state.setCenterAltitude(util::interpolate(centerAltitudeEase->start, centerAltitudeEase->target, us));
+                centerAltitudeEase->progress = risen;
+                state.setCenterAltitude(
+                    util::interpolate(centerAltitudeEase->start, centerAltitudeEase->target, risen));
             } else {
-                state.setCenterAltitude(util::interpolate(startCenterAlt, centerAlt, us));
+                state.setCenterAltitude(util::interpolate(startCenterAlt, centerAlt, risen));
             }
             if (bearing != startBearing) {
                 state.setBearing(util::wrap(util::interpolate(startBearing, bearing, k), -pi, pi));
