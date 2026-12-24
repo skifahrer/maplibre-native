@@ -41,6 +41,9 @@ public:
     void releaseImage();
     void setMask(TileMask&&);
 
+    /// Whether it draws its whole tile without a transparent pixel; false for blocks, not looked into.
+    bool isSolidWhole() const { return solid && mask == TileMask{{0, 0, 0}}; }
+
     /// Total size of the decoded images that all live raster buckets hold (for tests and diagnostics).
     static std::size_t getHeldImageBytes();
 
@@ -67,6 +70,9 @@ public:
     TriangleIndexVector& indices = *sharedTriangles;
 
     SegmentVector segments;
+
+    /// Read off the pixels on the tile worker, before `releaseImage()`; image sources stay false.
+    bool solid = false;
 
     /// For image sources: the perspective terms of the projective mapping of the image onto its
     /// corners, and how far that mapping is blended towards the bilinear one. The raster shaders

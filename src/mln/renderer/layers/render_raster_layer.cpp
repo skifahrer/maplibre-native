@@ -302,11 +302,16 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
             // Set up a tile layer group
             if (auto layerGroup_ = context.createTileLayerGroup(layerIndex, /*initialCapacity=*/64, getID(), true)) {
                 layerGroup_->addLayerTweaker(layerTweaker);
+                layerGroup_->setDrawsInsideTiles(true);
                 setLayerGroup(std::move(layerGroup_), changes);
             }
         }
 
         auto* tileLayerGroup = static_cast<TileLayerGroup*>(layerGroup.get());
+
+        const auto& evaluated = static_cast<const RasterLayerProperties&>(*evaluatedProperties).evaluated;
+        const bool opaque = evaluated.get<RasterOpacity>() == 1.0f;
+        std::vector<OverscaledTileID> solidTileIDs;
 
         for (const RenderTile& tile : *renderTiles) {
             const auto& tileID = tile.getOverscaledTileID();
@@ -319,6 +324,9 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
 
             bool cleared = false;
             auto& bucket = static_cast<RasterBucket&>(*bucket_);
+            if (opaque && bucket.isSolidWhole()) {
+                solidTileIDs.push_back(tileID);
+            }
 
             if (setRenderTileBucketID(tileID, bucket.getID())) {
                 // Bucket ID changed, we need to rebuild the drawables
@@ -394,6 +402,7 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
                 ++stats.drawablesAdded;
             }
         }
+        tileLayerGroup->setSolidTileIDs(std::move(solidTileIDs));
     }
 }
 

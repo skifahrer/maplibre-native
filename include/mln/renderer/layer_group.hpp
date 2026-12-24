@@ -213,6 +213,14 @@ public:
     void setEmptyTileIDs(std::vector<UnwrappedTileID> ids) { emptyTileIDs = std::move(ids); }
     const std::vector<UnwrappedTileID>& getEmptyTileIDs() const { return emptyTileIDs; }
 
+    /// Its drawables draw nothing outside their tile, so solid tiles above can hide them.
+    void setDrawsInsideTiles(bool value) { drawsInsideTiles = value; }
+    bool getDrawsInsideTiles() const { return drawsInsideTiles; }
+
+    /// The tiles this layer draws wholly and without a transparent pixel.
+    void setSolidTileIDs(std::vector<OverscaledTileID> ids) { solidTileIDs = std::move(ids); }
+    const std::vector<OverscaledTileID>& getSolidTileIDs() const { return solidTileIDs; }
+
     void updateLayerIndex(int32_t value) override { layerIndex = value; }
 
 protected:
@@ -221,6 +229,8 @@ protected:
     RenderTiles stencilTiles;
 
     std::vector<UnwrappedTileID> emptyTileIDs;
+    std::vector<OverscaledTileID> solidTileIDs;
+    bool drawsInsideTiles = false;
 
     struct TileLayerGroupTileKey {
         mln::RenderPass renderPass;

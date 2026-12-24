@@ -29,6 +29,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/fill_extrusion_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/feature_tracking.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/hillshade_drawable_current.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/solid_cover.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/symbol_drawable_current.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/group_by_layout.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/hillshade_layer.test.cpp

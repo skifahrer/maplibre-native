@@ -163,6 +163,7 @@ The same shared code is built for Android.
 | PR | Fix | Code |
 |---|---|---|
 | 23, 117, 310 | Where the model has no ground the map lies flat, with a curtain only over ground: OpenGL and Vulkan since #310 | C, M, G, V |
+| 318 | Shading, height colours and photos under a solid photo are left out of a flat frame | C, M, G, V |
 | 316 | A tilt or a zoom eases the centre onto new ground, not in its last frame | C |
 | 306 | Ground seen edge-on gets a smaller drape | C |
 | 255 | A tile laid out during exit no longer crashes | C, A, `platform/android` |

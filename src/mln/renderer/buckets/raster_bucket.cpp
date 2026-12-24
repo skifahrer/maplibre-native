@@ -1,5 +1,6 @@
 #include <mln/renderer/buckets/raster_bucket.hpp>
 #include <mln/renderer/layers/render_raster_layer.hpp>
+#include <mln/renderer/solid_cover.hpp>
 #include <mln/gfx/upload_pass.hpp>
 
 #include <atomic>
@@ -17,7 +18,8 @@ std::size_t imageBytes(const std::shared_ptr<PremultipliedImage>& image) {
 } // namespace
 
 RasterBucket::RasterBucket(PremultipliedImage&& image_)
-    : image(std::make_shared<PremultipliedImage>(std::move(image_))) {
+    : image(std::make_shared<PremultipliedImage>(std::move(image_))),
+      solid(isSolid(*image)) {
     heldImageBytes += imageBytes(image);
 }
 

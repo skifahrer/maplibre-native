@@ -125,6 +125,10 @@ public:
     /// Sets whether the drawble should be drawn
     void setEnabled(bool value) { enabled = value; }
 
+    /// Whether solid tiles of the layers above hide it wholly this frame
+    bool getHidden() const { return hidden; }
+    void setHidden(bool value) { hidden = value; }
+
     /// Whether to render to the color target
     bool getEnableColor() const { return enableColor; }
 
@@ -288,6 +292,7 @@ public:
 
 protected:
     bool enabled = true;
+    bool hidden = false;
     bool enableColor = true;
     bool enableStencil = false;
     bool enableDepth = true;
