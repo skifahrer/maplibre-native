@@ -180,8 +180,8 @@ app.get('/load/:number', function(req, res) {
 
 app.get('/online/*style', function(req, res) {
     const stylePath = [].concat(req.params.style).join('/');
-    const file = path.join(import.meta.dirname, "../fixtures/map/online", stylePath);
-    res.sendFile(file); // Set disposition and send it.
+    // Without a root, Express refuses a checkout that lies under a hidden folder.
+    res.sendFile(stylePath, { root: path.join(import.meta.dirname, "../fixtures/map/online") });
     // res.status(200).send();
     // res.send('Request ' + req.params.style);
 });
