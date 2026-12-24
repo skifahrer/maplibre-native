@@ -588,8 +588,10 @@ TEST(Transform, MoveBySteepPansAsAtSixtyDegrees) {
             return transform.getLatLng();
         };
         const LatLng start{49.2, 20.1};
-        for (const ScreenCoordinate offset : {ScreenCoordinate{0, 120}, ScreenCoordinate{0, -120},
-                                              ScreenCoordinate{90, 0}, ScreenCoordinate{-60, 80}}) {
+        for (const ScreenCoordinate offset : {ScreenCoordinate{0, 120},
+                                              ScreenCoordinate{0, -120},
+                                              ScreenCoordinate{90, 0},
+                                              ScreenCoordinate{-60, 80}}) {
             const LatLng atSixty = movedBy(60.0, offset);
             const double far = metersBetween(start, atSixty);
             ASSERT_GT(far, 1.0);
@@ -759,6 +761,51 @@ TEST(Transform, Camera) {
     transform.updateTransitions(transform.getTransitionStart() + transform.getTransitionDuration());
     ASSERT_DOUBLE_EQ(transform.getLatLng().latitude(), 0);
     ASSERT_DOUBLE_EQ(transform.getLatLng().longitude(), 0);
+}
+
+// 316 a tilt or a zoom kept the center's height to the last frame, then jumped onto new ground
+TEST(Transform, ATiltOrAZoomEasesTheCenterHeight) {
+    const auto start = CameraOptions().withCenter(LatLng{49.228, 20.280}).withZoom(13.0).withPitch(60.0);
+    const auto tilt = CameraOptions().withCenter(LatLng{49.228, 20.280}).withPitch(0.0);
+    const auto zoom = CameraOptions().withZoom(11.0);
+    const auto away = CameraOptions().withCenter(LatLng{49.150, 20.050}).withPitch(0.0);
+    for (const auto& move : {tilt, zoom, away}) {
+        Transform transform;
+        transform.resize({1000, 1000});
+        transform.jumpTo(start);
+        transform.easeTo(move, AnimationOptions(Seconds(1)));
+        const auto at = [&](int ms) {
+            transform.updateTransitions(transform.getTransitionStart() + Milliseconds(ms));
+            return transform.getState().getCenterAltitude();
+        };
+        EXPECT_NEAR(0.0, at(0), 1e-6);
+        const double before = at(200);
+        transform.retargetTransitionCenterAltitude(1200.0);
+        EXPECT_NEAR(before, at(200), 1e-6) << "the frame the ground is learned in keeps its height";
+        double last = before;
+        for (int ms = 210; ms < 1000; ms += 10) {
+            const double now = at(ms);
+            EXPECT_GE(now, last - 1e-6) << ms;
+            EXPECT_LT(now - last, 100.0) << ms;
+            last = now;
+        }
+        EXPECT_NEAR(1200.0, last, 10.0) << "on the ground as the move ends";
+        EXPECT_NEAR(1200.0, at(1000), 1e-6);
+        EXPECT_FALSE(transform.inTransition());
+    }
+}
+
+// 316 a height the caller asks for eases the same way
+TEST(Transform, ATiltEasesToTheCenterHeightAskedFor) {
+    Transform transform;
+    transform.resize({1000, 1000});
+    transform.jumpTo(CameraOptions().withCenter(LatLng{49.228, 20.280}).withZoom(13.0).withPitch(60.0));
+    transform.easeTo(CameraOptions().withPitch(0.0).withCenterAltitude(1000.0), AnimationOptions(Seconds(1)));
+    transform.updateTransitions(transform.getTransitionStart() + Milliseconds(500));
+    EXPECT_GT(transform.getState().getCenterAltitude(), 100.0);
+    EXPECT_LT(transform.getState().getCenterAltitude(), 999.0);
+    transform.updateTransitions(transform.getTransitionStart() + Seconds(1));
+    EXPECT_NEAR(1000.0, transform.getState().getCenterAltitude(), 1e-6);
 }
 
 TEST(Transform, ProjectionMode) {
