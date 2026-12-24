@@ -1147,6 +1147,25 @@ TEST(TileCover, KeepTilesWithinDropsTilesPastTheGround) {
     EXPECT_EQ(near, tiles);
 }
 
+// 314 the one quarter finer tiles leave bare is filled, and nothing is drawn over the other three
+TEST(TileCover, AddWhereBareFillsTheFourthQuarter) {
+    std::vector<OverscaledTileID> tiles{{3, 0, 3, 2, 2}, {3, 0, 3, 2, 3}, {3, 0, 3, 3, 2}};
+    auto filled = tiles;
+    filled.emplace_back(3, 0, 3, 3, 3);
+    EXPECT_TRUE(util::addWhereBare(tiles, {2, 0, 2, 1, 1}));
+    EXPECT_EQ(filled, tiles);
+}
+
+// 314 ground under its own tile or a coarser one is not bare, in its own world copy
+TEST(TileCover, AddWhereBareLeavesCoveredGround) {
+    std::vector<OverscaledTileID> tiles{{2, 0, 2, 1, 1}};
+    EXPECT_FALSE(util::addWhereBare(tiles, {2, 0, 2, 1, 1}));
+    EXPECT_FALSE(util::addWhereBare(tiles, {4, 0, 4, 5, 5}));
+    EXPECT_EQ(1u, tiles.size());
+    EXPECT_FALSE(util::addWhereBare(tiles, {2, 1, 2, 1, 1}));
+    EXPECT_EQ(2u, tiles.size());
+}
+
 // 128 With no tile dropped from the ground every source keeps its whole cover.
 TEST(TileCover, KeepTilesWithinAnInfiniteReachKeepsAll) {
     std::vector<OverscaledTileID> tiles{{2, 0, 2, 0, 0}, {2, 0, 2, 3, 3}};

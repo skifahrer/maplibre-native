@@ -131,11 +131,12 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         tileCoverParameters.coarserPastTheLimit = true;
     }
 
-    const auto cover = [&](const util::TileCoverParameters& params, int32_t z, const std::optional<uint8_t>& overscaledZ) {
-        const auto coverZ = static_cast<uint8_t>(z);
-        return parameters.coverCache ? parameters.coverCache->cover(params, coverZ, zoomRange, overscaledZ)
-                                     : util::tileCover(params, coverZ, zoomRange, overscaledZ);
-    };
+    const auto cover =
+        [&](const util::TileCoverParameters& params, int32_t z, const std::optional<uint8_t>& overscaledZ) {
+            const auto coverZ = static_cast<uint8_t>(z);
+            return parameters.coverCache ? parameters.coverCache->cover(params, coverZ, zoomRange, overscaledZ)
+                                         : util::tileCover(params, coverZ, zoomRange, overscaledZ);
+        };
 
     std::vector<OverscaledTileID> alsoCovered;
     const auto addUnlessCovered = [&](const OverscaledTileID& extra) {
@@ -253,7 +254,11 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                 continue;
             }
             const auto z = std::min(ground.canonical.z, zoomRange.max);
-            addUnlessCovered(OverscaledTileID(z, ground.wrap, ground.canonical.scaledTo(z)));
+            const OverscaledTileID photo(z, ground.wrap, ground.canonical.scaledTo(z));
+            // 314 not drawn over the finer ones, it stands in for each that is still loading
+            if (util::addWhereBare(idealTiles, photo)) {
+                panTiles.push_back(photo);
+            }
         }
     }
 
