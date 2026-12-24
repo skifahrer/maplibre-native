@@ -253,7 +253,11 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                 continue;
             }
             const auto z = std::min(ground.canonical.z, zoomRange.max);
-            util::addWhereBare(idealTiles, OverscaledTileID(z, ground.wrap, ground.canonical.scaledTo(z)));
+            const OverscaledTileID photo(z, ground.wrap, ground.canonical.scaledTo(z));
+            // 314 not drawn over the finer ones, it stands in for each that is still loading
+            if (util::addWhereBare(idealTiles, photo)) {
+                panTiles.push_back(photo);
+            }
         }
     }
 

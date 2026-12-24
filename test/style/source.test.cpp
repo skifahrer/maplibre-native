@@ -1342,14 +1342,16 @@ TEST(Source, DrapedGroundGetsARasterTile) {
 
 namespace {
 // The raster tiles drawn at zoom 4 around `centre` with the mesh on `ground`.
-std::set<UnwrappedTileID> photosOver(LatLng centre, std::vector<UnwrappedTileID> ground, Range<uint8_t> zooms) {
+std::set<UnwrappedTileID> photosOver(
+    LatLng centre,
+    std::vector<UnwrappedTileID> ground,
+    Range<uint8_t> zooms,
+    std::function<bool(const OverscaledTileID&)> loads = [](const auto&) { return true; }) {
     SourceTest test;
     RasterSource initialized("source", Tileset{{"tiles"}, zooms}, 512);
     initialized.loadDescription(*test.fileSource);
     LoadingTileSource source{initialized.baseImpl, test.threadPool};
-    source.loads = [](const OverscaledTileID&) {
-        return true;
-    };
+    source.loads = std::move(loads);
     RasterLayer layer("id", "source");
     std::vector<Immutable<LayerProperties>> layers{
         makeMutable<RasterLayerProperties>(staticImmutableCast<RasterLayer::Impl>(layer.baseImpl))};
@@ -1373,6 +1375,22 @@ TEST(Source, DrapedGroundUnderFinerTilesGetsNoCoarserTile) {
     const std::set<UnwrappedTileID> finer{{4, 8, 8}, {4, 8, 9}, {4, 9, 8}, {4, 9, 9}};
     ASSERT_EQ(finer, photosOver(middle, {}, anyZoom));
     EXPECT_EQ(finer, photosOver(middle, {UnwrappedTileID(3, 4, 4)}, anyZoom));
+}
+
+// 314 without the coarser tile in hand a whole mountain lost its photo while finer ones loaded
+TEST(Source, DrapedGroundStandsInForFinerTilesStillLoading) {
+    const LatLng middle{UnwrappedTileID(4, 9, 9)};
+    const UnwrappedTileID ground(3, 4, 4);
+    const auto noneFiner = [](const OverscaledTileID& id) {
+        return id.canonical.z < 4;
+    };
+    EXPECT_EQ((std::set<UnwrappedTileID>{ground}), photosOver(middle, {ground}, anyZoom, noneFiner));
+
+    const auto oneMissing = [](const OverscaledTileID& id) {
+        return id.canonical != CanonicalTileID(4, 9, 9);
+    };
+    const std::set<UnwrappedTileID> drawn{{4, 8, 8}, {4, 8, 9}, {4, 9, 8}, ground};
+    EXPECT_EQ(drawn, photosOver(middle, {ground}, anyZoom, oneMissing));
 }
 
 // 314 the quarters the view's own tiles leave bare are filled, at every level down to them

@@ -184,8 +184,8 @@ void keepNearestTiles(std::vector<OverscaledTileID>& tiles, size_t maxTiles, con
 /// Drop the tiles that begin farther than `reach` from `origin` (both normalized web-mercator).
 void keepTilesWithin(std::vector<OverscaledTileID>& tiles, double reach, const std::array<double, 2>& origin);
 
-/// Add `wanted` where no tile lies over it, or only the parts that the finer tiles on it leave bare.
-void addWhereBare(std::vector<OverscaledTileID>& tiles, const OverscaledTileID& wanted);
+/// Add `wanted`, or only the parts of it that `tiles` leave bare: true if finer ones lie on it.
+bool addWhereBare(std::vector<OverscaledTileID>& tiles, const OverscaledTileID& wanted);
 
 /// 227: drops the tiles a bounded source can never hold, the ones its pyramid refuses.
 void keepTilesIn(std::vector<OverscaledTileID>& tiles, const TileRange& range);
