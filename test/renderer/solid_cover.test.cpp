@@ -62,8 +62,8 @@ struct PhotoMap {
              const PremultipliedImage& photo,
              int photoTileSize = 256,
              const std::set<std::string>& missing = {}) {
-        fileSource->tileResponse =
-            [dem = slope(), photoTile = encodePNG(photo), missing](const Resource& resource) -> std::optional<Response> {
+        fileSource->tileResponse = [dem = slope(), photoTile = encodePNG(photo), missing](
+                                       const Resource& resource) -> std::optional<Response> {
             Response response;
             if (resource.url.find("photo") == std::string::npos) {
                 response.data = std::make_shared<std::string>(dem);
@@ -231,8 +231,7 @@ TEST(SolidCover, WhatShowsThroughAPhotoIsDrawn) {
 // 318 a photo tile that is missing leaves the relief in its place, and only there
 TEST(SolidCover, AMissingPhotoTileShowsTheReliefThere) {
     const auto solid = image({40, 90, 60, 255});
-    const std::set<std::string> missing = {
-        "6-34-22", "5-17-11", "4-8-5", "3-4-2", "2-2-1", "1-1-0", "0-0-0"};
+    const std::set<std::string> missing = {"6-34-22", "5-17-11", "4-8-5", "3-4-2", "2-2-1", "1-1-0", "0-0-0"};
     PhotoMap alone(photo, solid, 256, missing);
     PhotoMap covered(colours + photo, solid, 256, missing);
     EXPECT_EQ(covered.drawCalls(), alone.drawCalls() + 1);

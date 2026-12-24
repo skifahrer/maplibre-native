@@ -799,9 +799,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     std::map<UnwrappedTileID, bool> mayShow;
     const auto tileShows = [&](const UnwrappedTileID& id) {
         const auto found = mayShow.find(id);
-        return found != mayShow.end()
-                   ? found->second
-                   : mayShow.emplace(id, tileMayShow(parameters.matrixForTile(id))).first->second;
+        return found != mayShow.end() ? found->second
+                                      : mayShow.emplace(id, tileMayShow(parameters.matrixForTile(id))).first->second;
     };
     orchestrator.visitLayerGroupsReversed([&](LayerGroupBase& layerGroup) {
         if (layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup) {
