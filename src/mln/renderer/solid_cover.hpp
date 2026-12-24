@@ -41,7 +41,33 @@ inline bool tileMayShow(const mat4& matrix) {
     const auto allBeyond = [&](std::size_t axis, double side) {
         return std::ranges::all_of(corners, [&](const vec4& c) { return side * c[axis] > c[3]; });
     };
-    return !allBeyond(0, 1) && !allBeyond(0, -1) && !allBeyond(1, 1) && !allBeyond(1, -1);
+    if (allBeyond(0, 1) || allBeyond(0, -1) || allBeyond(1, 1) || allBeyond(1, -1)) {
+        return false;
+    }
+    // Behind the camera a corner has no place on the screen to compare
+    if (!std::ranges::all_of(corners, [](const vec4& c) { return c[3] > 0; })) {
+        return true;
+    }
+    // A turned tile can pass a corner of the screen: then one of its edges has all of it outside
+    constexpr std::array<std::size_t, 4> around = {0, 1, 3, 2};
+    const auto side = [&](std::size_t edge, double x, double y) {
+        const vec4& from = corners[around[edge]];
+        const vec4& to = corners[around[(edge + 1) % 4]];
+        const double fromX = from[0] / from[3];
+        const double fromY = from[1] / from[3];
+        return (to[0] / to[3] - fromX) * (y - fromY) - (to[1] / to[3] - fromY) * (x - fromX);
+    };
+    const vec4& middle = corners[around[2]];
+    for (std::size_t edge = 0; edge < around.size(); ++edge) {
+        const vec4& opposite = edge == 0 || edge == 3 ? middle : corners[around[0]];
+        const double inside = side(edge, opposite[0] / opposite[3], opposite[1] / opposite[3]);
+        const std::array<double, 4> screen = {
+            {side(edge, -1, -1), side(edge, 1, -1), side(edge, -1, 1), side(edge, 1, 1)}};
+        if (std::ranges::all_of(screen, [&](double at) { return at * inside < 0; })) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /// The tiles that the layers above draw without a transparent pixel.

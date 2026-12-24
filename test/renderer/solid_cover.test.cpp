@@ -13,6 +13,7 @@
 #include <mln/util/run_loop.hpp>
 
 #include <cstring>
+#include <set>
 
 using namespace mln;
 
@@ -56,17 +57,17 @@ struct PhotoMap {
                    fileSource,
                    MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize())};
 
-    /// `missing` is the part of a photo's address that has no tile.
+    /// `missing` are the photo tiles, as z-x-y, that the server does not have.
     PhotoMap(const std::string& layers,
              const PremultipliedImage& photo,
              int photoTileSize = 256,
-             const std::string& missing = "none") {
+             const std::set<std::string>& missing = {}) {
         fileSource->tileResponse =
             [dem = slope(), photoTile = encodePNG(photo), missing](const Resource& resource) -> std::optional<Response> {
             Response response;
             if (resource.url.find("photo") == std::string::npos) {
                 response.data = std::make_shared<std::string>(dem);
-            } else if (resource.url.find(missing) != std::string::npos) {
+            } else if (missing.contains(resource.url.substr(resource.url.rfind('/') + 1))) {
                 response.noContent = true;
             } else {
                 response.data = std::make_shared<std::string>(photoTile);
@@ -174,6 +175,21 @@ TEST(SolidCover, ATileOffTheScreenMayNotShow) {
     EXPECT_FALSE(tileMayShow(placed(-2.1, 0, 1)));
     EXPECT_FALSE(tileMayShow(placed(0, 1.1, 1)));
     EXPECT_FALSE(tileMayShow(placed(0, -2.1, 1)));
+
+    const auto turned = [](double x, double y) {
+        mat4 matrix;
+        matrix::identity(matrix);
+        matrix::translate(matrix, matrix, x, y, 0);
+        matrix::rotate_z(matrix, matrix, M_PI / 4);
+        matrix::scale(matrix, matrix, 1.0 / util::EXTENT, 1.0 / util::EXTENT, 1);
+        return matrix;
+    };
+    EXPECT_FALSE(tileMayShow(turned(1.6, 0.9))) << "its box reaches the screen's corner, it does not";
+    EXPECT_TRUE(tileMayShow(turned(1.2, 0.2)));
+
+    mat4 behind = placed(-0.5, -0.5, 1);
+    behind[7] = -2.0 / util::EXTENT;
+    EXPECT_TRUE(tileMayShow(behind)) << "half of it is behind the camera";
 }
 
 // 318 shading and height colours were drawn under a photo that hides them
@@ -215,17 +231,27 @@ TEST(SolidCover, WhatShowsThroughAPhotoIsDrawn) {
 // 318 a photo tile that is missing leaves the relief in its place, and only there
 TEST(SolidCover, AMissingPhotoTileShowsTheReliefThere) {
     const auto solid = image({40, 90, 60, 255});
-    PhotoMap alone(photo, solid, 256, "photo/5-17-11");
-    PhotoMap covered(shading + photo, solid, 256, "photo/5-17-11");
+    const std::set<std::string> missing = {
+        "6-34-22", "5-17-11", "4-8-5", "3-4-2", "2-2-1", "1-1-0", "0-0-0"};
+    PhotoMap alone(photo, solid, 256, missing);
+    PhotoMap covered(colours + photo, solid, 256, missing);
     EXPECT_EQ(covered.drawCalls(), alone.drawCalls() + 1);
     EXPECT_FALSE(same(covered.picture(), alone.picture()));
+}
+
+// 318 a coarser photo tile that stands in for a missing one looks as before
+TEST(SolidCover, ACoarserPhotoTileStandsInAsBefore) {
+    const auto solid = image({40, 90, 60, 255});
+    PhotoMap alone(photo, solid, 256, {"6-34-22"});
+    PhotoMap covered(colours + photo, solid, 256, {"6-34-22"});
+    EXPECT_TRUE(same(covered.picture(), alone.picture()));
 }
 
 // 318 the photo switched off, the relief is back at once
 TEST(SolidCover, WithoutThePhotoTheReliefIsBack) {
     const auto solid = image({40, 90, 60, 255});
-    PhotoMap relief(R"({"id": "shading", "type": "hillshade", "source": "dem"})", solid);
-    PhotoMap covered(shading + photo, solid);
+    PhotoMap relief(colours + R"({"id": "shading", "type": "hillshade", "source": "dem"})", solid);
+    PhotoMap covered(colours + shading + photo, solid);
     (void)covered.drawCalls();
     covered.map.getStyle().getLayer("photo")->setVisibility(style::VisibilityType::None);
     EXPECT_EQ(covered.drawCalls(), relief.drawCalls());
