@@ -157,8 +157,7 @@ bool DEMData::onFlat(const int32_t x, const int32_t y, const int32_t outwards) c
         const int32_t nx = x + step[0];
         const int32_t ny = y + step[1];
         const bool unfilled = ny < 0 || ny >= dim || (outwards != 0 && step[0] == outwards);
-        return !unfilled && nx >= -2 && nx < dim + 2 &&
-               std::equal(at, at + 3, image->data.get() + idx(nx, ny) * 4);
+        return !unfilled && nx >= -2 && nx < dim + 2 && std::equal(at, at + 3, image->data.get() + idx(nx, ny) * 4);
     });
 }
 

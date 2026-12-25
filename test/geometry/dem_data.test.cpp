@@ -110,18 +110,18 @@ PremultipliedImage terrariumImage(uint32_t size, const std::function<double(uint
 // 321 spikes at Javorina: the drop to the height past the model was carried on, upwards.
 TEST(DEMData, InitialBorderEndsAtAStepOffFlatGround) {
     // Ground in the outer column and row, the flat height past the model inside them
-    const auto ground = [](uint32_t x, uint32_t y) { return 1000.0 + 0.3 * x + 0.7 * y; };
-    DEMData edges(terrariumImage(8,
-                                 [&](uint32_t x, uint32_t y) {
-                                     return x == 0 || y == 0 || x == 7 || y == 7 ? ground(x, y) : 891.0;
-                                 }),
-                  Tileset::RasterEncoding::Terrarium);
+    const auto ground = [](uint32_t x, uint32_t y) {
+        return 1000.0 + 0.3 * x + 0.7 * y;
+    };
+    DEMData edges(
+        terrariumImage(
+            8, [&](uint32_t x, uint32_t y) { return x == 0 || y == 0 || x == 7 || y == 7 ? ground(x, y) : 891.0; }),
+        Tileset::RasterEncoding::Terrarium);
     // The flat height at the edge, ground inside: nothing is carried on downwards either
-    DEMData inside(terrariumImage(8,
-                                  [&](uint32_t x, uint32_t y) {
-                                      return x == 0 || y == 0 || x == 7 || y == 7 ? 891.0 : ground(x, y);
-                                  }),
-                   Tileset::RasterEncoding::Terrarium);
+    DEMData inside(
+        terrariumImage(
+            8, [&](uint32_t x, uint32_t y) { return x == 0 || y == 0 || x == 7 || y == 7 ? 891.0 : ground(x, y); }),
+        Tileset::RasterEncoding::Terrarium);
     for (int y = -2; y < 10; y++) {
         for (int x = -2; x < 10; x++) {
             EXPECT_GE(edges.get(x, y), 891) << x << "," << y;
