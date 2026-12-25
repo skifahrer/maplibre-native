@@ -107,7 +107,7 @@ Upstream's terrain haze calls are not in the Android API: our core has no haze.
 
 Our rendering and camera changes since the fork, read from the code at `77c91cc0`, #310 added. Nothing here was
 checked on an Android device or emulator, and no Android test was run for it; only #224's row was
-run, as Vulkan render tests on Linux. Upstream's merges are
+run, as Vulkan render tests on Linux, and #323's. Upstream's merges are
 not listed, nor #14 and #16 (the cutaway, switched off by #21; #287 keeps the eye clear instead) and
 #20 (the map ending where the height model does, replaced by #296).
 
@@ -124,9 +124,6 @@ Code: **C** shared C++ (`src/mln`, `include/mln`), **M** Metal, **G** OpenGL, **
 | 25, 143 | A clay face down to sea level where the model ends | C, M | the face: since #310 the map's picture is drawn down it |
 | 29 | A settable clay colour | C, M, A | shaders, a setter |
 | 155 | One colour past the height model | C, M, A | shaders, a setter |
-| 9 | A label over no drawn terrain is hidden | M | the rule |
-| 38 | A name behind a hill is hidden, not half strength | M | the rule (upstream's half strength) |
-| 135 | A name shows whole, never cut by slopes | M | the rule |
 | 91 | Buildings hide the symbols behind them | C, M | symbol depth |
 | 215, 217 | Lines, dashed too, drawn over terrain and hidden behind it | C, M, V, A | line shaders, a setter |
 | 170, 218 | A line stands on the terrain and follows it between points | C, M | line shaders, a setter |
@@ -162,6 +159,9 @@ The same shared code is built for Android.
 
 | PR | Fix | Code |
 |---|---|---|
+| 5, 9, 38, 323 | A name or circle behind a hill, or over ground not drawn, is hidden, by one distance rule: OpenGL and Vulkan since #323 (its tests run on both on Linux) | M, G, V |
+| 135 | A name shows whole, never cut by slopes: off Metal names take no depth test over terrain (#120) | M |
+| 321 | No spike stands at the end of the model | C |
 | 23, 117, 310 | Where the model has no ground the map lies flat, with a curtain only over ground: OpenGL and Vulkan since #310 | C, M, G, V |
 | 318 | Shading, height colours and photos under a solid photo are left out of a flat frame | C, M, G, V |
 | 316 | A tilt or a zoom eases the centre onto new ground, not in its last frame | C |
@@ -235,6 +235,7 @@ The same shared code is built for Android.
 | 68 | A backfilled hillshade border is not rebuilt (superseded by #196) | C |
 | 67 | A point on screen meets the terrain under the centre | C |
 | 61 | No lighter hillshade line along a tile edge | C |
+| 324 | Ground ending in no-data ends level, so land cut off a height tile has no wall | C |
 | 320 | Level ground takes no hillshade (128 of 255 is no slope) | C, M, V |
 | 42 | A still map no longer flips meshes at the model's edge | C |
 | 32 | A style's layers are added at once | C |
@@ -246,7 +247,6 @@ The same shared code is built for Android.
 | 12 | A capped cover is whole out to the fog (its camera rule went with #14) | C |
 | 8 | Hillshade is prepared once (superseded by #196) | C |
 | 2 | Terrain load mode (`setTerrainLoadMode`) | C |
-| 5 | Labels and circles behind the terrain are hidden (upstream's shaders do it on GL and Vulkan) | M |
 
 #### Does not apply
 

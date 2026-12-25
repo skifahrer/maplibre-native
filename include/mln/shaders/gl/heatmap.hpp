@@ -29,7 +29,7 @@ layout (std140) uniform HeatmapDrawableUBO {
 };
 
 uniform sampler2D u_dem;
-uniform sampler2D u_depth;
+uniform highp sampler2D u_depth;
 
 layout (std140) uniform HeatmapEvaluatedPropsUBO {
     highp float u_weight;
@@ -101,7 +101,7 @@ mediump float radius = u_radius;
     gl_Position = u_matrix * pos;
 
     // A kernel whose centre is behind terrain adds nothing to the density texture
-    v_visibility = calculate_visibility(u_matrix * vec4(center, ele, 1), u_depth, u_depth_enabled, u_units_to_pixels_y);
+    v_visibility = calculate_visibility(u_matrix * vec4(center, ele, 1), u_depth, u_depth_enabled);
 }
 )";
     static constexpr const char* fragment = R"(in vec2 v_extrude;

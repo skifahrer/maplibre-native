@@ -132,7 +132,7 @@ void main() {
 
     // A kernel whose centre is behind terrain adds nothing to the density texture. The depth pass
     // rendered to the screen through the surface transform, so look it up in that clip space.
-    frag_visibility = calculate_visibility(surface_transformed(drawable.matrix * vec4(center, ele, 1)), depth_sampler, drawable.depth_enabled, drawable.units_to_pixels_y);
+    frag_visibility = calculate_visibility(surface_transformed(drawable.matrix * vec4(center, ele, 1)), depth_sampler, drawable.depth_enabled);
 
     frag_weight = weight;
     frag_extrude = extrude;

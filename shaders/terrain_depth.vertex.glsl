@@ -29,7 +29,7 @@ layout (location = 0) in vec4 a_pos; // xy = tile position, z = skirt flag (1 = 
 
 uniform highp sampler2DArray u_dem_array;
 
-out highp float v_depth;
+out highp float v_distance;
 
 void main() {
     // Instanced depth pass: one draw covers every terrain mesh tile; gl_InstanceID selects this
@@ -59,8 +59,5 @@ void main() {
                                                        u_unpack, u_no_ground));
     float ele_delta = skirt ? curtain_depth(elevation, to_table, u_elevation_offset) : 0.0;
     gl_Position = matrix * vec4(pos.x, pos.y, elevation - ele_delta, 1.0);
-    // Carry clip-space NDC z (not gl_FragCoord.z window depth) so the packed value is
-    // independent of glDepthRange and matches the symbol's frag.z = pos.z/pos.w, exactly
-    // as maplibre-gl-js terrain_depth does (v_depth = gl_Position.z / gl_Position.w).
-    v_depth = gl_Position.z / gl_Position.w;
+    v_distance = gl_Position.w;
 }

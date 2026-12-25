@@ -38,7 +38,7 @@ layout (std140) uniform CircleDrawableUBO {
 };
 
 uniform sampler2D u_dem;
-uniform sampler2D u_depth;
+uniform highp sampler2D u_depth;
 
 layout (std140) uniform CircleEvaluatedPropsUBO {
     highp vec4 u_color;
@@ -77,8 +77,8 @@ void main(void) {
     // in extrusion data
     vec2 circle_center = floor(a_pos * 0.5);
     float ele = get_elevation(circle_center, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
-    // Hidden where the terrain covers the circle's centre, as maplibre-gl-js does (and as symbols are)
-    v_visibility = calculate_visibility(u_matrix * vec4(circle_center, ele, 1), u_depth, u_depth_enabled, u_units_to_pixels.y);
+    // Hidden where the terrain covers the circle's centre, or where none is drawn under it
+    v_visibility = u_depth_enabled == 0.0 ? 1.0 : depth_opacity(u_matrix * vec4(circle_center, ele, 1), u_depth, 0.0);
     if (u_pitch_with_map) {
         vec2 corner_position = circle_center;
         if (u_scale_with_map) {

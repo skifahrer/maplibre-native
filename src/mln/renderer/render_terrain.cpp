@@ -1881,7 +1881,7 @@ void RenderTerrain::prepareDepthTarget(PaintParameters& parameters) {
             return;
         }
         fresh = true;
-        // Far plane everywhere the terrain does not cover (unpack_depth(1,1,1,1) ~ 1.0)
+        // Far plane everywhere the terrain does not cover
         depthRenderTarget->setClearColor(Color::white());
         // The packed digits must not be filtered: blending neighbouring texels'
         // channels decodes to garbage (offscreen textures default to Linear)
