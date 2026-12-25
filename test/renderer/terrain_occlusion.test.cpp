@@ -226,8 +226,8 @@ namespace {
 struct Scene {
     double ridgeMetres = 0.0;
     double drawDistance = 0.0;
-    std::string layer;
-    std::string points; // GeoJSON features
+    std::string layer{};
+    std::string points{}; // GeoJSON features
 };
 
 std::string pointAt(double metresNorth, double metresEast) {
