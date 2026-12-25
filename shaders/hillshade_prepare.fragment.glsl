@@ -69,8 +69,8 @@ void main() {
     // The derivative is scaled from world-space slope to the range [0, 1] for texture storage.
     // The maximum possible world-space derivative is assumed to be 4 (hence division by 8.0).
     fragColor = clamp(vec4(
-        deriv.x / 8.0 + 0.5,
-        deriv.y / 8.0 + 0.5,
+        deriv.x / 8.0 + 128.0 / 255.0,
+        deriv.y / 8.0 + 128.0 / 255.0,
         1.0,
         1.0), 0.0, 1.0);
 #ifdef OVERDRAW_INSPECTOR

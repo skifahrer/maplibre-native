@@ -165,7 +165,8 @@ void main() {
 
     // The derivative is scaled back from [0, 1] texture range to world-space slope
     // Texture range [0, 1] corresponds to slope range [-4, 4] (8.0 * 0.5 * deriv)
-    vec2 deriv = ((pixel.rg * 8.0) - 4.0) / scaleFactor;
+    // 320 128 of 255 is no slope: 0.5 is between two texels and shaded level ground
+    vec2 deriv = (pixel.rg - 128.0 / 255.0) * 8.0 / scaleFactor;
 
     // Dispatch to the selected hillshade method
     switch (u_method) {

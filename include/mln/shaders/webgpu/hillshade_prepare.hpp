@@ -110,8 +110,8 @@ fn main(in: FragmentInput) -> @location(0) vec4<f32> {
     let deriv = vec2<f32>((c + f + f + i) - (a + d + d + g),
                           (g + h + h + i) - (a + b + b + c)) * tileSize / denom;
 
-    let color = clamp(vec4<f32>(deriv.x / 8.0 + 0.5,
-                                 deriv.y / 8.0 + 0.5,
+    let color = clamp(vec4<f32>(deriv.x / 8.0 + 128.0 / 255.0,
+                                 deriv.y / 8.0 + 128.0 / 255.0,
                                  1.0,
                                  1.0),
                       vec4<f32>(0.0, 0.0, 0.0, 0.0),
