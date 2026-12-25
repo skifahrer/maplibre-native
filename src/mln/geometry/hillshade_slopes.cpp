@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace mln {
 
@@ -29,9 +30,9 @@ struct Sampler {
     const uint8_t* pixels;
     const std::array<float, 4>& unpack;
     float scale;
+    float noData;
     HillshadeSlopes::Rows rows;
 
-    // The shader decodes every texel as it is, no-data included, so this does too.
     float height(int32_t x, int32_t y) const {
         const uint8_t* value = pixels + (static_cast<size_t>(y + 2) * dem.stride + (x + 2)) * 4;
         return value[0] * unpack[0] + value[1] * unpack[1] + value[2] * unpack[2] - unpack[3];
@@ -44,15 +45,20 @@ struct Sampler {
         const float g = height(x - 1, y + 1), h = height(x, y + 1), i = height(x + 1, y + 1);
         const uint32_t stored = rows == HillshadeSlopes::Rows::SouthFirst ? slopes.size.height - 1 - row : row;
         uint8_t* out = slopes.data.get() + (static_cast<size_t>(stored) * slopes.size.width + column) * 4;
-        out[0] = encoded(((c + f + f + i) - (a + d + d + g)) * scale);
-        out[1] = encoded(((g + h + h + i) - (a + b + b + c)) * scale);
+        // 324 past the end of the ground there is no height to fall to, so its edge is level
+        const bool atTheEnd = std::min({a, b, c, d, f, g, h, i}) <= noData;
+        out[0] = encoded(atTheEnd ? 0.0f : ((c + f + f + i) - (a + d + d + g)) * scale);
+        out[1] = encoded(atTheEnd ? 0.0f : ((g + h + h + i) - (a + b + b + c)) * scale);
         out[2] = 255;
         out[3] = 255;
     }
 };
 
 Sampler samplerOf(const DEMData& dem, uint8_t zoom, HillshadeSlopes::Rows rows) {
-    return {dem, dem.getImage()->data.get(), dem.getUnpackVector(), slopeScale(dem, zoom), rows};
+    // Terrarium's no-data is RGB(0, 0, 0); Mapbox's encoding has none
+    const float noData = dem.encoding == Tileset::RasterEncoding::Terrarium ? -dem.getUnpackVector()[3]
+                                                                            : -std::numeric_limits<float>::infinity();
+    return {dem, dem.getImage()->data.get(), dem.getUnpackVector(), slopeScale(dem, zoom), noData, rows};
 }
 
 } // namespace

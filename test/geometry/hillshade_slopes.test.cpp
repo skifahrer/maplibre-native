@@ -82,6 +82,56 @@ TEST(HillshadeSlopes, LevelIsHalfwayBetweenOppositeSlopes) {
     }
 }
 
+// 324 land cut off a height tile stood as a wall along the cut, read as -32768 m
+TEST(HillshadeSlopes, GroundEndingInNoDataEndsLevel) {
+    const auto ground = [](uint32_t x) {
+        return x < 5 ? 1000.0 + 3.0 * x : -32768.0;
+    };
+    const DEMData dem(terrarium(8, [&](uint32_t x, auto) { return ground(x); }), Tileset::RasterEncoding::Terrarium);
+    const auto slopes = HillshadeSlopes::make(dem, 22);
+    const std::array<uint8_t, 4> level{128, 128, 255, 255};
+    // the image has a ring of one pixel, so column 1 is the tile's first
+    for (uint32_t y = 0; y < slopes.size.height; y++) {
+        for (uint32_t x = 1; x <= 4; x++) {
+            EXPECT_GT(at(slopes, x, y)[0], 128) << "ground keeps its slope at " << x << "," << y;
+        }
+        for (uint32_t x = 5; x < slopes.size.width; x++) {
+            EXPECT_EQ(at(slopes, x, y), level) << x << "," << y;
+        }
+    }
+}
+
+// 324 a tile wholly without ground, and one beside ground, draw nothing
+TEST(HillshadeSlopes, NoDataInANeighbourTileEndsTheGroundLevel) {
+    DEMData west(terrarium(8, [](uint32_t x, auto) { return 1000.0 + 40.0 * x; }), Tileset::RasterEncoding::Terrarium);
+    DEMData none(terrarium(8, [](auto, auto) { return -32768.0; }), Tileset::RasterEncoding::Terrarium);
+    auto slopes = HillshadeSlopes::make(west, 16);
+    auto empty = HillshadeSlopes::make(none, 16);
+    west.backfillBorder(none, 1, 0);
+    none.backfillBorder(west, -1, 0);
+    HillshadeSlopes::remakeEdges(slopes, west, 16);
+    HillshadeSlopes::remakeEdges(empty, none, 16);
+    EXPECT_EQ(at(slopes, 8, 4)[0], 128) << "the last column of ground";
+    EXPECT_GT(at(slopes, 7, 4)[0], 128) << "the one before it";
+    for (uint32_t x = 1; x < empty.size.width; x++) {
+        EXPECT_EQ(at(empty, x, 4)[0], 128) << x;
+        EXPECT_EQ(at(empty, x, 4)[1], 128) << x;
+    }
+}
+
+// 324 Mapbox's encoding has no such pixel: 0, 0, 0 is 10000 m below the sea
+TEST(HillshadeSlopes, MapboxHeightsHaveNoNoData) {
+    PremultipliedImage img({4, 4});
+    for (uint32_t i = 0; i < 16; i++) {
+        uint8_t* pixel = img.data.get() + i * 4;
+        pixel[0] = pixel[1] = 0;
+        pixel[2] = static_cast<uint8_t>((i % 4) * 50);
+        pixel[3] = 255;
+    }
+    const DEMData dem(img, Tileset::RasterEncoding::Mapbox);
+    EXPECT_GT(at(HillshadeSlopes::make(dem, 22), 2, 2)[0], 128);
+}
+
 // 196 a neighbour's border changes the two outer pixels, and remaking them equals a fresh image
 TEST(HillshadeSlopes, RemadeEdgesMatchAFreshImage) {
     DEMData west(terrarium(8, [](auto, auto) { return 1000.0; }), Tileset::RasterEncoding::Terrarium);
