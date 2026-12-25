@@ -22,6 +22,8 @@ booking. Each repo's own rules follow.
    skips the checks that passed (`WORKFLOW.md`).
 4. **CI red**: fix it in that PR, or in the next once it is merged; a failure the PR did not cause
    gets its own PR off the default branch. Never switch a test or lint off.
+   **No GitHub Actions in private repos**: there is no paid plan, so none run there. Ready is the
+   check; add no workflow, and a job GitHub never started over billing is no fault to fix.
 5. **Hand over** near your limit, or when told to finish so another agent can take over: push all,
    add a `Continuation:` paragraph to the PR's description, run `tools/ready/ready.py --hand-over`
    (labels it `take me`). Taking a `take me` PR over, run `--take-over` first: it takes the label
@@ -41,8 +43,8 @@ booking. Each repo's own rules follow.
 - Synced files (`CLAUDE.md`, `.claude/`, `tools/ready/` but `custom/`) change only in configs,
   never riding along: book a configs PR and name it in your PR's `Before ready:`. Its sync PR
   (`chore/sync-configs`) brings the change and merges itself once its ready passes.
-  When GitHub's billing stops the sync workflow, run it by hand for the repos you reach:
-  `tools/sync.py <repo> --apply --ready` in configs.
+  The sync workflow does not run (no Actions, above): once the configs PR is merged, run it by
+  hand for the repos you reach, `tools/sync.py <repo> --apply --ready` in configs.
 - Watch the open PRs (`ready.py --others`): on starting, before ready, when blocked, half-hourly.
 - A plan's steps are `<ABC>-<NNN><C|M>`, its code unique across the thirteen repos (`WORKFLOW.md`).
 
