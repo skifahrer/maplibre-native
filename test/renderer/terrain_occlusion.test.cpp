@@ -294,7 +294,8 @@ int redPixels(const PremultipliedImage& image) {
 const std::string iconLayer = R"({"id": "icons", "type": "symbol", "source": "icons",
      "layout": {"icon-image": "dot", "icon-allow-overlap": true, "icon-ignore-placement": true}})";
 const std::string smallCircleLayer = R"({"id": "icons", "type": "circle", "source": "icons",
-     "paint": {"circle-color": "#ff0000", "circle-radius": 4, "circle-opacity": 1}})";
+     "paint": {"circle-color": "#ff0000", "circle-radius": 4, "circle-opacity": 1,
+               "circle-pitch-scale": "viewport"}})";
 
 // A row of points on the plain, from hidden by the ridge to in sight above its crest.
 void expectEachWholeOrGone(const std::string& layer) {
