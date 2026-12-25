@@ -17,8 +17,11 @@ float slopeScale(const DEMData& dem, uint8_t zoom) {
     return static_cast<float>(dem.dim) / std::pow(2.0f, exaggeration + (28.2562f - z));
 }
 
+// 320 whole for no slope, so the shader reads level ground as level
+constexpr float noSlope = 128.0f;
+
 uint8_t encoded(float slope) {
-    return static_cast<uint8_t>(std::lround(std::clamp(slope / 8.0f + 0.5f, 0.0f, 1.0f) * 255.0f));
+    return static_cast<uint8_t>(std::lround(std::clamp(slope / 8.0f * 255.0f + noSlope, 0.0f, 255.0f)));
 }
 
 struct Sampler {

@@ -224,7 +224,8 @@ fn main(in: FragmentInput) -> @location(0) vec4<f32> {
     let latitude = (latRange.x - latRange.y) * in.tex_coord.y + latRange.y;
     let scaleFactor = cos(radians(latitude));
 
-    let deriv = ((pixel.rg * 8.0) - vec2<f32>(4.0, 4.0)) / scaleFactor;
+    // 320 128 of 255 is no slope: 0.5 is between two texels and shaded level ground
+    let deriv = (pixel.rg - vec2<f32>(128.0 / 255.0, 128.0 / 255.0)) * 8.0 / scaleFactor;
 
     if (tileProps.method == BASIC) {
         return basic_hillshade(deriv, tileProps);

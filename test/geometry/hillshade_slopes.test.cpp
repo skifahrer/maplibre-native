@@ -56,7 +56,7 @@ TEST(HillshadeSlopes, PlaneEncodesAsTheShaderDoes) {
         return 1000.0 + 3.0 * x + 5.0 * y;
     };
     const DEMData dem(terrarium(4, plane), Tileset::RasterEncoding::Terrarium);
-    EXPECT_TRUE(sameEverywhere(HillshadeSlopes::make(dem, 22), {168, 194, 255, 255}));
+    EXPECT_TRUE(sameEverywhere(HillshadeSlopes::make(dem, 22), {168, 195, 255, 255}));
 }
 
 // 196 under z15 the shader steepens the slope, as it does here
@@ -65,7 +65,21 @@ TEST(HillshadeSlopes, LowZoomsAreExaggerated) {
         return 1000.0 + 120.0 * x + 200.0 * y;
     };
     const DEMData dem(terrarium(4, plane), Tileset::RasterEncoding::Terrarium);
-    EXPECT_TRUE(sameEverywhere(HillshadeSlopes::make(dem, 12), {130, 132, 255, 255}));
+    EXPECT_TRUE(sameEverywhere(HillshadeSlopes::make(dem, 12), {131, 133, 255, 255}));
+}
+
+// 320 a slope and the same slope the other way are as far from level, which is 128 in every shader
+TEST(HillshadeSlopes, LevelIsHalfwayBetweenOppositeSlopes) {
+    const auto facing = [](double rise) {
+        const DEMData dem(terrarium(4, [&](uint32_t x, uint32_t) { return 1000.0 + rise * x; }),
+                          Tileset::RasterEncoding::Terrarium);
+        return static_cast<int>(at(HillshadeSlopes::make(dem, 22), 2, 2)[0]);
+    };
+    EXPECT_EQ(facing(0), 128);
+    for (const double rise : {1.0, 2.0, 5.0}) {
+        EXPECT_GT(facing(rise), 128);
+        EXPECT_EQ(facing(rise) - 128, 128 - facing(-rise)) << rise;
+    }
 }
 
 // 196 a neighbour's border changes the two outer pixels, and remaking them equals a fresh image
