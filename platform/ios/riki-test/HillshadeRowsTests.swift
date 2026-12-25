@@ -65,7 +65,8 @@ final class HillshadeRowsTests: XCTestCase {
 
     /// Pixels the hillshade moved off the white background, in rows given at 400 points tall.
     private func shaded(_ image: (rgba: [UInt8], width: Int, height: Int), rows: Range<Int>,
-                        under limit: UInt8 = 235) -> Int {
+                        under limit: UInt8 = 235) -> Int
+    {
         let scale = image.height / 400
         var count = 0
         for row in (rows.lowerBound * scale) ..< (rows.upperBound * scale) {
