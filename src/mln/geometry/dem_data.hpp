@@ -47,6 +47,7 @@ private:
 
     float elevation(int32_t x, int32_t y) const;
     void setElevation(int32_t x, int32_t y, float elevation);
+    bool onFlat(int32_t x, int32_t y, int32_t outwards) const;
     void extendSlopeIntoBorder();
 
     size_t idx(const int32_t x, const int32_t y) const {
