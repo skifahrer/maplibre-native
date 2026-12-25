@@ -39,7 +39,7 @@ layout (location = 0) in vec4 a_pos; // xy = tile position, z = skirt flag (1 = 
 
 uniform highp sampler2DArray u_dem_array;
 
-out highp float v_depth;
+out highp float v_distance;
 
 void main() {
     // Instanced depth pass: one draw covers every terrain mesh tile; gl_InstanceID selects this
@@ -69,19 +69,14 @@ void main() {
                                                        u_unpack, u_no_ground));
     float ele_delta = skirt ? curtain_depth(elevation, to_table, u_elevation_offset) : 0.0;
     gl_Position = matrix * vec4(pos.x, pos.y, elevation - ele_delta, 1.0);
-    // Carry clip-space NDC z (not gl_FragCoord.z window depth) so the packed value is
-    // independent of glDepthRange and matches the symbol's frag.z = pos.z/pos.w, exactly
-    // as maplibre-gl-js terrain_depth does (v_depth = gl_Position.z / gl_Position.w).
-    v_depth = gl_Position.z / gl_Position.w;
+    v_distance = gl_Position.w;
 }
 )";
-    static constexpr const char* fragment = R"(in highp float v_depth;
+    static constexpr const char* fragment = R"(in highp float v_distance;
 void main() {
-    // v_depth is clip-space NDC z (gl_Position.z / w). Pack the window depth [0, 1] into RGBA8
-    // as four base-256 digits, each written as k / 255 so the unorm8 target stores it exactly
-    // (the gl-js fract/bit_mask scheme stores k / 256 and loses up to 0.002 to unorm rounding).
-    // Decoded by unpack_depth() in the vertex prelude for calculate_visibility().
-    highp float r = clamp(v_depth * 0.5 + 0.5, 0.0, 0.99999994) * 256.0;
+    // The camera distance / 2^24 as four base-256 digits, each k / 255 so the unorm8 target
+    // keeps it exactly; unpack_distance() reads it back. The white clear colour is the sky.
+    highp float r = min(v_distance / 16777216.0, 1.0 - 1.0 / 65536.0) * 256.0;
     highp float d0 = floor(r);
     r = (r - d0) * 256.0;
     highp float d1 = floor(r);

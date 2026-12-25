@@ -182,8 +182,8 @@ void main() {
 
     applySurfaceTransform();
 
-    // Hidden where the terrain covers the circle's centre, as maplibre-gl-js does (and as symbols are)
-    frag_visibility = calculate_visibility(surface_transformed(drawable.matrix * vec4(circle_center, ele, 1)), depth_sampler, drawable.depth_enabled, paintParams.units_to_pixels.y);
+    // Hidden where the terrain covers the circle's centre, or where none is drawn under it
+    frag_visibility = drawable.depth_enabled == 0.0 ? 1.0 : depth_opacity(surface_transformed(drawable.matrix * vec4(circle_center, ele, 1)), depth_sampler, 0.0);
 
     // This is a minimum blur distance that serves as a faux-antialiasing for
     // the circle. since blur is a ratio of the circle's size and the intent is

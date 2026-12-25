@@ -43,14 +43,14 @@ void encodeHeight(uint8_t* px, double metres) {
     px[3] = 255;
 }
 
-std::string makeRidgeTile(const CanonicalTileID& id) {
+std::string makeRidgeTile(const CanonicalTileID& id, double height = ridgeMetres) {
     PremultipliedImage image({demTileSize, demTileSize});
     const double tiles = std::pow(2.0, id.z);
     for (uint32_t y = 0; y < demTileSize; ++y) {
         // Latitude of the texel row's centre
         const double worldY = (id.y + (y + 0.5) / demTileSize) / tiles;
         const double lat = util::rad2deg(std::atan(std::sinh(M_PI * (1.0 - 2.0 * worldY))));
-        const double metres = lat >= ridgeSouthLat && lat <= ridgeNorthLat ? ridgeMetres : 0.0;
+        const double metres = lat >= ridgeSouthLat && lat <= ridgeNorthLat ? height : 0.0;
         for (uint32_t x = 0; x < demTileSize; ++x) {
             encodeHeight(image.data.get() + (y * demTileSize + x) * 4, metres);
         }
@@ -219,4 +219,161 @@ TEST(TerrainOcclusion, ACircleBehindARidgeIsHidden) {
 
 TEST(TerrainOcclusion, AHeatmapBehindARidgeIsHidden) {
     expectOnlyTheNearPointIsDrawn(heatmapLayer);
+}
+
+namespace {
+
+struct Scene {
+    double ridgeMetres = 0.0;
+    double drawDistance = 0.0;
+    std::string layer;
+    std::string points; // GeoJSON features
+};
+
+std::string pointAt(double metresNorth, double metresEast) {
+    const double lat = centreLat + metresNorth / metresPerDegreeLat;
+    const double lon = centreLon + metresEast / (metresPerDegreeLat * std::cos(util::deg2rad(centreLat)));
+    return R"({"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [)" +
+           std::to_string(lon) + "," + std::to_string(lat) + "]}}";
+}
+
+// The scene above with a ridge of any height; `check` is given the last frame and the map that drew it.
+template <typename Check>
+void renderScene(const Scene& scene, Check check) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    fileSource->tileResponse = [&](const Resource& resource) {
+        Response res;
+        res.data = std::make_shared<std::string>(makeRidgeTile({static_cast<uint8_t>(resource.tileData->z),
+                                                                static_cast<uint32_t>(resource.tileData->x),
+                                                                static_cast<uint32_t>(resource.tileData->y)},
+                                                               scene.ridgeMetres));
+        return res;
+    };
+    HeadlessFrontend frontend{{512, 512}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(
+        R"({"version": 8, "sources": {
+            "dem": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.png"],
+                    "encoding": "mapbox", "maxzoom": 12, "tileSize": 256},
+            "icons": {"type": "geojson", "data": {"type": "FeatureCollection", "features": [)" +
+        scene.points + R"(]}}},
+          "terrain": {"source": "dem", "exaggeration": 1.0},
+          "layers": [{"id": "background", "type": "background", "paint": {"background-color": "white"}},)" +
+        scene.layer + "]}");
+    PremultipliedImage dot({8, 8});
+    for (uint32_t i = 0; i < 8 * 8; ++i) {
+        dot.data[i * 4 + 0] = 255;
+        dot.data[i * 4 + 1] = 0;
+        dot.data[i * 4 + 2] = 0;
+        dot.data[i * 4 + 3] = 255;
+    }
+    map.getStyle().addImage(std::make_unique<style::Image>("dot", std::move(dot), 1.0f));
+    map.setDrawDistance(scene.drawDistance);
+    map.jumpTo(
+        CameraOptions().withCenter(LatLng{centreLat, centreLon}).withZoom(12.0).withPitch(60.0).withBearing(0.0));
+    PremultipliedImage image;
+    for (int i = 0; i < 4; ++i) {
+        loop.runOnce();
+        image = frontend.render(map).image;
+    }
+    check(image, map);
+}
+
+int redPixels(const PremultipliedImage& image) {
+    int count = 0;
+    for (size_t i = 0; i < image.bytes(); i += 4) {
+        count += image.data[i] > 200 && image.data[i + 1] < 80 && image.data[i + 2] < 80;
+    }
+    return count;
+}
+
+const std::string iconLayer = R"({"id": "icons", "type": "symbol", "source": "icons",
+     "layout": {"icon-image": "dot", "icon-allow-overlap": true, "icon-ignore-placement": true}})";
+const std::string smallCircleLayer = R"({"id": "icons", "type": "circle", "source": "icons",
+     "paint": {"circle-color": "#ff0000", "circle-radius": 4, "circle-opacity": 1}})";
+
+// A row of points on the plain, from hidden by the ridge to in sight above its crest.
+void expectEachWholeOrGone(const std::string& layer) {
+    constexpr int points = 32;
+    const auto metresNorth = [](int i) {
+        return 8000.0 + i * 150.0;
+    };
+    const auto metresEast = [](int i) {
+        return (i - points / 2) * 280.0;
+    };
+    Scene scene{.ridgeMetres = 2000.0, .layer = layer};
+    for (int i = 0; i < points; ++i) {
+        scene.points += (i ? "," : "") + pointAt(metresNorth(i), metresEast(i));
+    }
+    renderScene(scene, [&](const PremultipliedImage& image, const Map& map) {
+        int whole = 0;
+        int gone = 0;
+        for (int i = 0; i < points; ++i) {
+            const auto at = map.pixelForLatLng(
+                {centreLat + metresNorth(i) / metresPerDegreeLat,
+                 centreLon + metresEast(i) / (metresPerDegreeLat * std::cos(util::deg2rad(centreLat)))});
+            ASSERT_GT(at.x, 0.0);
+            ASSERT_LT(at.x, 511.0);
+            ASSERT_GT(at.y, 0.0);
+            const auto offset = (static_cast<size_t>(at.y) * image.size.width + static_cast<size_t>(at.x)) * 4;
+            const int green = image.data[offset + 1];
+            EXPECT_TRUE(green < 30 || green > 225) << "point " << i << " is drawn at part strength: " << green;
+            whole += green < 30;
+            gone += green > 225;
+        }
+        EXPECT_GT(whole, 3) << "points in sight above the crest are drawn";
+        EXPECT_GT(gone, 3) << "points behind the ridge are hidden";
+    });
+}
+
+// A point past the draw distance stands on ground that is not drawn.
+void expectNoneOverTheSky(const std::string& layer) {
+    Scene scene{.layer = layer, .points = pointAt(12000.0, 0.0)};
+    renderScene(scene, [](const PremultipliedImage& image, const Map&) {
+        EXPECT_GT(redPixels(image), 20) << "the point is drawn while its ground is";
+    });
+    scene.drawDistance = 12000.0;
+    renderScene(scene, [](const PremultipliedImage& image, const Map&) {
+        EXPECT_EQ(redPixels(image), 0) << "the point floats in the sky";
+    });
+}
+
+} // namespace
+
+// 323: on OpenGL and Vulkan a name just under a ridge's crest showed at half strength
+TEST(TerrainOcclusion, AnIconBehindACrestIsWholeOrGone) {
+    expectEachWholeOrGone(iconLayer);
+}
+
+// 323
+TEST(TerrainOcclusion, ACircleBehindACrestIsWholeOrGone) {
+    expectEachWholeOrGone(smallCircleLayer);
+}
+
+// 323: on OpenGL and Vulkan a name past the draw distance floated in the sky
+TEST(TerrainOcclusion, AnIconOverNoDrawnTerrainIsHidden) {
+    expectNoneOverTheSky(iconLayer);
+}
+
+// 323
+TEST(TerrainOcclusion, ACircleOverNoDrawnTerrainIsHidden) {
+    expectNoneOverTheSky(smallCircleLayer);
+}
+
+// 323: the ground decides by the anchor alone, so a nearer slope cuts nothing off
+TEST(TerrainOcclusion, AnIconHangingOverANearerRidgeIsWhole) {
+    const std::string hanging = R"({"id": "icons", "type": "symbol", "source": "icons",
+         "layout": {"icon-image": "dot", "icon-offset": [0, 12], "icon-allow-overlap": true,
+                    "icon-ignore-placement": true}})";
+    // in sight just above the crest, its icon hanging over the ridge
+    Scene scene{.layer = hanging, .points = pointAt(12000.0, 0.0)};
+    int flat = 0;
+    renderScene(scene, [&](const PremultipliedImage& image, const Map&) { flat = redPixels(image); });
+    EXPECT_GT(flat, 20);
+    scene.ridgeMetres = 2000.0;
+    renderScene(scene, [&](const PremultipliedImage& image, const Map&) { EXPECT_EQ(redPixels(image), flat); });
 }

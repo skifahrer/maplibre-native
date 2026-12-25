@@ -41,9 +41,10 @@ struct CustomLayerRenderParameters : mln::style::CustomLayerRenderParameters {
     float screenPreRotationRadiansClockwise = 0.0f;
 
     /// The terrain depth pass's packed-RGBA output for this frame, or null handles when terrain is off or
-    /// the pass has not drawn yet. Pixel size is the drawable's. Each pixel holds the mesh's window depth in
-    /// [0, 1] packed as depth = r / 256^3 + g / 256^2 + b / 256 + a (decode with the engine's `unpack_depth`);
-    /// uncovered pixels are white. Sample it with the sampler given, which is nearest filtering.
+    /// the pass has not drawn yet. Pixel size is the drawable's. Each pixel holds the mesh's distance
+    /// from the camera (clip w) as distance = r * 65536 + g * 256 + b + a / 256 over the digits 0 to 255
+    /// (decode with the engine's `unpack_distance`); uncovered pixels are white.
+    /// Sample it with the sampler given, which is nearest filtering.
     /// The image is in `terrainDepthImageLayout` (shader read only) while the main render pass records.
     vk::ImageView terrainDepthImageView;
     vk::Sampler terrainDepthSampler;

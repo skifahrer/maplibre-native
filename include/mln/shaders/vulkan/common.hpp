@@ -208,60 +208,41 @@ vec4 apply_drape_transform(vec4 clip, mat4 matrix, vec4 target_tile) {
 // i + 2 behind the border, so the texel coordinate is uv * dim + 1.5. Unlike gl-js (global
 // terrain uniforms), MapLibre Native carries the DEM data per-drawable, so the DEM
 // sampler and dem_* values are passed in as arguments rather than read from globals.
-// Unpack a depth value packed by the terrain depth pass (vulkan/terrain_depth.hpp).
-// The pass packs gl_FragCoord.z in [0,1]; remap it to [-1,1] with *2-1, as the GL
-// prelude and Metal do. The terrain depth pass renders with the terrain tweaker's
-// matrix, which remaps clip z from GL's [-1,1] to Vulkan's [0,1] - but the SYMBOL
-// matrices carry no such remap, so the pos.z/pos.w compared in calculate_visibility
-// is still in GL convention ([-1,1]). Returning the stored [0,1] value unconverted
-// made the comparison almost never fire (labels showed through terrain); converting
-// back to [-1,1] puts both sides in the same (GL) z space.
-// The pass stores four base-256 digits, each exactly as k / 255 in the RGBA8 target (the gl-js
-// fract/bit_mask scheme stores k / 256 into a unorm8 that holds n / 255, an error of up to 0.002,
-// far more than the depth differences the test looks for at native's 1 px near plane).
-float unpack_depth(vec4 rgba_depth) {
+// The camera distance (clip w) the terrain depth pass packed (vulkan/terrain_depth.hpp), exactly:
+// four base-256 digits stored as k / 255. The sky's white clear colour reads past SKY_DISTANCE.
+#define SKY_DISTANCE 16776960.0
+float unpack_distance(vec4 rgba_depth) {
     const vec4 digits = floor(rgba_depth * 255.0 + 0.5);
-    const vec4 weights = vec4(1.0 / 256.0, 1.0 / 65536.0, 1.0 / 16777216.0, 1.0 / 4294967296.0);
-    return dot(digits, weights) * 2.0 - 1.0;
+    return dot(digits, vec4(65536.0, 256.0, 1.0, 1.0 / 256.0));
 }
 
-// Whether a clip-space position is visible in front of the terrain, from the
-// packed terrain depth texture, matching maplibre-gl-js calculate_visibility().
-// Pass the position *after* applySurfaceTransform(), so it shares the clip space
-// the depth pass rendered in; Vulkan's y-down NDC and top-left texture origin
-// then agree, so no V flip is needed (unlike Metal).
-// Opacity of a fragment behind the terrain, in [0, 1]: 1 fully visible, 0 fully
-// hidden, with a soft ramp and a small bias so geometry sitting exactly on the
-// terrain surface (e.g. a label anchored to it) does not occlude itself. Matches the
-// maplibre-gl-js depthOpacity() prelude function.
-// `depth_ramp` scales the gl-js ramp (500 per NDC unit) to this projection: gl-js uses a near
-// plane of height / 50 where native's TransformState::getProjMatrix uses 1 (one pixel at the
-// view centre), which compresses every fragment's NDC depth into the top ~0.1%. Scaling by the
-// near-plane ratio keeps gl-js's behaviour (fully hidden ~0.11 view-heights behind the surface
-// at the centre distance, self-occlusion bias ~5 px); see calculate_visibility for the value.
-float depth_opacity(vec3 frag, sampler2D depth_texture, float depth_ramp) {
-    const float bias = 0.05 / depth_ramp; // gl-js: 0.0001 * 500
-    const float d = unpack_depth(texture(depth_texture, frag.xy * 0.5 + 0.5)) + bias - frag.z;
-    return 1.0 - max(0.0, min(1.0, -d * depth_ramp));
+// Opacity of a clip-space position behind the terrain, in [0, 1]: 1 fully visible, 0 fully
+// hidden, by Metal's rule (mtl/common.hpp): hidden from 3% farther than the terrain, fully at
+// 10%. `sky` is the opacity where no terrain is drawn. Pass the position after
+// surface_transformed(), so it shares the clip space the depth pass rendered in.
+float depth_opacity(vec4 pos, sampler2D depth_texture, float sky) {
+    const float terrain = unpack_distance(texture(depth_texture, pos.xy / pos.w * 0.5 + 0.5));
+    if (terrain > SKY_DISTANCE) {
+        return sky;
+    }
+    const float behind = pos.w / terrain - 1.0;
+    return 1.0 - clamp((behind - 0.03) / 0.07, 0.0, 1.0);
 }
-// The near-plane ratio (height / 50) gives a ramp of 500 * height / 50 = 10 * height at any field
-// of view; `units_to_pixels_y` is GlobalPaintParamsUBO.units_to_pixels.y, -/+ height / 2.
-float calculate_visibility(vec4 pos, sampler2D depth_texture, float depth_enabled, float units_to_pixels_y) {
+
+// Whether a clip-space position is visible in front of the terrain, from the packed
+// terrain depth texture. The depth sampler and enable flag are passed as arguments.
+float calculate_visibility(vec4 pos, sampler2D depth_texture, float depth_enabled) {
     if (depth_enabled == 0.0) {
         return 1.0;
     }
-    const float depth_ramp = 20.0 * abs(units_to_pixels_y);
-    const vec3 frag = pos.xyz / pos.w;
-    // check if coordinate is fully visible
-    const float d = depth_opacity(frag, depth_texture, depth_ramp);
-    if (d > 0.95) {
-        return 1.0;
+    // Behind nearer ground it is hidden: a name hangs below its anchor, nothing pokes up.
+    const float d = depth_opacity(pos, depth_texture, -1.0);
+    if (d >= 0.0) {
+        return d;
     }
-    // if not, sample some pixels above: a label whose anchor is just behind a
-    // ridge still shows if its glyphs poke above it (maplibre-gl-js behaviour).
-    // Vulkan NDC is y-down (pos comes after applySurfaceTransform), so "above"
-    // on screen is -y, where gl-js's y-up NDC uses +y.
-    return (d + depth_opacity(frag + vec3(0.0, -0.01, 0.0), depth_texture, depth_ramp)) / 2.0;
+    // Over no terrain: a summit above the coarser mesh shows, ground not drawn does not.
+    // Vulkan's y points down, so below on screen is +y.
+    return depth_opacity(pos + vec4(0.0, 0.01 * pos.w, 0.0, 0.0), depth_texture, 0.0);
 }
 
 // Decode one DEM texel to meters. The clamp at the call sites matters: texelFetch out of
@@ -269,7 +250,7 @@ float calculate_visibility(vec4 pos, sampler2D depth_texture, float depth_enable
 // no DEM of its own is bound the 1x1 placeholder, whose only valid texel is (0, 0).
 // The bytes are whole numbers, but a driver can return them times 255.0 a hair off one (Mesa
 // does), and Mapbox's 6553.6 m per unit of red turns that into a height about a millimetre off,
-// where a Terrarium tile of the same heights is exact. Rounded, as unpack_depth does.
+// where a Terrarium tile of the same heights is exact. Rounded, as unpack_distance does.
 float dem_texel(sampler2D dem, ivec2 texel, vec4 dem_unpack) {
     vec4 data = floor(texelFetch(dem, texel, 0) * 255.0 + 0.5);
     data.a = -1.0;

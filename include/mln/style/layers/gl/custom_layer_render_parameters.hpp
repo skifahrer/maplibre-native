@@ -18,9 +18,9 @@ namespace gl {
 struct CustomLayerRenderParameters : mln::style::CustomLayerRenderParameters {
     /// Name of the terrain depth pass's packed-RGBA GL_TEXTURE_2D for this frame, or 0 when terrain is
     /// off or the pass has not drawn yet. Pixel size is the drawable's. Each pixel holds the mesh's
-    /// window depth in [0, 1] packed as depth = r / 256^3 + g / 256^2 + b / 256 + a (decode with the
-    /// engine's `unpack_depth`); uncovered pixels are white. It is sampled with nearest filtering
-    /// and clamped edges.
+    /// distance from the camera (clip w) as distance = r * 65536 + g * 256 + b + a / 256 over the digits
+    /// 0 to 255 (decode with the engine's `unpack_distance`); uncovered pixels are white.
+    /// It is sampled with nearest filtering and clamped edges.
     std::uint32_t terrainDepthTexture = 0;
 
     explicit CustomLayerRenderParameters(const PaintParameters&);
