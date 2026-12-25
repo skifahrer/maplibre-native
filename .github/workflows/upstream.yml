@@ -34,7 +34,9 @@ jobs:
             -q '.workflows[] | select(.state == "active") | "\(.id) \(.path)"' |
             while read -r id path; do
               case "$path" in
-                .github/workflows/terrain-ios.yml | .github/workflows/upstream.yml) ;;
+                .github/workflows/android-terrain.yml | .github/workflows/lost-commits.yml | \
+                  .github/workflows/ready.yml | .github/workflows/terrain-ios.yml | \
+                  .github/workflows/upstream.yml) ;;
                 .github/workflows/*)
                   echo "disabling $path"
                   gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$id/disable"
