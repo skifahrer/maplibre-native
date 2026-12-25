@@ -119,6 +119,21 @@ TEST(HillshadeSlopes, NoDataInANeighbourTileEndsTheGroundLevel) {
     }
 }
 
+// 324 the Sobel sums leave the middle out, so a lone empty pixel kept its neighbours' slope
+TEST(HillshadeSlopes, ALoneEmptyPixelIsLevel) {
+    const auto ground = [](uint32_t x, uint32_t y) {
+        return x == 4 && y == 4 ? -32768.0 : 1000.0 + 3.0 * x;
+    };
+    const DEMData dem(terrarium(9, ground), Tileset::RasterEncoding::Terrarium);
+    const auto slopes = HillshadeSlopes::make(dem, 22);
+    for (uint32_t y = 1; y <= 9; y++) {
+        for (uint32_t x = 1; x <= 9; x++) {
+            const bool beside = x >= 4 && x <= 6 && y >= 4 && y <= 6;
+            EXPECT_EQ(at(slopes, x, y)[0] == 128, beside) << x << "," << y;
+        }
+    }
+}
+
 // 324 Mapbox's encoding has no such pixel: 0, 0, 0 is 10000 m below the sea
 TEST(HillshadeSlopes, MapboxHeightsHaveNoNoData) {
     PremultipliedImage img({4, 4});

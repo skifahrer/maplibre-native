@@ -46,7 +46,7 @@ struct Sampler {
         const uint32_t stored = rows == HillshadeSlopes::Rows::SouthFirst ? slopes.size.height - 1 - row : row;
         uint8_t* out = slopes.data.get() + (static_cast<size_t>(stored) * slopes.size.width + column) * 4;
         // 324 past the end of the ground there is no height to fall to, so its edge is level
-        const bool atTheEnd = std::min({a, b, c, d, f, g, h, i}) <= noData;
+        const bool atTheEnd = std::min({a, b, c, d, height(x, y), f, g, h, i}) <= noData;
         out[0] = encoded(atTheEnd ? 0.0f : ((c + f + f + i) - (a + d + d + g)) * scale);
         out[1] = encoded(atTheEnd ? 0.0f : ((g + h + h + i) - (a + b + b + c)) * scale);
         out[2] = 255;
