@@ -41,6 +41,8 @@ final class HillshadeRowsTests: XCTestCase {
         let camera = MLNMapCamera(lookingAtCenter: centre, acrossDistance: 6000, pitch: 0, heading: 0)
         let options = MLNMapSnapshotOptions(styleURL: url, camera: camera, size: CGSize(width: 400, height: 400))
         options.zoomLevel = Self.zoom + 1
+        options.showsLogo = false
+        options.showsAttribution = false
         let snapshotter = MLNMapSnapshotter(options: options)
         var result: MLNMapSnapshot?
         let done = expectation(description: "snapshot")
