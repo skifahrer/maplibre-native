@@ -355,7 +355,7 @@ TEST(TerrainOcclusion, ACircleBehindACrestIsWholeOrGone) {
     expectEachWholeOrGone(smallCircleLayer);
 }
 
-// 323: on OpenGL and Vulkan a name past the draw distance floated in the sky
+// 323: a name goes with its ground, never left in the sky past the draw distance
 TEST(TerrainOcclusion, AnIconOverNoDrawnTerrainIsHidden) {
     expectNoneOverTheSky(iconLayer);
 }
@@ -363,6 +363,16 @@ TEST(TerrainOcclusion, AnIconOverNoDrawnTerrainIsHidden) {
 // 323
 TEST(TerrainOcclusion, ACircleOverNoDrawnTerrainIsHidden) {
     expectNoneOverTheSky(smallCircleLayer);
+}
+
+// 323: the ground a name stands on never hides it, on a slope's edge too
+TEST(TerrainOcclusion, AnIconOnTheCrestIsWhole) {
+    for (const double metresNorth : {2100.0, 2500.0, 2900.0}) {
+        Scene scene{.ridgeMetres = 2000.0, .layer = iconLayer, .points = pointAt(metresNorth, 0.0)};
+        renderScene(scene, [&](const PremultipliedImage& image, const Map&) {
+            EXPECT_GE(redPixels(image), 49) << metresNorth << " m north";
+        });
+    }
 }
 
 // 323: the ground decides by the anchor alone, so a nearer slope cuts nothing off
