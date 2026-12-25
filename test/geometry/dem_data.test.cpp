@@ -4,6 +4,8 @@
 #include <mln/util/tileset.hpp>
 #include <mln/geometry/dem_data.hpp>
 
+#include <functional>
+
 using namespace mln;
 
 auto fakeImage = [](Size s) {
@@ -86,6 +88,60 @@ TEST(DEMData, InitialBorderStaysInRange) {
     DEMData dem(img, Tileset::RasterEncoding::Mapbox);
     EXPECT_EQ(dem.get(-1, 1), -10000);
     EXPECT_EQ(dem.get(-2, 1), -10000);
+}
+
+namespace {
+PremultipliedImage terrariumImage(uint32_t size, const std::function<double(uint32_t, uint32_t)>& height) {
+    PremultipliedImage img({size, size});
+    for (uint32_t y = 0; y < size; y++) {
+        for (uint32_t x = 0; x < size; x++) {
+            const auto v = static_cast<uint32_t>((height(x, y) + 32768.0) * 256.0);
+            uint8_t* pixel = img.data.get() + (y * size + x) * 4;
+            pixel[0] = static_cast<uint8_t>(v >> 16);
+            pixel[1] = static_cast<uint8_t>(v >> 8);
+            pixel[2] = static_cast<uint8_t>(v);
+            pixel[3] = 255;
+        }
+    }
+    return img;
+}
+} // namespace
+
+// 321 spikes at Javorina: the drop to the height past the model was carried on, upwards.
+TEST(DEMData, InitialBorderEndsAtAStepOffFlatGround) {
+    // Ground in the outer column and row, the flat height past the model inside them
+    const auto ground = [](uint32_t x, uint32_t y) {
+        return 1000.0 + 0.3 * x + 0.7 * y;
+    };
+    DEMData edges(
+        terrariumImage(
+            8, [&](uint32_t x, uint32_t y) { return x == 0 || y == 0 || x == 7 || y == 7 ? ground(x, y) : 891.0; }),
+        Tileset::RasterEncoding::Terrarium);
+    // The flat height at the edge, ground inside: nothing is carried on downwards either
+    DEMData inside(
+        terrariumImage(
+            8, [&](uint32_t x, uint32_t y) { return x == 0 || y == 0 || x == 7 || y == 7 ? 891.0 : ground(x, y); }),
+        Tileset::RasterEncoding::Terrarium);
+    for (int y = -2; y < 10; y++) {
+        for (int x = -2; x < 10; x++) {
+            EXPECT_GE(edges.get(x, y), 891) << x << "," << y;
+            EXPECT_LE(edges.get(x, y), 1010) << x << "," << y;
+            if (x < 0 || y < 0 || x > 7 || y > 7) {
+                EXPECT_EQ(inside.get(x, y), 891) << x << "," << y;
+            }
+        }
+    }
+}
+
+// 321 a steep slope is no such step: its border still carries it on.
+TEST(DEMData, InitialBorderCarriesASteepSlope) {
+    DEMData dem(terrariumImage(8, [](uint32_t x, uint32_t y) { return 1000.0 + 25.0 * x + 40.0 * y; }),
+                Tileset::RasterEncoding::Terrarium);
+    for (int y = -2; y < 10; y++) {
+        for (int x = -2; x < 10; x++) {
+            EXPECT_EQ(dem.get(x, y), 1000 + 25 * x + 40 * y) << x << "," << y;
+        }
+    }
 }
 
 TEST(DEMData, BackfillNeighbor) {

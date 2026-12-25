@@ -10,6 +10,9 @@ namespace {
 // Terrarium encodes "no data" as RGB(0, 0, 0), which unpacks to this elevation.
 constexpr int32_t terrariumNoData = -32768;
 
+// A step off exactly flat ground over this many metres is an edge, not a slope to carry on.
+constexpr float edgeStep = 10.0f;
+
 bool isNoData(const uint8_t* pixel, Tileset::RasterEncoding encoding) {
     return encoding == Tileset::RasterEncoding::Terrarium && pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 0;
 }
@@ -146,6 +149,18 @@ void DEMData::setElevation(const int32_t x, const int32_t y, const float elevati
     }
 }
 
+/// Whether a neighbouring pixel holds the very same height, border pixels still to be filled aside.
+bool DEMData::onFlat(const int32_t x, const int32_t y, const int32_t outwards) const {
+    const uint8_t* at = image->data.get() + idx(x, y) * 4;
+    constexpr std::array<std::array<int32_t, 2>, 4> beside{{{{-1, 0}}, {{1, 0}}, {{0, -1}}, {{0, 1}}}};
+    return std::any_of(beside.begin(), beside.end(), [&](const auto& step) {
+        const int32_t nx = x + step[0];
+        const int32_t ny = y + step[1];
+        const bool unfilled = ny < 0 || ny >= dim || (outwards != 0 && step[0] == outwards);
+        return !unfilled && nx >= -2 && nx < dim + 2 && std::equal(at, at + 3, image->data.get() + idx(nx, ny) * 4);
+    });
+}
+
 void DEMData::extendSlopeIntoBorder() {
     // (fx, fy) is the edge pixel, (ix, iy) the one inside it, (sx, sy) the step outwards.
     auto extend = [&](int32_t fx, int32_t fy, int32_t ix, int32_t iy, int32_t sx, int32_t sy) {
@@ -153,6 +168,8 @@ void DEMData::extendSlopeIntoBorder() {
         const uint8_t* inner = image->data.get() + idx(ix, iy) * 4;
         if (isNoData(edge, encoding) || isNoData(inner, encoding)) return;
         const float step = elevation(fx, fy) - elevation(ix, iy);
+        // Past the model all is one height: the drop to it, carried on, stood as a spike.
+        if (std::abs(step) > edgeStep && (onFlat(ix, iy, sx) || onFlat(fx, fy, sx))) return;
         for (int32_t k = 1; k <= 2; k++) {
             setElevation(fx + sx * k, fy + sy * k, elevation(fx, fy) + step * static_cast<float>(k));
         }
