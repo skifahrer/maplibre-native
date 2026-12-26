@@ -265,7 +265,7 @@ bool dem_has_ground(float height, float no_ground) {
 
 // The height from the taps that stand on ground; where none does, sea level.
 float get_ground_elevation(vec2 pos, sampler2D dem, vec4 dem_coords, vec4 dem_unpack,
-                           float dem_dim, float dem_exaggeration, float no_ground) {
+                           float dem_dim, float dem_exaggeration, float no_ground, out float ground) {
     vec2 coord = (pos * dem_coords.x + dem_coords.yz) * dem_dim + 1.5;
     vec2 f = fract(coord);
     ivec2 c = ivec2(floor(coord));
@@ -281,8 +281,20 @@ float get_ground_elevation(vec2 pos, sampler2D dem, vec4 dem_coords, vec4 dem_un
             on_weight += weights[i];
         }
     }
+    ground = on_weight;
     float elevation = on_weight > 0.0 ? on / on_weight : 0.0;
     return elevation * dem_exaggeration;
+}
+
+float get_ground_elevation(vec2 pos, sampler2D dem, vec4 dem_coords, vec4 dem_unpack,
+                           float dem_dim, float dem_exaggeration, float no_ground) {
+    float ground;
+    return get_ground_elevation(pos, dem, dem_coords, dem_unpack, dem_dim, dem_exaggeration, no_ground, ground);
+}
+
+// The curtain's depth, or in an edge tile a sixteenth of it
+float lip_or(float offset, bool edge_tile) {
+    return edge_tile ? offset / 16.0 : offset;
 }
 
 // Whether `pos` lies on an edge the DEM size's fraction flags as having no ground past it

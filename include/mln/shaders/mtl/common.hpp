@@ -183,6 +183,11 @@ inline float curtain_depth(float elevation, bool to_table, float offset) {
     return to_table ? max(elevation, offset) : offset;
 }
 
+// The curtain's depth, or in an edge tile a sixteenth of it
+inline float lip_or(float offset, bool edge_tile) {
+    return edge_tile ? offset / 16.0 : offset;
+}
+
 // Whether the tile has ground throughout, on a 9 by 9 grid. A tile edge's curtain hangs only
 // in such a tile: one that reaches the model's edge has a neighbour without ground, at another
 // zoom too (whose heights never reach this tile's border), and its curtain stood as a wall.
