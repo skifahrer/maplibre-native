@@ -11,12 +11,12 @@ final class ClayFaceTests: XCTestCase {
     private static let tileBorder = 2277.0 / 4096 * 360 - 180
     private static let tileMiddle = 2276.5 / 4096 * 360 - 180
 
-    // 143 bug: where the model ended on a tile border its clay face was missing, a slit.
-    func testTheClayFaceStandsOnATileBorderAsWithinATile() throws {
+    /// 326 the model's edge stood as a clay wall, within a tile and on a tile border
+    func testARangeEndsWithoutAWall() throws {
         let within = try clayArea(in: snapshot(at: Self.tileMiddle, heading: 90))
         let border = try clayArea(in: snapshot(at: Self.tileBorder, heading: 270))
-        XCTAssertGreaterThan(within, 1000, "no clay face within a tile")
-        XCTAssertGreaterThan(Double(border), Double(within) / 2, "the border's clay face is missing")
+        XCTAssertLessThan(within, 100, "a wall stands within a tile")
+        XCTAssertLessThan(border, 100, "a wall stands on the tile border")
     }
 
     private func snapshot(at longitude: Double, heading: Double) throws -> MLNMapSnapshot {
@@ -63,15 +63,15 @@ final class ClayFaceTests: XCTestCase {
         let style: [String: Any] = [
             "version": 8,
             "sources": [
-                "dem": ["type": "raster-dem", "tiles": [dem.absoluteString], "tileSize": 256, "maxzoom": 12]
+                "dem": ["type": "raster-dem", "tiles": [dem.absoluteString], "tileSize": 256, "maxzoom": 12],
             ],
             "layers": [["id": "background", "type": "background", "paint": ["background-color": "#d8e4c8"]]],
-            "terrain": ["source": "dem", "exaggeration": 1, "plane": plane]
+            "terrain": ["source": "dem", "exaggeration": 1, "plane": plane],
         ]
         return try JSONSerialization.data(withJSONObject: style)
     }
 
-    // mapbox terrain-rgb: height = -10000 + (r * 65536 + g * 256 + b) / 10
+    /// mapbox terrain-rgb: height = -10000 + (r * 65536 + g * 256 + b) / 10
     private static func writeHalfGroundModel(to url: URL) throws {
         let side = 256
         var bytes = [UInt8]()

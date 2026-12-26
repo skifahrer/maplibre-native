@@ -51,6 +51,8 @@ constexpr double flingDeceleration = 2500.0;
 constexpr double panFrameShare = 0.1;
 // How far from where the eye was the renderer's report of the ground under it is trusted.
 constexpr double reportReach = 200.0;
+// Metres round a held point: past the widest mesh cell that stands on an edge of the ground.
+constexpr double edgeReach = 400.0;
 
 } // namespace
 
@@ -65,12 +67,28 @@ std::optional<LatLng> Map::Impl::groundUnderPixel(const TransformState& state,
     return state.screenCoordinateToLatLng(flipped, elevation, LatLng::Unwrapped);
 }
 
+bool Map::Impl::groundEndsAt(const LatLng& at) const {
+    const Point<double> here = world(at);
+    const double reach = edgeReach / metresPerWorld(at.latitude());
+    for (int step = 0; step < 8; ++step) {
+        const double angle = step * std::numbers::pi / 4;
+        const auto ground = terrainElevationIndex->getElevation(
+            fromWorld(here + Point<double>{std::cos(angle), std::sin(angle)} * reach));
+        // Sea level is what the terrain draws where its heights hold no ground
+        if (!ground || *ground == 0.0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 TerrainPoint Map::Impl::onTheGround(const TerrainPoint& point) const {
     // Relief grown since the pick, a share of its height, moves the point with its ground; on a
     // steep face the picked height, where the ray met it, is the one the finger saw
     if (terrainElevationIndex) {
         if (const auto elevation = terrainElevationIndex->getElevation(point.latLng);
-            elevation && std::abs(*elevation - point.elevation) > std::max(2.0, 0.05 * std::abs(point.elevation))) {
+            elevation && std::abs(*elevation - point.elevation) > std::max(2.0, 0.05 * std::abs(point.elevation)) &&
+            !groundEndsAt(point.latLng)) {
             return {.latLng = point.latLng, .elevation = *elevation};
         }
     }
