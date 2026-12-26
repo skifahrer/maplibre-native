@@ -52,6 +52,7 @@ layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 0) uniform sampler2D dem_sample
 
 layout(location = 0) out vec2 frag_uv;
 layout(location = 1) out float frag_elevation;
+layout(location = 2) out float frag_none;
 
 void main() {
     const TerrainDrawableUBO drawable = drawableVector.drawable_ubo[constant.ubo_index];
@@ -66,17 +67,20 @@ void main() {
     // elevated layers). Map into the bound DEM tile; an ancestor tile is bound as
     // a fallback while this tile's own DEM loads. dem_coords.w = DEM dimension.
     const float dem_size = floor(drawable.dem_coords.w);
+    float ground;
     frag_elevation = get_ground_elevation(pos, dem_sampler, drawable.dem_coords, props.unpack,
-                                          dem_size, props.exaggeration, props.no_ground);
+                                          dem_size, props.exaggeration, props.no_ground, ground);
 
     // Skirt vertices hang below the surface by elevation_offset, forming a curtain
     // that hides the cracks between neighbouring tiles at different zoom levels
     // (maplibre-gl-js u_ele_delta). in_position.z carries the skirt flag.
     const bool skirt = in_position.z == 1;
-    const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) ||
-                                    !ground_throughout(dem_sampler, drawable.dem_coords, dem_size,
-                                                       props.unpack, props.no_ground));
-    const float ele_delta = skirt ? curtain_depth(frag_elevation, to_table, props.elevation_offset) : 0.0;
+    // 326: a model with no plane has no edge, and its deep curtain covers a tile still loading
+    const bool edge_tile = skirt && props.no_ground > -1.0e8 && !ground_throughout(dem_sampler, drawable.dem_coords, dem_size,
+                                                       props.unpack, props.no_ground);
+    const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) || (edge_tile && ground < 0.001));
+    const float ele_delta = skirt ? curtain_depth(frag_elevation, to_table, lip_or(props.elevation_offset, edge_tile)) : 0.0;
+    frag_none = to_table || ground < 0.001 ? 1.0 : 0.0;
     gl_Position = drawable.matrix * vec4(pos.x, pos.y, frag_elevation - ele_delta, 1.0);
     applySurfaceTransform();
 }
@@ -86,11 +90,16 @@ void main() {
 
 layout(location = 0) in vec2 frag_uv;
 layout(location = 1) in float frag_elevation;
+layout(location = 2) in float frag_none;
 layout(location = 0) out vec4 out_color;
 
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 1) uniform sampler2D map_sampler;
 
 void main() {
+    // 326: no triangle reaches from ground to none, so a range ends without a wall
+    if (frag_none > 0.001 && frag_none < 0.999) {
+        discard;
+    }
     // Sample the map texture (render-to-texture output) for the surface color
     // Note: Y-coordinate is flipped (1.0 - y) to match OpenGL convention
     out_color = texture(map_sampler, vec2(frag_uv.x, 1.0 - frag_uv.y));

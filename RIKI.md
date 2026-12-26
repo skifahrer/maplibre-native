@@ -121,7 +121,7 @@ Code: **C** shared C++ (`src/mln`, `include/mln`), **M** Metal, **G** OpenGL, **
 | PR | Fix | Code | Android lacks |
 |---|---|---|---|
 | 6, 113 | Terrain fog, held still as tiles come and go | C, M, A | GLSL and Vulkan fog, a setter |
-| 25, 143 | A clay face down to sea level where the model ends | C, M | the face: since #310 the map's picture is drawn down it |
+| 326 | Where the model ends no triangle is drawn, so a range ends without a wall (it was 25 and 143's clay face, on OpenGL and Vulkan the map's picture) | C, M, G, V | |
 | 29 | A settable clay colour | C, M, A | shaders, a setter |
 | 155 | One colour past the height model | C, M, A | shaders, a setter |
 | 91 | Buildings hide the symbols behind them | C, M | symbol depth |
@@ -238,6 +238,7 @@ The same shared code is built for Android.
 | 328 | The ground keeps its detail as the view tips, and until the camera is a kilometre away | C |
 | 324 | Ground ending in no-data ends level, so land cut off a height tile has no wall | C |
 | 320 | Level ground takes no hillshade (128 of 255 is no slope) | C, M, V |
+| 327 | A pan started on the edge of a cut-out range keeps the height it picked, so the map holds still under the finger | C |
 | 42 | A still map no longer flips meshes at the model's edge | C |
 | 32 | A style's layers are added at once | C |
 | 25, 27 | Far tiles merge into parents, near detail kept; drape sized to the screen | C |

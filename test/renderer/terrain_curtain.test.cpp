@@ -94,7 +94,7 @@ void expectNoGroundIsKnown(const std::string& demCoords) {
     const std::string terrain(ShaderSource<BuiltIn::TerrainShader, backend>::vertex);
     const std::string depth(ShaderSource<BuiltIn::TerrainDepthShader, backend>::vertex);
     for (const auto& source : {terrain, depth}) {
-        EXPECT_NE(std::string::npos, source.find("no_ground);"));
+        EXPECT_NE(std::string::npos, source.find("no_ground, ground);"));
         EXPECT_NE(std::string::npos, source.find("curtain_depth("));
     }
     EXPECT_NE(std::string::npos, terrain.find("floor(" + demCoords + ".w)"));
@@ -109,5 +109,39 @@ TEST(TerrainCurtain, TheOpenGLShadersKnowNoGround) {
 #if MLN_RENDER_BACKEND_VULKAN
 TEST(TerrainCurtain, TheVulkanShadersKnowNoGround) {
     expectNoGroundIsKnown<gfx::Backend::Type::Vulkan>("drawable.dem_coords");
+}
+#endif
+
+// 326 A range ended in a wall down to sea level: no backend draws a triangle into no ground.
+namespace {
+template <gfx::Backend::Type backend>
+void expectNoTriangleIntoNoGround(const std::string& discards) {
+    using namespace shaders;
+    const std::string terrain(ShaderSource<BuiltIn::TerrainShader, backend>::fragment);
+    const std::string depth(ShaderSource<BuiltIn::TerrainDepthShader, backend>::fragment);
+    for (const auto& source : {terrain, depth}) {
+        EXPECT_NE(std::string::npos, source.find(discards)) << discards;
+    }
+}
+} // namespace
+
+TEST(TerrainCurtain, TheOpenGLShadersDrawNoTriangleIntoNoGround) {
+    expectNoTriangleIntoNoGround<gfx::Backend::Type::OpenGL>("v_none > 0.001 && v_none < 0.999");
+}
+
+#if MLN_RENDER_BACKEND_VULKAN
+TEST(TerrainCurtain, TheVulkanShadersDrawNoTriangleIntoNoGround) {
+    expectNoTriangleIntoNoGround<gfx::Backend::Type::Vulkan>("frag_none > 0.001 && frag_none < 0.999");
+}
+#endif
+
+#if MLN_RENDER_BACKEND_METAL
+TEST(TerrainCurtain, TheMetalShadersDrawNoTriangleIntoNoGround) {
+    using namespace shaders;
+    const std::string terrain(ShaderSource<BuiltIn::TerrainShader, gfx::Backend::Type::Metal>::source);
+    const std::string depth(ShaderSource<BuiltIn::TerrainDepthShader, gfx::Backend::Type::Metal>::source);
+    for (const auto& source : {terrain, depth}) {
+        EXPECT_NE(std::string::npos, source.find("on_clay_face(in.none)"));
+    }
 }
 #endif

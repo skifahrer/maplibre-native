@@ -1,5 +1,6 @@
 out vec2 v_uv;
 out float v_elevation;
+out float v_none; // 1 at a vertex with no ground under it at all
 
 layout (std140) uniform TerrainDrawableUBO {
     highp mat4 u_matrix;
@@ -29,15 +30,19 @@ void main() {
     // the elevated layers). Map into the bound DEM tile; an ancestor tile is bound
     // as a fallback while this tile's own DEM loads. dem_coords.w = DEM dimension.
     float dem_size = floor(u_dem_tile_coords.w);
+    float ground;
     v_elevation = get_ground_elevation(pos, u_dem, u_dem_tile_coords, u_unpack,
-                                       dem_size, u_exaggeration, u_no_ground);
+                                       dem_size, u_exaggeration, u_no_ground, ground);
 
     // Skirt vertices hang below the surface by u_elevation_offset, forming a
     // curtain that hides the cracks between neighbouring tiles at different zoom
     // levels (maplibre-gl-js u_ele_delta).
     bool skirt = a_pos.z == 1.0;
-    bool to_table = skirt && (faces_no_ground(pos, u_dem_tile_coords.w) ||
-                              !ground_throughout(u_dem, u_dem_tile_coords, dem_size, u_unpack, u_no_ground));
-    float ele_delta = skirt ? curtain_depth(v_elevation, to_table, u_elevation_offset) : 0.0;
+    // 326: a model with no plane has no edge, and its deep curtain covers a tile still loading
+    bool edge_tile = skirt && u_no_ground > -1.0e8 && !ground_throughout(u_dem, u_dem_tile_coords, dem_size, u_unpack, u_no_ground);
+    // 326: in an edge tile, ground keeps a short lip over the cracks: a deep one is the wall
+    bool to_table = skirt && (faces_no_ground(pos, u_dem_tile_coords.w) || (edge_tile && ground < 0.001));
+    float ele_delta = skirt ? curtain_depth(v_elevation, to_table, lip_or(u_elevation_offset, edge_tile)) : 0.0;
+    v_none = to_table || ground < 0.001 ? 1.0 : 0.0;
     gl_Position = u_matrix * vec4(pos.x, pos.y, v_elevation - ele_delta, 1.0);
 }

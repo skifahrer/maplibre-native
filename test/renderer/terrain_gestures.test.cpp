@@ -39,7 +39,8 @@ enum class Relief {
     Flat,
     Cone,
     Cliff,
-    Valley
+    Valley,
+    Cutout
 };
 
 const char* reliefName(Relief relief) {
@@ -52,6 +53,8 @@ const char* reliefName(Relief relief) {
             return "cliff";
         case Relief::Valley:
             return "valley";
+        case Relief::Cutout:
+            return "cutout";
     }
     return "";
 }
@@ -80,6 +83,9 @@ double heightAt(Relief relief, const LatLng& at) {
         case Relief::Valley:
             // running north-south through the peak, 1500 m deep
             return 2000.0 - 1500.0 * std::exp(-(east * east) / (2.0 * 800.0 * 800.0));
+        case Relief::Cutout:
+            // 327 a range cut out 3.5 km square, rising north, with no ground (0) round it
+            return std::max(std::abs(north), std::abs(east)) > 1750.0 ? 0.0 : 1700.0 + 0.4 * north;
     }
     return 0.0;
 }
@@ -116,7 +122,7 @@ const char* terrainStyle = R"STYLE({
       "tileSize": 64
     }
   },
-  "terrain": {"source": "dem", "exaggeration": 1.0},
+  "terrain": {"source": "dem", "exaggeration": 1.0, "plane": 0},
   "layers": []
 })STYLE";
 
@@ -565,6 +571,51 @@ TEST(TerrainGestures, PanHoldsTheGroundAtTheCliff) {
 // 285 TNV-004C the same in a valley.
 TEST(TerrainGestures, PanHoldsTheGroundInTheValley) {
     panHoldsTheGround(Relief::Valley);
+}
+
+// 327 a finger landing on the upright edge of a cut-out range moves the camera with it, a step at
+// a time: the held height was read anew each frame, land or none, and the map jumped to and fro.
+TEST(TerrainGestures, PanHoldsSteadyAtTheEdgeOfACutOutRange) {
+    for (const double pitch : {45.0, 60.0, 70.0}) {
+        for (const double step : {-3.0, 3.0}) {
+            GestureTest test(Relief::Cutout, looking(pitch, 12, 2500));
+            ScreenCoordinate finger{test.centre().x, test.frontend.getSize().height * 0.3};
+            const auto held = test.map.pickTerrainPoint(finger);
+            ASSERT_TRUE(held);
+            ASSERT_GT(held->elevation, 100) << "the finger is to land on the upright edge";
+            ASSERT_LT(held->elevation, 990) << "the finger is to land on the upright edge";
+            test.map.setGestureInProgress(true);
+            test.map.anchorCenterOnTerrain();
+            double farthest = 0;
+            int turns = 0;
+            double last = 0;
+            for (int i = 0; i < 40; ++i) {
+                const LatLng before = test.map.getFreeCameraOptions().getLocation()->location;
+                finger.y += step;
+                if (!test.map.panHoldingTerrainPoint(*held, finger)) {
+                    test.map.moveBy({0, step});
+                }
+                test.render(1);
+                const LatLng after = test.map.getFreeCameraOptions().getLocation()->location;
+                const double north = (after.latitude() - before.latitude()) * metresPerDegree;
+                farthest = std::max(farthest, std::abs(north));
+                turns += north * last < 0 && std::abs(north) > 1;
+                last = north;
+            }
+            test.map.setGestureInProgress(false);
+            const double height = test.map.getFreeCameraOptions().getLocation()->altitude;
+            std::printf(
+                "327 cutout pitch %2.0f step %2.0f: held %5.0f m, farthest frame %6.1f m, "
+                "%d turns, eye %5.0f m\n",
+                pitch,
+                step,
+                held->elevation,
+                farthest,
+                turns,
+                height);
+            EXPECT_EQ(turns, 0) << pitch << " step " << step;
+        }
+    }
 }
 
 // 285 TNV-004C a pan starting in the sky has no ground to hold, and pans as before.

@@ -114,15 +114,17 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     float elevation = get_ground_elevation(pos, demTexture, drawable.dem_coords, props.unpack,
                                            dem_size, props.exaggeration, props.no_ground, ground);
     const bool skirt = vertx.pos.z == 1;
-    const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) ||
-                                    !ground_throughout(demTexture, drawable.dem_coords, dem_size,
-                                                       props.unpack, props.no_ground));
+    // 326: a model with no plane has no edge, and its deep curtain covers a tile still loading
+    const bool edge_tile = skirt && props.no_ground > -1.0e8 && !ground_throughout(demTexture, drawable.dem_coords, dem_size,
+                                                       props.unpack, props.no_ground);
+    // 326: in an edge tile, ground keeps a short lip over the cracks: a deep one is the wall
+    const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) || (edge_tile && ground < 0.001));
     if (to_table) {
         ground = 0.0;
     }
     // Skirt vertices hang below the surface, a curtain hiding the cracks between neighbouring
     // tiles at different zoom levels (maplibre-gl-js u_ele_delta). pos.z carries the flag.
-    const float ele_delta = skirt ? curtain_depth(elevation, to_table, props.elevation_offset) : 0.0;
+    const float ele_delta = skirt ? curtain_depth(elevation, to_table, lip_or(props.elevation_offset, edge_tile)) : 0.0;
     float4 position = drawable.matrix * float4(pos.x, pos.y, elevation - ele_delta, 1.0);
 
     return {
@@ -153,11 +155,14 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     if (cut_away(props, in.clip_xyw, in.depth, in.skirt)) {
         discard_fragment();
     }
+    // 326: no triangle reaches from ground to none, so a range ends without a wall
+    if (on_clay_face(in.none)) {
+        discard_fragment();
+    }
     if (past_model(in.none, props.past_model_color)) {
         return half4(float4(props.past_model_color.rgb / props.past_model_color.a, 1.0));
     }
-    float4 color = on_clay_face(in.none) ? clay_color(in.elevation, props.clay_color)
-                                         : mapTexture.sample(mapSampler, float2(in.uv.x, in.uv.y));
+    float4 color = mapTexture.sample(mapSampler, float2(in.uv.x, in.uv.y));
 
     // Fog: from fog_start to fog_end the surface fades into the fog colour, straight (not
     // premultiplied) and opaque, by as much as the colour's alpha.

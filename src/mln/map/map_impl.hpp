@@ -225,6 +225,8 @@ public:
     std::optional<LatLng> groundUnderPixel(const TransformState&,
                                            const ScreenCoordinate& pixel,
                                            double elevation) const;
+    /// Whether the ground ends near `at`, where its height reads as land or as none by the tile.
+    bool groundEndsAt(const LatLng& at) const;
     /// The point at the height its ground now has, where the elevation index covers it.
     TerrainPoint onTheGround(const TerrainPoint&) const;
     bool panHoldingTerrainPoint(const TerrainPoint&, const ScreenCoordinate& pixel);
