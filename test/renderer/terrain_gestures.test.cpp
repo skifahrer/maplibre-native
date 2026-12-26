@@ -577,14 +577,13 @@ TEST(TerrainGestures, PanHoldsTheGroundInTheValley) {
 // a time: the held height was read anew each frame, land or none, and the map jumped to and fro.
 TEST(TerrainGestures, PanHoldsSteadyAtTheEdgeOfACutOutRange) {
     for (const double pitch : {45.0, 60.0, 70.0}) {
-        for (const double down : {0.3, 0.5, 0.7}) {
             for (const double step : {-3.0, 3.0}) {
                 GestureTest test(Relief::Cutout, looking(pitch, 12, 2500));
-                ScreenCoordinate finger{test.centre().x, test.frontend.getSize().height * down};
+                ScreenCoordinate finger{test.centre().x, test.frontend.getSize().height * 0.3};
                 const auto held = test.map.pickTerrainPoint(finger);
-                if (!held) {
-                    continue;
-                }
+                ASSERT_TRUE(held);
+                ASSERT_GT(held->elevation, 100) << "the finger is to land on the upright edge";
+                ASSERT_LT(held->elevation, 990) << "the finger is to land on the upright edge";
                 test.map.setGestureInProgress(true);
                 test.map.anchorCenterOnTerrain();
                 double farthest = 0;
@@ -605,11 +604,10 @@ TEST(TerrainGestures, PanHoldsSteadyAtTheEdgeOfACutOutRange) {
                 }
                 test.map.setGestureInProgress(false);
                 const double height = test.map.getFreeCameraOptions().getLocation()->altitude;
-                std::printf("327 cutout pitch %2.0f at %.1f step %2.0f: held %5.0f m, farthest frame %6.1f m, "
+                std::printf("327 cutout pitch %2.0f step %2.0f: held %5.0f m, farthest frame %6.1f m, "
                             "%d turns, eye %5.0f m\n",
-                            pitch, down, step, held->elevation, farthest, turns, height);
-                EXPECT_EQ(turns, 0) << pitch << " at " << down << " step " << step;
-            }
+                            pitch, step, held->elevation, farthest, turns, height);
+                EXPECT_EQ(turns, 0) << pitch << " step " << step;
         }
     }
 }

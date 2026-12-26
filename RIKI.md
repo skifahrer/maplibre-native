@@ -237,6 +237,7 @@ The same shared code is built for Android.
 | 61 | No lighter hillshade line along a tile edge | C |
 | 324 | Ground ending in no-data ends level, so land cut off a height tile has no wall | C |
 | 320 | Level ground takes no hillshade (128 of 255 is no slope) | C, M, V |
+| 327 | A pan started on the edge of a cut-out range keeps the height it picked, so the map holds still under the finger | C |
 | 42 | A still map no longer flips meshes at the model's edge | C |
 | 32 | A style's layers are added at once | C |
 | 25, 27 | Far tiles merge into parents, near detail kept; drape sized to the screen | C |
