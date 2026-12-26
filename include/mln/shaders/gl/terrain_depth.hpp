@@ -40,6 +40,7 @@ layout (location = 0) in vec4 a_pos; // xy = tile position, z = skirt flag (1 = 
 uniform highp sampler2DArray u_dem_array;
 
 out highp float v_distance;
+out highp float v_none;
 
 void main() {
     // Instanced depth pass: one draw covers every terrain mesh tile; gl_InstanceID selects this
@@ -60,20 +61,27 @@ void main() {
     vec2 pos = a_pos.xy;
 
     float dem_size = floor(dem_coords.w);
+    float ground;
     float elevation = get_elevation_array(pos, u_dem_array, dem_layer, dem_coords,
-                                          u_unpack, dem_size, u_exaggeration, u_no_ground);
+                                          u_unpack, dem_size, u_exaggeration, u_no_ground, ground);
 
     bool skirt = a_pos.z == 1.0;
-    bool to_table = skirt && (faces_no_ground(pos, dem_coords.w) ||
-                              !ground_throughout_array(u_dem_array, dem_layer, dem_coords, dem_size,
-                                                       u_unpack, u_no_ground));
-    float ele_delta = skirt ? curtain_depth(elevation, to_table, u_elevation_offset) : 0.0;
+    bool edge_tile = skirt && !ground_throughout_array(u_dem_array, dem_layer, dem_coords, dem_size,
+                                                       u_unpack, u_no_ground);
+    bool to_table = skirt && (faces_no_ground(pos, dem_coords.w) || (edge_tile && ground < 0.001));
+    float ele_delta = skirt ? curtain_depth(elevation, to_table, lip_or(u_elevation_offset, edge_tile)) : 0.0;
+    v_none = to_table || ground < 0.001 ? 1.0 : 0.0;
     gl_Position = matrix * vec4(pos.x, pos.y, elevation - ele_delta, 1.0);
     v_distance = gl_Position.w;
 }
 )";
     static constexpr const char* fragment = R"(in highp float v_distance;
+in highp float v_none;
 void main() {
+    // 326: what the terrain shader leaves undrawn hides no label either
+    if (v_none > 0.001 && v_none < 0.999) {
+        discard;
+    }
     // The camera distance / 2^24 as four base-256 digits, each k / 255 so the unorm8 target
     // keeps it exactly; unpack_distance() reads it back. The white clear colour is the sky.
     highp float r = min(v_distance / 16777216.0, 1.0 - 1.0 / 65536.0) * 256.0;

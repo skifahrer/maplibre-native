@@ -46,6 +46,7 @@ layout(set = LAYER_SET_INDEX, binding = idTerrainEvaluatedPropsUBO) uniform Terr
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 0) uniform sampler2D dem_sampler;
 
 layout(location = 0) out float frag_distance;
+layout(location = 1) out float frag_none;
 
 void main() {
     const TerrainDrawableUBO drawable = drawableVector.drawable_ubo[constant.ubo_index];
@@ -55,15 +56,17 @@ void main() {
     const vec2 pos = vec2(in_position.xy);
 
     const float dem_size = floor(drawable.dem_coords.w);
+    float ground;
     const float elevation = get_ground_elevation(pos, dem_sampler, drawable.dem_coords, props.unpack,
-                                                 dem_size, props.exaggeration, props.no_ground);
+                                                 dem_size, props.exaggeration, props.no_ground, ground);
 
     // Skirt vertices drop below the surface by elevation_offset (gl-js u_ele_delta)
     const bool skirt = in_position.z == 1;
-    const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) ||
-                                    !ground_throughout(dem_sampler, drawable.dem_coords, dem_size,
-                                                       props.unpack, props.no_ground));
-    const float ele_delta = skirt ? curtain_depth(elevation, to_table, props.elevation_offset) : 0.0;
+    const bool edge_tile = skirt && !ground_throughout(dem_sampler, drawable.dem_coords, dem_size,
+                                                       props.unpack, props.no_ground);
+    const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) || (edge_tile && ground < 0.001));
+    const float ele_delta = skirt ? curtain_depth(elevation, to_table, lip_or(props.elevation_offset, edge_tile)) : 0.0;
+    frag_none = to_table || ground < 0.001 ? 1.0 : 0.0;
     gl_Position = drawable.matrix * vec4(pos.x, pos.y, elevation - ele_delta, 1.0);
     // Must match the transform the symbol pass applies, so the depth texture
     // and the symbols it occludes share one clip space
@@ -75,9 +78,14 @@ void main() {
     static constexpr auto fragment = R"(
 
 layout(location = 0) in float frag_distance;
+layout(location = 1) in float frag_none;
 layout(location = 0) out vec4 out_color;
 
 void main() {
+    // 326: no triangle reaches from ground to none, so a range ends without a wall
+    if (frag_none > 0.001 && frag_none < 0.999) {
+        discard;
+    }
     // The camera distance / 2^24 as four base-256 digits, each k / 255 so the unorm8 target
     // keeps it exactly; unpack_distance() reads it back. The white clear colour is the sky.
     float r = min(frag_distance / 16777216.0, 1.0 - 1.0 / 65536.0) * 256.0;

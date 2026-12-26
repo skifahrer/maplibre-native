@@ -31,6 +31,7 @@ struct FragmentStage {
     float distance;
     float3 clip_xyw;
     float skirt;
+    float none;
 };
 
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
@@ -51,25 +52,30 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float elevation = get_ground_elevation(pos, demTexture, drawable.dem_coords, props.unpack,
                                                  dem_size, props.exaggeration, props.no_ground, ground);
     const bool skirt = vertx.pos.z == 1;
-    const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) ||
-                                    !ground_throughout(demTexture, drawable.dem_coords, dem_size,
-                                                       props.unpack, props.no_ground));
+    const bool edge_tile = skirt && !ground_throughout(demTexture, drawable.dem_coords, dem_size,
+                                                       props.unpack, props.no_ground);
+    const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) || (edge_tile && ground < 0.001));
+    if (to_table) {
+        ground = 0.0;
+    }
     // Skirt vertices hang below the surface, a curtain hiding the cracks between neighbouring
     // tiles at different zoom levels (maplibre-gl-js u_ele_delta). pos.z carries the flag.
-    const float ele_delta = skirt ? curtain_depth(elevation, to_table, props.elevation_offset) : 0.0;
+    const float ele_delta = skirt ? curtain_depth(elevation, to_table, lip_or(props.elevation_offset, edge_tile)) : 0.0;
     const float4 position = drawable.matrix * float4(pos.x, pos.y, elevation - ele_delta, 1.0);
     return {
         .position = position,
         .distance = position.w,
         .clip_xyw = position.xyw,
         .skirt    = float(vertx.pos.z),
+        .none     = ground < 0.001 ? 1.0 : 0.0,
     };
 }
 
 half4 fragment fragmentMain(FragmentStage in [[stage_in]],
                             device const TerrainEvaluatedPropsUBO& props [[buffer(idTerrainEvaluatedPropsUBO)]]) {
     // The cutaway of the terrain shader, so labels behind the cut mountain show
-    if (cut_away(props, in.clip_xyw, in.distance, in.skirt)) {
+    // 326: what the terrain shader leaves undrawn hides no label either
+    if (cut_away(props, in.clip_xyw, in.distance, in.skirt) || on_clay_face(in.none)) {
         discard_fragment();
     }
     // The camera distance / 2^24 as four base-256 digits, each k / 255 so the unorm8 target
