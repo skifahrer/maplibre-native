@@ -246,7 +246,8 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
     // LOD parameters from the frame drive the same near-high/far-low zoom
     // selection every other source uses, so the near field drapes at a higher
     // zoom (smaller ground area per drape target = sharper draped content).
-    util::TileCoverParameters coverParams{.transformState = state, .elevationProvider = &elevationProvider};
+    util::TileCoverParameters coverParams{
+        .transformState = state, .detailFromTheEye = true, .elevationProvider = &elevationProvider};
     // The finest tiles go under the camera (where the screen is densest), as the mesh-tile cap below
     // keeps the tiles nearest it; measured from the map centre, a steep pitch gives the ground at the
     // bottom of the screen the coarsest tiles of the cover.

@@ -197,7 +197,7 @@ Range<uint8_t> coverZooms(const TileCoverParameters& state, uint8_t z, Range<uin
     // Adaptive goes no finer than the zoom the view asks for: under a steep pitch gl-js's
     // function sends the ground at the camera to the source's max zoom, and a few hundred such
     // tiles cost more than a tile budget allows.
-    const double fromTheEye = adaptiveLod && state.elevationProvider
+    const double fromTheEye = adaptiveLod && state.detailFromTheEye
                                   ? std::round(zoomFromTheEye(state, state.requestedCenterZoom.value_or(z)))
                                   : z;
     const uint8_t adaptiveMax = std::min<uint8_t>(

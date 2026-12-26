@@ -81,6 +81,9 @@ struct TileCoverParameters {
     /// (nearDetailLevels()). The DEM source and the terrain mesh keep 0: the mesh near the camera
     /// is already finer than the view, and it is the draped sources that were stretched over it.
     uint8_t nearDetail = 0;
+    /// Adaptive only: the finest level follows the camera and not the centre, which leaves for the
+    /// horizon as a view over terrain is tipped.
+    bool detailFromTheEye = false;
     /// Optional; when null the cover is computed against the flat ground plane, as
     /// it was before terrain support.
     const TileElevationProvider* elevationProvider = nullptr;

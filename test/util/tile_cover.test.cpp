@@ -973,6 +973,8 @@ TEST(TileCover, CacheSharesOnlyTheSameCover) {
     EXPECT_EQ(util::tileCover(params, 12, zoomRange), cache.cover(params, 12, zoomRange));
     params.nearDetail = 0;
     EXPECT_EQ(util::tileCover(params, 12, zoomRange), cache.cover(params, 12, zoomRange));
+    params.detailFromTheEye = true;
+    EXPECT_EQ(util::tileCover(params, 12, zoomRange), cache.cover(params, 12, zoomRange));
 }
 
 // 124 At z12 tipped 79 degrees the camera stands kilometres back, so the slope
@@ -1074,6 +1076,7 @@ TEST(TileCover, TippingTheViewKeepsTheDetailOfTheGroundAhead) {
             params.tileLodMode = TileLodMode::Adaptive;
             params.elevationProvider = &ground;
             params.nearDetail = nearDetail;
+            params.detailFromTheEye = true;
             params.requestedCenterZoom = zoom;
             const auto tiles = util::tileCover(params, static_cast<uint8_t>(std::round(zoom)), Range<uint8_t>{0, 18});
             EXPECT_EQ(zoomAhead(tiles, eye, 1000.0), 16) << "tilt " << pitch << " near " << int{nearDetail};
