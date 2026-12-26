@@ -1086,6 +1086,37 @@ TEST(TileCover, TippingTheViewKeepsTheDetailOfTheGroundAhead) {
     }
 }
 
+// 328 Near the horizon the app's centre leaves the ground and rises to the eye's height, 8 km
+// ahead: the mountain blurred to z13, or cost hundreds of tiles once all of it counted as near.
+TEST(TileCover, TheCentreRisingToTheEyeKeepsTheDetailWithinTheTiles) {
+    const LatLng eye{49.19, 20.21};
+    const double metresAbove = 683.0;
+    const Relief ground(1400.0);
+    for (const double pitch : {80.0, 85.0, 89.0}) {
+        const double tilt = util::deg2rad(pitch);
+        const double centreAltitude = metresAbove * (pitch - 75.0) / 14.0;
+        const double toCentre = std::max((metresAbove - centreAltitude) / std::cos(tilt), pitch > 80.0 ? 8000.0 : 0.0);
+        const double zoom = 15.9 - std::log2(toCentre * std::cos(util::deg2rad(54.0)) / metresAbove);
+        Transform transform;
+        transform.resize({834, 1112});
+        transform.setMaxPitch(89.0);
+        transform.jumpTo(CameraOptions()
+                             .withCenter(LatLng{eye.latitude() + toCentre * std::sin(tilt) / 111320.0, eye.longitude()})
+                             .withZoom(zoom)
+                             .withPitch(pitch)
+                             .withCenterAltitude(centreAltitude));
+        util::TileCoverParameters params{transform.getState()};
+        params.tileLodMode = TileLodMode::Adaptive;
+        params.elevationProvider = &ground;
+        params.detailFromTheEye = true;
+        params.requestedCenterZoom = zoom;
+        const auto tiles = util::tileCover(params, static_cast<uint8_t>(std::round(zoom)), Range<uint8_t>{0, 18});
+        EXPECT_GE(zoomAhead(tiles, eye, 500.0), 15) << "tilt " << pitch;
+        EXPECT_GE(zoomAhead(tiles, eye, 1000.0), 14) << "tilt " << pitch;
+        EXPECT_LE(tiles.size(), 100u) << "tilt " << pitch;
+    }
+}
+
 namespace {
 // The zoom a kilometre past the foot of a mountain, after the camera backed away `steps` from it.
 int zoomAfterBackingAway(const std::vector<double>& steps, bool holds) {
