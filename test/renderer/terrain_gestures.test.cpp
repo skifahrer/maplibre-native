@@ -577,37 +577,43 @@ TEST(TerrainGestures, PanHoldsTheGroundInTheValley) {
 // a time: the held height was read anew each frame, land or none, and the map jumped to and fro.
 TEST(TerrainGestures, PanHoldsSteadyAtTheEdgeOfACutOutRange) {
     for (const double pitch : {45.0, 60.0, 70.0}) {
-            for (const double step : {-3.0, 3.0}) {
-                GestureTest test(Relief::Cutout, looking(pitch, 12, 2500));
-                ScreenCoordinate finger{test.centre().x, test.frontend.getSize().height * 0.3};
-                const auto held = test.map.pickTerrainPoint(finger);
-                ASSERT_TRUE(held);
-                ASSERT_GT(held->elevation, 100) << "the finger is to land on the upright edge";
-                ASSERT_LT(held->elevation, 990) << "the finger is to land on the upright edge";
-                test.map.setGestureInProgress(true);
-                test.map.anchorCenterOnTerrain();
-                double farthest = 0;
-                int turns = 0;
-                double last = 0;
-                for (int i = 0; i < 40; ++i) {
-                    const LatLng before = test.map.getFreeCameraOptions().getLocation()->location;
-                    finger.y += step;
-                    if (!test.map.panHoldingTerrainPoint(*held, finger)) {
-                        test.map.moveBy({0, step});
-                    }
-                    test.render(1);
-                    const LatLng after = test.map.getFreeCameraOptions().getLocation()->location;
-                    const double north = (after.latitude() - before.latitude()) * metresPerDegree;
-                    farthest = std::max(farthest, std::abs(north));
-                    turns += north * last < 0 && std::abs(north) > 1;
-                    last = north;
+        for (const double step : {-3.0, 3.0}) {
+            GestureTest test(Relief::Cutout, looking(pitch, 12, 2500));
+            ScreenCoordinate finger{test.centre().x, test.frontend.getSize().height * 0.3};
+            const auto held = test.map.pickTerrainPoint(finger);
+            ASSERT_TRUE(held);
+            ASSERT_GT(held->elevation, 100) << "the finger is to land on the upright edge";
+            ASSERT_LT(held->elevation, 990) << "the finger is to land on the upright edge";
+            test.map.setGestureInProgress(true);
+            test.map.anchorCenterOnTerrain();
+            double farthest = 0;
+            int turns = 0;
+            double last = 0;
+            for (int i = 0; i < 40; ++i) {
+                const LatLng before = test.map.getFreeCameraOptions().getLocation()->location;
+                finger.y += step;
+                if (!test.map.panHoldingTerrainPoint(*held, finger)) {
+                    test.map.moveBy({0, step});
                 }
-                test.map.setGestureInProgress(false);
-                const double height = test.map.getFreeCameraOptions().getLocation()->altitude;
-                std::printf("327 cutout pitch %2.0f step %2.0f: held %5.0f m, farthest frame %6.1f m, "
-                            "%d turns, eye %5.0f m\n",
-                            pitch, step, held->elevation, farthest, turns, height);
-                EXPECT_EQ(turns, 0) << pitch << " step " << step;
+                test.render(1);
+                const LatLng after = test.map.getFreeCameraOptions().getLocation()->location;
+                const double north = (after.latitude() - before.latitude()) * metresPerDegree;
+                farthest = std::max(farthest, std::abs(north));
+                turns += north * last < 0 && std::abs(north) > 1;
+                last = north;
+            }
+            test.map.setGestureInProgress(false);
+            const double height = test.map.getFreeCameraOptions().getLocation()->altitude;
+            std::printf(
+                "327 cutout pitch %2.0f step %2.0f: held %5.0f m, farthest frame %6.1f m, "
+                "%d turns, eye %5.0f m\n",
+                pitch,
+                step,
+                held->elevation,
+                farthest,
+                turns,
+                height);
+            EXPECT_EQ(turns, 0) << pitch << " step " << step;
         }
     }
 }
