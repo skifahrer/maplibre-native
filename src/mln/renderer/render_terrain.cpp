@@ -246,11 +246,13 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
     // LOD parameters from the frame drive the same near-high/far-low zoom
     // selection every other source uses, so the near field drapes at a higher
     // zoom (smaller ground area per drape target = sharper draped content).
-    util::TileCoverParameters coverParams{.transformState = state, .elevationProvider = &elevationProvider};
+    util::TileCoverParameters coverParams{
+        .transformState = state, .detailFromTheEye = true, .elevationProvider = &elevationProvider};
     // The finest tiles go under the camera (where the screen is densest), as the mesh-tile cap below
     // keeps the tiles nearest it; measured from the map centre, a steep pitch gives the ground at the
     // bottom of the screen the coarsest tiles of the cover.
     coverParams.tileLodOrigin = meshTileCapOrigin(state);
+    coverParams.heldEye = heldEye;
     double zoomShift = 0.0;
     if (updateParameters) {
         coverParams.tileLodMinRadius = updateParameters->tileLodMinRadius;
@@ -467,6 +469,7 @@ RenderTerrain::MeshCoverKey RenderTerrain::MeshCoverKey::of(const util::TileCove
             .size = {{static_cast<double>(state.getSize().width), static_cast<double>(state.getSize().height)}},
             .viewportMode = static_cast<int>(state.getViewportMode()),
             .lod = {{view.tileLodMinRadius, view.tileLodScale, view.tileLodPitchThreshold, zoomShift}},
+            .heldEye = view.heldEye,
             .lodMode = static_cast<int>(view.tileLodMode),
             .walkLimit = view.tileLimit};
 }
@@ -608,6 +611,12 @@ bool RenderTerrain::sightBlocked(const TransformState& state) const {
     // grazes the line would otherwise switch the cut on and off from one frame to the next.
     cutting = cutting ? highest > -kCutReleaseM : highest > 0.0;
     return cutting;
+}
+
+void RenderTerrain::holdDetailFrom(const TransformState& state) {
+    if (const auto eye = state.getFreeCameraOptions().position) {
+        heldEye = util::heldEye(heldEye, *eye);
+    }
 }
 
 std::array<double, 2> RenderTerrain::meshTileCapOrigin(const TransformState& state) {
@@ -2428,6 +2437,7 @@ void RenderTerrain::updateInstancedDepthUBO(PaintParameters& parameters) {
     // Shared evaluated props (unpack / exaggeration / skirt offset), same as the tweaker.
     const auto zoom = std::max(parameters.state.getZoom(), 0.0);
     const float elevationOffset = static_cast<float>(util::M2PI * util::EARTH_RADIUS_M / std::pow(2.0, zoom) / 5.0);
+    const Color& wall = parameters.drapeBackground;
     const shaders::TerrainEvaluatedPropsUBO propsUBO = {.unpack = getDEMUnpackVector(),
                                                         .exaggeration = getExaggeration(),
                                                         .elevation_offset = elevationOffset,
@@ -2438,7 +2448,7 @@ void RenderTerrain::updateInstancedDepthUBO(PaintParameters& parameters) {
                                                         .fog_end = 0.0f,
                                                         .cut_depth = 0.0f,
                                                         .cut_ndc_y = 0.0f,
-                                                        .clay_color = {0.0f, 0.0f, 0.0f, 0.0f},
+                                                        .wall_color = {wall.r, wall.g, wall.b, wall.a},
                                                         .past_model_color = {0.0f, 0.0f, 0.0f, 0.0f}};
 
     depthLg->visitDrawables([&](gfx::Drawable& drawable) {

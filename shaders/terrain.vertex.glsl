@@ -1,6 +1,7 @@
 out vec2 v_uv;
 out float v_elevation;
 out float v_none; // 1 at a vertex with no ground under it at all
+out vec4 v_wall;
 
 layout (std140) uniform TerrainDrawableUBO {
     highp mat4 u_matrix;
@@ -12,7 +13,10 @@ layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp float u_exaggeration;
     highp float u_elevation_offset;
     highp float u_no_ground; // the DEM's height where it has no ground
-    lowp float props_pad2;
+    highp float u_cut_ndc_x;
+    highp vec4 u_fog_color;
+    highp vec4 u_fog_range;
+    highp vec4 u_wall_color; // where ground ends; alpha 0 = left undrawn
 };
 
 layout (location = 0) in vec4 a_pos; // xy = tile position, z = skirt flag (1 = skirt vertex)
@@ -44,5 +48,6 @@ void main() {
     bool to_table = skirt && (faces_no_ground(pos, u_dem_tile_coords.w) || (edge_tile && ground < 0.001));
     float ele_delta = skirt ? curtain_depth(v_elevation, to_table, lip_or(u_elevation_offset, edge_tile)) : 0.0;
     v_none = to_table || ground < 0.001 ? 1.0 : 0.0;
+    v_wall = u_wall_color;
     gl_Position = u_matrix * vec4(pos.x, pos.y, v_elevation - ele_delta, 1.0);
 }

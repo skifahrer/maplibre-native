@@ -142,6 +142,17 @@ TEST(TerrainCurtain, TheMetalShadersDrawNoTriangleIntoNoGround) {
     const std::string depth(ShaderSource<BuiltIn::TerrainDepthShader, gfx::Backend::Type::Metal>::source);
     for (const auto& source : {terrain, depth}) {
         EXPECT_NE(std::string::npos, source.find("on_clay_face(in.none)"));
+        // 330 left undrawn only without a background: the sky stood in the ground as a blue patch
+        EXPECT_NE(std::string::npos, source.find("props.wall_color.a <= 0.0"));
     }
 }
 #endif
+
+// 330 The wall takes the map's background; the depth pass draws it too, so it hides labels.
+TEST(TerrainCurtain, TheOpenGLWallTakesTheMapsBackground) {
+    using namespace shaders;
+    const std::string terrain(ShaderSource<BuiltIn::TerrainShader, gfx::Backend::Type::OpenGL>::fragment);
+    const std::string depth(ShaderSource<BuiltIn::TerrainDepthShader, gfx::Backend::Type::OpenGL>::vertex);
+    EXPECT_NE(std::string::npos, terrain.find("wall && v_wall.a <= 0.0"));
+    EXPECT_NE(std::string::npos, depth.find("u_wall_color.a <= 0.0 &&"));
+}

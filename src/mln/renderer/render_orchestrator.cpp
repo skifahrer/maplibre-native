@@ -373,6 +373,11 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     // source takes it, so they ask for what the mesh covers.
     if (terrainEnabled) {
         tileParameters.tileLodOrigin = RenderTerrain::meshTileCapOrigin(updateParameters->transformState);
+        // A still image is of one place, whatever was drawn before it.
+        if (updateParameters->mode == MapMode::Continuous) {
+            renderTerrain->holdDetailFrom(updateParameters->transformState);
+            tileParameters.heldEye = renderTerrain->getHeldEye();
+        }
     }
 
     util::TileCoverCache coverCache;
@@ -1087,6 +1092,9 @@ void RenderOrchestrator::reduceMemoryUse() {
         entry.second->reduceMemoryUse();
     }
     imageManager->reduceMemoryUse();
+    if (renderTerrain) {
+        renderTerrain->letDetailGo();
+    }
     observer->onInvalidate();
 }
 

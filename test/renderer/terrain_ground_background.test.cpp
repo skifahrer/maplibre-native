@@ -244,3 +244,57 @@ TEST(TerrainGround, GroundBelowSeaLevelIsDrawnToTheTopOfTheView) {
 TEST(TerrainGround, GroundBelowSeaLevelIsDrawnToTheTopOfAStillImage) {
     EXPECT_EQ(clearRowsOverTheBasin(MapMode::Static), 0u);
 }
+
+namespace {
+
+// Land 700 m high from half a kilometre north of the center on, and no ground (0) south of it.
+double landCutOffMeters(double, double y) {
+    const double latRad = center.latitude() * std::numbers::pi / 180.0;
+    const double centerY = 0.5 - std::log(std::tan(std::numbers::pi / 4.0 + latRad / 2.0)) / (2.0 * std::numbers::pi);
+    return (centerY - y) * 40075016.686 * std::cos(latRad) > 500.0 ? 700.0 : 0.0;
+}
+
+} // namespace
+
+// 330 Where the land ends nothing was drawn between its rim and the plane below, so the sky
+// stood in the ground as a blue patch. The wall there takes the style's background.
+TEST(TerrainGround, TheWallWhereTheLandEndsIsNoHoleToTheSky) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    fileSource->tileResponse = [&](const Resource& resource) {
+        Response res;
+        if (resource.url.find("/dem/") == std::string::npos) {
+            res.noContent = true;
+        } else {
+            res.data = std::make_shared<std::string>(demTile(tileOf(resource.url), landCutOffMeters));
+        }
+        return res;
+    };
+    HeadlessFrontend frontend({viewSize, viewSize}, 1);
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
+    std::string style = groundStyle;
+    const std::string exaggeration = "\"exaggeration\": 1.0";
+    style.replace(style.find(exaggeration), exaggeration.size(), exaggeration + ", \"plane\": 0");
+    map.getStyle().loadJSON(style);
+    map.jumpTo(CameraOptions().withCenter(center).withZoom(13.0).withPitch(60.0));
+
+    const PremultipliedImage image = settledFrame(loop, frontend);
+    ASSERT_TRUE(image.valid()) << "the frame did not settle";
+    size_t holes = 0;
+    size_t ground = 0;
+    for (uint32_t x = 0; x < viewSize; ++x) {
+        bool below = false;
+        for (uint32_t y = 0; y < viewSize; ++y) {
+            const uint8_t* px = image.data.get() + (y * viewSize + x) * 4;
+            below = below || px[3] == 255;
+            holes += below && px[3] < 255 ? 1 : 0;
+            ground += px[3] == 255 && std::abs(px[0] - background[0]) <= 2 ? 1 : 0;
+        }
+    }
+    std::printf("330: %zu see-through pixels in the ground, %zu of the background's color\n", holes, ground);
+    EXPECT_EQ(holes, 0u);
+    EXPECT_GT(ground, viewSize * viewSize / 2u);
+}
