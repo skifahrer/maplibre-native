@@ -252,6 +252,7 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
     // keeps the tiles nearest it; measured from the map centre, a steep pitch gives the ground at the
     // bottom of the screen the coarsest tiles of the cover.
     coverParams.tileLodOrigin = meshTileCapOrigin(state);
+    coverParams.heldEye = heldEye;
     double zoomShift = 0.0;
     if (updateParameters) {
         coverParams.tileLodMinRadius = updateParameters->tileLodMinRadius;
@@ -468,6 +469,7 @@ RenderTerrain::MeshCoverKey RenderTerrain::MeshCoverKey::of(const util::TileCove
             .size = {{static_cast<double>(state.getSize().width), static_cast<double>(state.getSize().height)}},
             .viewportMode = static_cast<int>(state.getViewportMode()),
             .lod = {{view.tileLodMinRadius, view.tileLodScale, view.tileLodPitchThreshold, zoomShift}},
+            .heldEye = view.heldEye,
             .lodMode = static_cast<int>(view.tileLodMode),
             .walkLimit = view.tileLimit};
 }
@@ -609,6 +611,12 @@ bool RenderTerrain::sightBlocked(const TransformState& state) const {
     // grazes the line would otherwise switch the cut on and off from one frame to the next.
     cutting = cutting ? highest > -kCutReleaseM : highest > 0.0;
     return cutting;
+}
+
+void RenderTerrain::holdDetailFrom(const TransformState& state) {
+    if (const auto eye = state.getFreeCameraOptions().position) {
+        heldEye = util::heldEye(heldEye, *eye);
+    }
 }
 
 std::array<double, 2> RenderTerrain::meshTileCapOrigin(const TransformState& state) {

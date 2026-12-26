@@ -160,6 +160,26 @@ uint8_t nearDetailLevels() noexcept {
     return 2;
 }
 
+std::array<double, 3> heldEye(const std::optional<std::array<double, 3>>& held,
+                              const std::array<double, 3>& eye) noexcept {
+    constexpr double kJumpMetres = 10 * kDetailHeldMetres;
+    if (!held) {
+        return eye;
+    }
+    // One Mercator unit is the equator's length times the cosine of the latitude.
+    const double metresPerUnit = util::M2PI * util::EARTH_RADIUS_M / std::cosh(M_PI * (1.0 - 2.0 * eye[1]));
+    const std::array<double, 3> back{{(*held)[0] - eye[0], (*held)[1] - eye[1], (*held)[2] - eye[2]}};
+    const double metres = std::hypot(back[0], back[1], back[2]) * metresPerUnit;
+    if (metres <= kDetailHeldMetres) {
+        return *held;
+    }
+    if (metres > kJumpMetres) {
+        return eye;
+    }
+    const double share = kDetailHeldMetres / metres;
+    return {{eye[0] + back[0] * share, eye[1] + back[1] * share, eye[2] + back[2] * share}};
+}
+
 int32_t coveringZoomLevel(double zoom, style::SourceType type, uint16_t size) noexcept {
     zoom += util::log2(util::tileSize_D / size);
     if (type == style::SourceType::Raster || type == style::SourceType::RasterDEM || type == style::SourceType::Video) {
@@ -179,7 +199,14 @@ double zoomFromTheEye(const TileCoverParameters& state, double zoom) {
     if (!eye) {
         return zoom;
     }
-    const double above = std::max(std::abs(eye->altitude - state.transformState.getCenterAltitude()), kLowestEyeMetres);
+    double above = std::abs(eye->altitude - state.transformState.getCenterAltitude());
+    if (state.heldEye) {
+        const double metresPerUnit = util::M2PI * util::EARTH_RADIUS_M *
+                                     std::cos(util::deg2rad(state.transformState.getLatLng().latitude()));
+        above = std::min(above,
+                         std::abs((*state.heldEye)[2] * metresPerUnit - state.transformState.getCenterAltitude()));
+    }
+    above = std::max(above, kLowestEyeMetres);
     const double metresPerPixel = Projection::getMetersPerPixelAtLatitude(state.transformState.getLatLng().latitude(),
                                                                           state.transformState.getZoom());
     const double toCentre = state.transformState.getCameraToCenterDistance() * metresPerPixel;
@@ -286,6 +313,8 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
                                           (std::cos(util::deg2rad(transform.getLatLng().latitude())) * util::M2PI *
                                            util::EARTH_RADIUS_M);
     const double distanceToCenterZ = std::abs(centerAltitudeMercator - cameraCoord[2] / numTiles);
+    const double heldToCenterZ = state.heldEye ? std::abs(centerAltitudeMercator - (*state.heldEye)[2])
+                                               : distanceToCenterZ;
     const double distanceToCenter2d = std::hypot(centerCoord[0] - cameraCoord[0], centerCoord[1] - cameraCoord[1]) /
                                       numTiles;
     const double distanceToCenter3d = std::hypot(distanceToCenter2d, distanceToCenterZ);
@@ -302,6 +331,8 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
     const std::optional<util::TileZoomFunction> tileZoom = adaptiveLod ? std::optional<util::TileZoomFunction>(
                                                                              util::rad2deg(transform.getFieldOfView()))
                                                                        : std::nullopt;
+    // One of its own, as each remembers the terms of one camera.
+    const auto heldZoom = adaptiveLod && state.detailFromTheEye && state.heldEye ? tileZoom : std::nullopt;
 
     // Elevation has to reach the frustum in the frustum's own z units. Renderable heights are in
     // meters, and Camera::getWorldToCamera converts them to pixels (pixelsPerMeter) *inside* the
@@ -367,7 +398,11 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
                                           1.0);
     const double metresToMercator = 1.0 / (std::cos(util::deg2rad(transform.getLatLng().latitude())) * util::M2PI *
                                            util::EARTH_RADIUS_M);
-    const auto zoomOnItsGround = [&](const Node& node, double distanceToTile2d) -> std::optional<double> {
+    const auto zoomOnItsGround = [&](const Node& node,
+                                     double distanceToTile2d,
+                                     double cameraZ,
+                                     double toCenterZ,
+                                     const util::TileZoomFunction& zoomOf) -> std::optional<double> {
         if (tippedLevel <= 0.0 || !state.elevationProvider) {
             return std::nullopt;
         }
@@ -375,7 +410,6 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
         if (!range) {
             return std::nullopt;
         }
-        const double cameraZ = cameraCoord[2] / numTiles;
         const double low = range->min * metresToMercator;
         const double high = range->max * metresToMercator;
         const double nearest = std::hypot(distanceToTile2d, std::max({low - cameraZ, cameraZ - high, 0.0}));
@@ -388,7 +422,7 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
         const double rise = (high - low) * std::exp2(node.zoom);
         const double facing = std::clamp(
             std::max(rise, std::sqrt(1.0 - std::pow(distanceToTile2d / farthest, 2.0))), 1e-6, 1.0);
-        return tileZoom->onItsGround(requestedCenterZoom, nearest, facing, distanceToCenter3d, distanceToCenterZ);
+        return zoomOf.onItsGround(requestedCenterZoom, nearest, facing, distanceToCenter3d, toCenterZ);
     };
 
     // Perform depth-first traversal on tile tree to find visible tiles
@@ -537,15 +571,29 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
             // below, rather than elevatedAABB.
             const vec3 camToTile = node.aabb.distanceXYZ(cameraCoord);
             const double distanceToTile2d = std::hypot(camToTile[0], camToTile[1]) / numTiles;
-            double tileZoomHere = (*tileZoom)(
-                requestedCenterZoom, distanceToTile2d, distanceToCenterZ, distanceToCenter3d);
-            // Only ever finer than the centre's plane gives, so no view loses detail to this.
-            if (const auto own = zoomOnItsGround(node, distanceToTile2d); own && *own > tileZoomHere) {
-                tileZoomHere += tippedLevel * (*own - tileZoomHere);
+            const auto zoomFrom =
+                [&](double distance2d, double cameraZ, double toCenterZ, const util::TileZoomFunction& zoomOf) {
+                    double zoom = zoomOf(requestedCenterZoom, distance2d, toCenterZ, distanceToCenter3d);
+                    // Only ever finer than the centre's plane gives, so no view loses detail to this.
+                    const auto own = zoomOnItsGround(node, distance2d, cameraZ, toCenterZ, zoomOf);
+                    if (own && *own > zoom) {
+                        zoom += tippedLevel * (*own - zoom);
+                    }
+                    return zoom;
+                };
+            double tileZoomHere = zoomFrom(distanceToTile2d, cameraCoord[2] / numTiles, distanceToCenterZ, *tileZoom);
+            // 328: ground drawn from nearer by a moment ago keeps the detail it had from there.
+            double heldDistance2d = std::numeric_limits<double>::infinity();
+            if (heldZoom) {
+                const vec3 heldToTile = node.aabb.distanceXYZ(vec3Scale(*state.heldEye, numTiles));
+                heldDistance2d = std::hypot(heldToTile[0], heldToTile[1]) / numTiles;
+                tileZoomHere = std::max(tileZoomHere,
+                                        zoomFrom(heldDistance2d, (*state.heldEye)[2], heldToCenterZ, *heldZoom));
             }
             const double rawZoom = tileZoomHere - std::log2(std::max(1.0, state.tileLodScale));
             const double desiredZoom = state.roundZoom ? std::round(rawZoom) : std::floor(rawZoom);
-            const uint8_t cap = distanceToTile2d < nearRadius ? maxZoom : std::min(maxZoom, z);
+            const uint8_t cap = std::min(distanceToTile2d, heldDistance2d) < nearRadius ? maxZoom
+                                                                                        : std::min(maxZoom, z);
             shouldSplitTile = node.zoom < std::clamp(desiredZoom, 0.0, static_cast<double>(cap));
         } else if (state.tileLodMode == TileLodMode::Distance) {
             const vec3 camToTileMercator = vec3Scale(node.aabb.distanceXYZ(cameraCoord), 1.0 / worldSize);
@@ -738,6 +786,7 @@ std::vector<OverscaledTileID> TileCoverCache::cover(const TileCoverParameters& s
                   state.coarserPastTheLimit,
                   state.elevationProvider,
                   state.tileLodOrigin,
+                  state.heldEye,
                   state.requestedCenterZoom};
     auto& made = covers[key];
     // 265: a deeper minzoom changes only tiles coarser than it, so a cover with none fits.

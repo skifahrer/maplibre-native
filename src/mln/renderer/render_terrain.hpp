@@ -127,6 +127,12 @@ public:
     /// The fog is full by then.
     double getCoverReachMetres() const { return coverReach.value(); }
 
+    /// 328 The camera of this frame, before its covers: the ground near it keeps its detail.
+    void holdDetailFrom(const TransformState& state);
+    /// 328 A memory warning: the detail is the camera's own again.
+    void letDetailGo() { heldEye.reset(); }
+    const std::optional<std::array<double, 3>>& getHeldEye() const { return heldEye; }
+
     /// Every input of the view's cover before its trims: a still camera over DEM that has
     /// stopped arriving gets the same cover, so it is not worked out again on each frame.
     struct MeshCoverKey {
@@ -142,6 +148,7 @@ public:
         std::array<double, 2> size{};
         int viewportMode = 0;
         std::array<double, 4> lod{};
+        std::optional<std::array<double, 3>> heldEye;
         int lodMode = 0;
         size_t walkLimit = 0;
         bool operator==(const MeshCoverKey&) const = default;
@@ -579,6 +586,7 @@ private:
 
     /// computeMeshCover's last answer for getCoverReachMetres.
     mutable CoverReach coverReach;
+    std::optional<std::array<double, 3>> heldEye;
 
     mutable std::optional<std::pair<MeshCoverKey, std::set<UnwrappedTileID>>> meshCoverMemo;
     /// sightBlocked's last answer, which it holds until the ground is kCutReleaseM below the line.

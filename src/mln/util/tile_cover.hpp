@@ -84,6 +84,9 @@ struct TileCoverParameters {
     /// Adaptive only: the finest level follows the camera and not the centre, which leaves for the
     /// horizon as a view over terrain is tipped.
     bool detailFromTheEye = false;
+    /// With `detailFromTheEye`: where the camera was a while ago (heldEye()), as a normalized Mercator
+    /// position. The ground takes the finer detail of the two places.
+    std::optional<std::array<double, 3>> heldEye = std::nullopt;
     /// Optional; when null the cover is computed against the flat ground plane, as
     /// it was before terrain support.
     const TileElevationProvider* elevationProvider = nullptr;
@@ -108,6 +111,14 @@ int32_t coveringZoomLevel(double z, style::SourceType type, uint16_t tileSize) n
 /// The levels an adaptive cover's near field may go past the view's zoom: the slope just ahead of
 /// a tilted camera is magnified on screen, and drawn from tiles at the view's zoom it blurs.
 uint8_t nearDetailLevels() noexcept;
+
+/// How far the camera leaves before the ground it was at may lose detail, in metres.
+constexpr double kDetailHeldMetres = 1000.0;
+
+/// `held` pulled along so that it is never over `kDetailHeldMetres` from `eye`; `eye` itself where
+/// there was none or the camera jumped. Normalized Mercator positions.
+std::array<double, 3> heldEye(const std::optional<std::array<double, 3>>& held,
+                              const std::array<double, 3>& eye) noexcept;
 
 std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
                                         uint8_t z,
@@ -165,6 +176,7 @@ private:
                            bool,
                            const TileElevationProvider*,
                            std::optional<std::array<double, 2>>,
+                           std::optional<std::array<double, 3>>,
                            std::optional<double>>;
     std::map<Key, std::vector<Cover>> covers;
 };

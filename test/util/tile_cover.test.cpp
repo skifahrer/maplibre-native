@@ -1087,6 +1087,62 @@ TEST(TileCover, TippingTheViewKeepsTheDetailOfTheGroundAhead) {
 }
 
 namespace {
+// The zoom a kilometre past the foot of a mountain, after the camera backed away `steps` from it.
+int zoomAfterBackingAway(const std::vector<double>& steps, bool holds) {
+    const double foot = 49.19;
+    const double metresAbove = 683.0;
+    const double tilt = util::deg2rad(75.0);
+    const Relief ground(1400.0);
+    std::optional<std::array<double, 3>> held;
+    int found = -1;
+    for (const double back : steps) {
+        const LatLng centre{foot + (metresAbove * std::tan(tilt) - back) / 111320.0, 20.21};
+        Transform transform;
+        transform.resize({428, 926});
+        transform.setMaxPitch(89.0);
+        transform.jumpTo(CameraOptions().withCenter(centre).withZoom(14.72).withPitch(75.0));
+        held = util::heldEye(held, *transform.getState().getFreeCameraOptions().position);
+        util::TileCoverParameters params{transform.getState()};
+        params.tileLodMode = TileLodMode::Adaptive;
+        params.elevationProvider = &ground;
+        params.detailFromTheEye = true;
+        params.requestedCenterZoom = 14.72;
+        if (holds) {
+            params.heldEye = held;
+        }
+        const auto tiles = util::tileCover(params, 15, Range<uint8_t>{0, 18});
+        EXPECT_LE(tiles.size(), 40u) << back << " m back";
+        found = zoomAhead(tiles, LatLng{foot, 20.21}, 1000.0);
+    }
+    return found;
+}
+} // namespace
+
+// 328 A mountain once drawn sharp was drawn coarser with every few steps back from it.
+TEST(TileCover, TheGroundKeepsItsDetailUntilTheCameraIsAKilometreAway) {
+    const int near = zoomAfterBackingAway({0}, true);
+    EXPECT_LT(zoomAfterBackingAway({0, 400, 900}, false), near);
+    EXPECT_EQ(zoomAfterBackingAway({0, 400, 900}, true), near);
+    EXPECT_LT(zoomAfterBackingAway({0, 400, 900, 1500, 2500}, true), near);
+}
+
+// 328 The place held follows a kilometre behind, and a jump leaves nothing behind.
+TEST(TileCover, TheHeldEyeFollowsAKilometreBehind) {
+    const std::array<double, 3> eye{{0.5, 0.5, 0.0}};
+    const auto metresFrom = [&](const std::array<double, 3>& at) {
+        return std::hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]) * util::M2PI * util::EARTH_RADIUS_M;
+    };
+    const auto away = [&](double metres) {
+        return std::array<double, 3>{{0.5 + metres / (util::M2PI * util::EARTH_RADIUS_M), 0.5, 0.0}};
+    };
+    EXPECT_EQ(util::heldEye(std::nullopt, eye), eye);
+    EXPECT_EQ(util::heldEye(eye, eye), eye);
+    EXPECT_EQ(util::heldEye(away(999.0), eye), away(999.0));
+    EXPECT_NEAR(metresFrom(util::heldEye(away(3000.0), eye)), 1000.0, 0.01);
+    EXPECT_EQ(util::heldEye(away(20000.0), eye), eye);
+}
+
+namespace {
 class HighGround : public util::TileElevationProvider {
 public:
     std::optional<Range<double>> getTileElevationRange(const CanonicalTileID&) const override {

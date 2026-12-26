@@ -60,6 +60,8 @@ public:
     /// Where the distance-based level of detail measures from (normalized web-mercator), in place
     /// of the map centre; see util::TileCoverParameters::tileLodOrigin.
     std::optional<std::array<double, 2>> tileLodOrigin = std::nullopt;
+    /// Over terrain, where the camera was a while ago; see util::TileCoverParameters::heldEye.
+    std::optional<std::array<double, 3>> heldEye = std::nullopt;
 
     /// This frame's covers, shared across sources; null computes each source's own.
     util::TileCoverCache* coverCache = nullptr;
