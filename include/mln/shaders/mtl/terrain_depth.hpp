@@ -52,7 +52,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float elevation = get_ground_elevation(pos, demTexture, drawable.dem_coords, props.unpack,
                                                  dem_size, props.exaggeration, props.no_ground, ground);
     const bool skirt = vertx.pos.z == 1;
-    const bool edge_tile = skirt && !ground_throughout(demTexture, drawable.dem_coords, dem_size,
+    // 326: a model with no plane has no edge, and its deep curtain covers a tile still loading
+    const bool edge_tile = skirt && props.no_ground > -1.0e8 && !ground_throughout(demTexture, drawable.dem_coords, dem_size,
                                                        props.unpack, props.no_ground);
     const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) || (edge_tile && ground < 0.001));
     if (to_table) {

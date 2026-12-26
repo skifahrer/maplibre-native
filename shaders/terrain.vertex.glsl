@@ -38,7 +38,8 @@ void main() {
     // curtain that hides the cracks between neighbouring tiles at different zoom
     // levels (maplibre-gl-js u_ele_delta).
     bool skirt = a_pos.z == 1.0;
-    bool edge_tile = skirt && !ground_throughout(u_dem, u_dem_tile_coords, dem_size, u_unpack, u_no_ground);
+    // 326: a model with no plane has no edge, and its deep curtain covers a tile still loading
+    bool edge_tile = skirt && u_no_ground > -1.0e8 && !ground_throughout(u_dem, u_dem_tile_coords, dem_size, u_unpack, u_no_ground);
     // 326: in an edge tile, ground keeps a short lip over the cracks: a deep one is the wall
     bool to_table = skirt && (faces_no_ground(pos, u_dem_tile_coords.w) || (edge_tile && ground < 0.001));
     float ele_delta = skirt ? curtain_depth(v_elevation, to_table, lip_or(u_elevation_offset, edge_tile)) : 0.0;

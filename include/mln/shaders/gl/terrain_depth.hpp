@@ -66,7 +66,8 @@ void main() {
                                           u_unpack, dem_size, u_exaggeration, u_no_ground, ground);
 
     bool skirt = a_pos.z == 1.0;
-    bool edge_tile = skirt && !ground_throughout_array(u_dem_array, dem_layer, dem_coords, dem_size,
+    // 326: a model with no plane has no edge, and its deep curtain covers a tile still loading
+    bool edge_tile = skirt && u_no_ground > -1.0e8 && !ground_throughout_array(u_dem_array, dem_layer, dem_coords, dem_size,
                                                        u_unpack, u_no_ground);
     bool to_table = skirt && (faces_no_ground(pos, dem_coords.w) || (edge_tile && ground < 0.001));
     float ele_delta = skirt ? curtain_depth(elevation, to_table, lip_or(u_elevation_offset, edge_tile)) : 0.0;
