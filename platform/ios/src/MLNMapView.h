@@ -653,16 +653,14 @@ MLN_EXPORT
 @property (nonatomic, assign) CLLocationDistance fogEndDistance;
 
 /**
- The color of the clay face 3D terrain shows where it stands past its height model,
- or `nil` for the built-in light clay. Match it to a dark style so the face is not bright.
+ Unused since no clay face is drawn: 3D terrain ends where its height model does.
 
  This property is experimental and subject to change.
  */
 @property (nonatomic, nullable) UIColor *clayColor;
 
 /**
- One color for all terrain past its height model, its clay face and the ground below,
- or `nil` (the default) for the clay and the map.
+ One color for the ground past 3D terrain's height model, or `nil` (the default) for the map.
 
  This property is experimental and subject to change.
  */
