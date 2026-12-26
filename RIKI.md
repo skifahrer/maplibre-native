@@ -235,6 +235,7 @@ The same shared code is built for Android.
 | 68 | A backfilled hillshade border is not rebuilt (superseded by #196) | C |
 | 67 | A point on screen meets the terrain under the centre | C |
 | 61 | No lighter hillshade line along a tile edge | C |
+| 328 | Tipping the view keeps the ground's detail: its finest level follows the camera, not the centre | C |
 | 324 | Ground ending in no-data ends level, so land cut off a height tile has no wall | C |
 | 320 | Level ground takes no hillshade (128 of 255 is no slope) | C, M, V |
 | 42 | A still map no longer flips meshes at the model's edge | C |

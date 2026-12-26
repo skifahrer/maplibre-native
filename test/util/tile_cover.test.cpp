@@ -1053,6 +1053,36 @@ TEST(TileCover, LookingDownASlopeDrawsAsFlatGroundDoes) {
     EXPECT_EQ(zoomPastTheCentre(60.0, Relief(800.0)), onFlatGround);
 }
 
+// 328 The camera stood still and only its tilt rose: the centre met the ground kilometres away, the
+// zoom fell with it, and the mountain a kilometre ahead went from z16 to z12, a blur.
+TEST(TileCover, TippingTheViewKeepsTheDetailOfTheGroundAhead) {
+    const LatLng eye{49.19, 20.21};
+    const double metresAbove = 683.0;
+    const Relief ground(1400.0);
+    for (const uint8_t nearDetail : {uint8_t{0}, util::nearDetailLevels()}) {
+        for (const double pitch : {54.0, 60.0, 66.0, 72.0, 76.0, 79.0, 82.0, 85.0, 88.0}) {
+            const double tilt = util::deg2rad(pitch);
+            const double zoom = 15.9 - std::log2(std::cos(util::deg2rad(54.0)) / std::cos(tilt));
+            const LatLng centre{eye.latitude() + metresAbove * std::tan(tilt) / 111320.0, eye.longitude()};
+            Transform transform;
+            transform.resize({428, 926});
+            transform.setMaxPitch(89.0);
+            transform.jumpTo(CameraOptions().withCenter(centre).withZoom(zoom).withPitch(pitch));
+            ASSERT_NEAR(transform.getState().getFreeCameraOptions().getLocation()->location.latitude(), 49.19, 0.001);
+
+            util::TileCoverParameters params{transform.getState()};
+            params.tileLodMode = TileLodMode::Adaptive;
+            params.elevationProvider = &ground;
+            params.nearDetail = nearDetail;
+            params.requestedCenterZoom = zoom;
+            const auto tiles = util::tileCover(params, static_cast<uint8_t>(std::round(zoom)), Range<uint8_t>{0, 18});
+            EXPECT_EQ(zoomAhead(tiles, eye, 1000.0), 16) << "tilt " << pitch << " near " << int{nearDetail};
+            EXPECT_GE(zoomAhead(tiles, eye, 1500.0), 15) << "tilt " << pitch << " near " << int{nearDetail};
+            EXPECT_LE(tiles.size(), 30u) << "tilt " << pitch;
+        }
+    }
+}
+
 namespace {
 class HighGround : public util::TileElevationProvider {
 public:

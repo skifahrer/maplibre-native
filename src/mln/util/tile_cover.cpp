@@ -169,6 +169,25 @@ int32_t coveringZoomLevel(double zoom, style::SourceType type, uint16_t size) no
     }
 }
 
+namespace {
+
+// The view's zoom as it would be with the centre no farther than at 60 degrees: tipping on moves
+// the centre kilometres away and drops the zoom, though the camera has not left the ground it shows.
+double zoomFromTheEye(const TileCoverParameters& state, double zoom) {
+    constexpr double kLowestEyeMetres = 250.0;
+    const auto eye = state.transformState.getFreeCameraOptions().getLocation();
+    if (!eye) {
+        return zoom;
+    }
+    const double above = std::max(std::abs(eye->altitude - state.transformState.getCenterAltitude()), kLowestEyeMetres);
+    const double metresPerPixel = Projection::getMetersPerPixelAtLatitude(state.transformState.getLatLng().latitude(),
+                                                                          state.transformState.getZoom());
+    const double toCentre = state.transformState.getCameraToCenterDistance() * metresPerPixel;
+    return zoom + std::max(0.0, std::log2(toCentre / (2.0 * above)));
+}
+
+} // namespace
+
 Range<uint8_t> coverZooms(const TileCoverParameters& state, uint8_t z, Range<uint8_t> zoomRange) {
     const bool adaptiveLod = state.tileLodMode == TileLodMode::Adaptive;
     // GL JS puts the Mercator cover on the variable-zoom function whenever terrain is
@@ -178,7 +197,11 @@ Range<uint8_t> coverZooms(const TileCoverParameters& state, uint8_t z, Range<uin
     // Adaptive goes no finer than the zoom the view asks for: under a steep pitch gl-js's
     // function sends the ground at the camera to the source's max zoom, and a few hundred such
     // tiles cost more than a tile budget allows.
-    const uint8_t adaptiveMax = std::min<uint8_t>(zoomRange.max, static_cast<uint8_t>(z + state.nearDetail));
+    const double fromTheEye = adaptiveLod && state.elevationProvider
+                                  ? std::round(zoomFromTheEye(state, state.requestedCenterZoom.value_or(z)))
+                                  : z;
+    const uint8_t adaptiveMax = std::min<uint8_t>(
+        zoomRange.max, static_cast<uint8_t>(std::max<double>(z + state.nearDetail, fromTheEye)));
     const uint8_t maxZoom = (variableZoomMode && allowVariableZoom) ? (adaptiveLod ? adaptiveMax : zoomRange.max) : z;
     return {allowVariableZoom ? zoomRange.min : z, maxZoom};
 }
