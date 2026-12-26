@@ -2428,6 +2428,7 @@ void RenderTerrain::updateInstancedDepthUBO(PaintParameters& parameters) {
     // Shared evaluated props (unpack / exaggeration / skirt offset), same as the tweaker.
     const auto zoom = std::max(parameters.state.getZoom(), 0.0);
     const float elevationOffset = static_cast<float>(util::M2PI * util::EARTH_RADIUS_M / std::pow(2.0, zoom) / 5.0);
+    const Color& wall = parameters.drapeBackground;
     const shaders::TerrainEvaluatedPropsUBO propsUBO = {.unpack = getDEMUnpackVector(),
                                                         .exaggeration = getExaggeration(),
                                                         .elevation_offset = elevationOffset,
@@ -2438,7 +2439,7 @@ void RenderTerrain::updateInstancedDepthUBO(PaintParameters& parameters) {
                                                         .fog_end = 0.0f,
                                                         .cut_depth = 0.0f,
                                                         .cut_ndc_y = 0.0f,
-                                                        .clay_color = {0.0f, 0.0f, 0.0f, 0.0f},
+                                                        .wall_color = {wall.r, wall.g, wall.b, wall.a},
                                                         .past_model_color = {0.0f, 0.0f, 0.0f, 0.0f}};
 
     depthLg->visitDrawables([&](gfx::Drawable& drawable) {

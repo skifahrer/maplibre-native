@@ -11,6 +11,7 @@ struct ShaderSource<BuiltIn::TerrainShader, gfx::Backend::Type::OpenGL> {
     static constexpr const char* vertex = R"(out vec2 v_uv;
 out float v_elevation;
 out float v_none; // 1 at a vertex with no ground under it at all
+out vec4 v_wall;
 
 layout (std140) uniform TerrainDrawableUBO {
     highp mat4 u_matrix;
@@ -22,7 +23,10 @@ layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp float u_exaggeration;
     highp float u_elevation_offset;
     highp float u_no_ground; // the DEM's height where it has no ground
-    lowp float props_pad2;
+    highp float u_cut_ndc_x;
+    highp vec4 u_fog_color;
+    highp vec4 u_fog_range;
+    highp vec4 u_wall_color; // where ground ends; alpha 0 = left undrawn
 };
 
 layout (location = 0) in vec4 a_pos; // xy = tile position, z = skirt flag (1 = skirt vertex)
@@ -54,23 +58,29 @@ void main() {
     bool to_table = skirt && (faces_no_ground(pos, u_dem_tile_coords.w) || (edge_tile && ground < 0.001));
     float ele_delta = skirt ? curtain_depth(v_elevation, to_table, lip_or(u_elevation_offset, edge_tile)) : 0.0;
     v_none = to_table || ground < 0.001 ? 1.0 : 0.0;
+    v_wall = u_wall_color;
     gl_Position = u_matrix * vec4(pos.x, pos.y, v_elevation - ele_delta, 1.0);
 }
 )";
     static constexpr const char* fragment = R"(in vec2 v_uv;
 in float v_elevation;
 in float v_none;
+in vec4 v_wall;
 
 uniform sampler2D u_map;
 
 void main() {
-    // 326: no triangle reaches from ground to none, so a range ends without a wall
-    if (v_none > 0.001 && v_none < 0.999) {
+    // 330: where the ground ends its wall is the map's own background, as the plane past it
+    bool wall = v_none > 0.001 && v_none < 0.999;
+    if (wall && v_wall.a <= 0.0) {
         discard;
     }
     // Sample the map texture (render-to-texture output) for the surface color
     // Note: Y-coordinate is flipped (1.0 - y) to match OpenGL convention
     fragColor = texture(u_map, vec2(v_uv.x, 1.0 - v_uv.y));
+    if (wall) {
+        fragColor = vec4(v_wall.rgb / max(v_wall.a, 0.001), 1.0);
+    }
 
 #if defined(OVERDRAW_INSPECTOR)
     fragColor = vec4(1.0);

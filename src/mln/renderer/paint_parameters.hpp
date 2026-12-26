@@ -119,6 +119,8 @@ public:
     /// Hash of the solid background color, which is the clear color of every drape target and so
     /// part of what each bakes.
     std::size_t drapeBackgroundHash = 0;
+    /// The style's plain background, which every drape starts from; transparent without one.
+    Color drapeBackground;
 
     RenderPass pass = RenderPass::Opaque;
     MapMode mapMode;
