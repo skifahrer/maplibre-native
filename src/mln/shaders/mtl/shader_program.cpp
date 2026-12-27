@@ -234,16 +234,11 @@ MTLRenderPipelineStatePtr ShaderProgram::getRenderPipelineState(const gfx::Rende
     return rps;
 }
 
-namespace {
-// Long enough for a cache hit to draw in the same frame, short enough not to hold it.
-constexpr std::chrono::microseconds compileWait{4000};
-} // namespace
-
 const ShaderFunctions* ShaderProgram::awaitFunctions() const {
     if (!backend.compilesShadersAsynchronously()) {
         return &functions->wait();
     }
-    if (const auto* done = functions->waitFor(compileWait)) {
+    if (const auto* done = functions->waitFor(backend.getCompileWait())) {
         return done;
     }
     backend.getContext().noteDrawWaitingOnCompile();
@@ -252,7 +247,7 @@ const ShaderFunctions* ShaderProgram::awaitFunctions() const {
 
 MTLRenderPipelineStatePtr ShaderProgram::awaitPipelineState(std::size_t cacheKey) const {
     const auto pending = pendingPipelineStates.at(cacheKey);
-    const auto* state = pending->waitFor(compileWait);
+    const auto* state = pending->waitFor(backend.getCompileWait());
     if (!state) {
         backend.getContext().noteDrawWaitingOnCompile();
         return {};

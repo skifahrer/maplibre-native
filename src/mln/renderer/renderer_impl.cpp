@@ -731,11 +731,13 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         // maximum slope (the prepare pass encodes flat as 0.5, not 0), shading the
         // whole tile solid. Draw the producers first, then the drapes that sample
         // them.
+        const auto waitedBefore = context.getDrawsWaitedOnCompile();
         orchestrator.visitRenderTargets([&](RenderTarget& renderTarget) {
             if (!renderTarget.getDrapeTileID()) {
                 renderTarget.render(orchestrator, renderTree, parameters);
             }
         });
+        const bool producerWaited = context.getDrawsWaitedOnCompile() != waitedBefore;
         // Drape render budget: cap how many drape targets actually re-render per frame. A
         // burst of dirty targets (tilt/pan changing coverage) otherwise stalls one frame for
         // tens of ms each; instead render up to the budget and defer the rest (they keep their
@@ -757,11 +759,17 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                 orchestrator, renderTree, parameters, /*canRerender=*/drapeBudget > 0);
             if (res == RenderTarget::RenderResult::Rendered) {
                 --drapeBudget;
+                // it sampled a texture its producer has yet to draw
+                if (producerWaited) {
+                    drapes[turn]->paintAgain();
+                }
             } else if (res == RenderTarget::RenderResult::Deferred) {
                 drapeWorkDeferred = true;
                 ++context.renderingStats().numDrapeTargetsDeferred;
             }
         }
+        // painted again next frame, so the draped layers' tweakers run then too
+        drapeWorkDeferred = drapeWorkDeferred || context.getDrawsWaitedOnCompile() != waitedBefore;
     };
 
     const auto commonClearPass = [&] {
