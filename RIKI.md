@@ -122,6 +122,7 @@ Code: **C** shared C++ (`src/mln`, `include/mln`), **M** Metal, **G** OpenGL, **
 |---|---|---|---|
 | 6, 113 | Terrain fog, held still as tiles come and go | C, M, A | GLSL and Vulkan fog, a setter |
 | 326 | Where the model ends no triangle is drawn, so a range ends without a wall (it was 25 and 143's clay face, on OpenGL and Vulkan the map's picture) | C, M, G, V | |
+| 330 | Where the model ends its wall is drawn in the style's plain background and hides the labels behind it; without one it stays undrawn, as in 326 | C, M, G, V | |
 | 29 | A settable clay colour | C, M, A | shaders, a setter |
 | 155 | One colour past the height model | C, M, A | shaders, a setter |
 | 91 | Buildings hide the symbols behind them | C, M | symbol depth |
@@ -235,6 +236,7 @@ The same shared code is built for Android.
 | 68 | A backfilled hillshade border is not rebuilt (superseded by #196) | C |
 | 67 | A point on screen meets the terrain under the centre | C |
 | 61 | No lighter hillshade line along a tile edge | C |
+| 328 | The ground keeps its detail as the view tips, and until the camera is a kilometre away | C |
 | 324 | Ground ending in no-data ends level, so land cut off a height tile has no wall | C |
 | 320 | Level ground takes no hillshade (128 of 255 is no slope) | C, M, V |
 | 327 | A pan started on the edge of a cut-out range keeps the height it picked, so the map holds still under the finger | C |

@@ -163,12 +163,6 @@ inline bool past_model(float none, float4 past_model_color) {
     return past_model_color.a > 0.0 && none > 0.001;
 }
 
-// Clay grey, or the map's own (premultiplied), darker toward the table it stands on
-inline float4 clay_color(float elevation, float4 chosen) {
-    const float3 clay = chosen.a > 0.0 ? chosen.rgb / chosen.a : float3(0.58, 0.56, 0.53);
-    return float4(clay * mix(0.62, 1.0, saturate(elevation / 1500.0)), 1.0);
-}
-
 // Whether `pos` lies on an edge the DEM size's fraction flags as having no ground past it
 // (terrain::withCurtainlessEdges)
 inline bool faces_no_ground(float2 pos, float dem_size_and_edges) {

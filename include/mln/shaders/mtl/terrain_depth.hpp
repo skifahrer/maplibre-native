@@ -76,7 +76,8 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
                             device const TerrainEvaluatedPropsUBO& props [[buffer(idTerrainEvaluatedPropsUBO)]]) {
     // The cutaway of the terrain shader, so labels behind the cut mountain show
     // 326: what the terrain shader leaves undrawn hides no label either
-    if (cut_away(props, in.clip_xyw, in.distance, in.skirt) || on_clay_face(in.none)) {
+    if (cut_away(props, in.clip_xyw, in.distance, in.skirt) ||
+        (on_clay_face(in.none) && props.wall_color.a <= 0.0)) {
         discard_fragment();
     }
     // The camera distance / 2^24 as four base-256 digits, each k / 255 so the unorm8 target

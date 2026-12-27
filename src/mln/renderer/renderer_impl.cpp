@@ -537,6 +537,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             }
             util::hash_combine(signature, backgroundHash);
             parameters.drapeBackgroundHash = backgroundHash;
+            parameters.drapeBackground = background;
             parameters.drapedContentSignature = signature;
             // Also treat the content as changed on the frame the drape cover reappears (fresh
             // targets after terrain was off / had an empty cover): the draped drawables still

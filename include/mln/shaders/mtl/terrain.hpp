@@ -43,7 +43,7 @@ struct alignas(16) TerrainEvaluatedPropsUBO {
     /* 52 */ float fog_end;
     /* 56 */ float cut_depth;
     /* 60 */ float cut_ndc_y;
-    /* 64 */ float4 clay_color;
+    /* 64 */ float4 wall_color; // where ground ends; alpha 0 = left undrawn
     /* 80 */ float4 past_model_color;
     /* 96 */
 };
@@ -155,14 +155,16 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     if (cut_away(props, in.clip_xyw, in.depth, in.skirt)) {
         discard_fragment();
     }
-    // 326: no triangle reaches from ground to none, so a range ends without a wall
-    if (on_clay_face(in.none)) {
+    // 330: where the ground ends its wall is the map's own background, as the plane past it
+    const bool wall = on_clay_face(in.none);
+    if (wall && props.wall_color.a <= 0.0) {
         discard_fragment();
     }
     if (past_model(in.none, props.past_model_color)) {
         return half4(float4(props.past_model_color.rgb / props.past_model_color.a, 1.0));
     }
-    float4 color = mapTexture.sample(mapSampler, float2(in.uv.x, in.uv.y));
+    float4 color = wall ? float4(props.wall_color.rgb / max(props.wall_color.a, 0.001), 1.0)
+                        : mapTexture.sample(mapSampler, float2(in.uv.x, in.uv.y));
 
     // Fog: from fog_start to fog_end the surface fades into the fog colour, straight (not
     // premultiplied) and opaque, by as much as the colour's alpha.

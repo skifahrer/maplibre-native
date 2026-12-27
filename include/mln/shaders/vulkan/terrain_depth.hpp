@@ -40,7 +40,10 @@ layout(set = LAYER_SET_INDEX, binding = idTerrainEvaluatedPropsUBO) uniform Terr
     float exaggeration;
     float elevation_offset;
     float no_ground;
-    float pad2;
+    float cut_ndc_x;
+    vec4 fog_color;
+    vec4 fog_range;
+    vec4 wall_color; // where ground ends; alpha 0 = left undrawn
 } props;
 
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 0) uniform sampler2D dem_sampler;
@@ -67,7 +70,8 @@ void main() {
                                                        props.unpack, props.no_ground);
     const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) || (edge_tile && ground < 0.001));
     const float ele_delta = skirt ? curtain_depth(elevation, to_table, lip_or(props.elevation_offset, edge_tile)) : 0.0;
-    frag_none = to_table || ground < 0.001 ? 1.0 : 0.0;
+    // 330: a wall the terrain shader draws hides the labels behind it
+    frag_none = props.wall_color.a <= 0.0 && (to_table || ground < 0.001) ? 1.0 : 0.0;
     gl_Position = drawable.matrix * vec4(pos.x, pos.y, elevation - ele_delta, 1.0);
     // Must match the transform the symbol pass applies, so the depth texture
     // and the symbols it occludes share one clip space

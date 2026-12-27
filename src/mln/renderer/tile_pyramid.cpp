@@ -121,6 +121,8 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         .tileLodMode = parameters.tileLodMode,
         .roundZoom = type == SourceType::Raster || type == SourceType::Video,
         .nearDetail = type == SourceType::RasterDEM ? uint8_t{0} : util::nearDetailLevels(),
+        .detailFromTheEye = parameters.elevationProvider != nullptr,
+        .heldEye = parameters.heldEye,
         .elevationProvider = parameters.elevationProvider,
         .tileLodOrigin = parameters.tileLodOrigin,
         .requestedCenterZoom = zoom + util::log2(util::tileSize_D / tileSize)};

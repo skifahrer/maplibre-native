@@ -45,7 +45,10 @@ layout(set = LAYER_SET_INDEX, binding = idTerrainEvaluatedPropsUBO) uniform Terr
     float exaggeration;
     float elevation_offset;
     float no_ground;
-    float pad2;
+    float cut_ndc_x;
+    vec4 fog_color;
+    vec4 fog_range;
+    vec4 wall_color; // where ground ends; alpha 0 = left undrawn
 } props;
 
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 0) uniform sampler2D dem_sampler;
@@ -53,6 +56,7 @@ layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 0) uniform sampler2D dem_sample
 layout(location = 0) out vec2 frag_uv;
 layout(location = 1) out float frag_elevation;
 layout(location = 2) out float frag_none;
+layout(location = 3) out vec4 frag_wall;
 
 void main() {
     const TerrainDrawableUBO drawable = drawableVector.drawable_ubo[constant.ubo_index];
@@ -81,6 +85,7 @@ void main() {
     const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) || (edge_tile && ground < 0.001));
     const float ele_delta = skirt ? curtain_depth(frag_elevation, to_table, lip_or(props.elevation_offset, edge_tile)) : 0.0;
     frag_none = to_table || ground < 0.001 ? 1.0 : 0.0;
+    frag_wall = props.wall_color;
     gl_Position = drawable.matrix * vec4(pos.x, pos.y, frag_elevation - ele_delta, 1.0);
     applySurfaceTransform();
 }
@@ -91,18 +96,23 @@ void main() {
 layout(location = 0) in vec2 frag_uv;
 layout(location = 1) in float frag_elevation;
 layout(location = 2) in float frag_none;
+layout(location = 3) in vec4 frag_wall;
 layout(location = 0) out vec4 out_color;
 
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 1) uniform sampler2D map_sampler;
 
 void main() {
-    // 326: no triangle reaches from ground to none, so a range ends without a wall
-    if (frag_none > 0.001 && frag_none < 0.999) {
+    // 330: where the ground ends its wall is the map's own background, as the plane past it
+    const bool wall = frag_none > 0.001 && frag_none < 0.999;
+    if (wall && frag_wall.a <= 0.0) {
         discard;
     }
     // Sample the map texture (render-to-texture output) for the surface color
     // Note: Y-coordinate is flipped (1.0 - y) to match OpenGL convention
     out_color = texture(map_sampler, vec2(frag_uv.x, 1.0 - frag_uv.y));
+    if (wall) {
+        out_color = vec4(frag_wall.rgb / max(frag_wall.a, 0.001), 1.0);
+    }
 
 #if defined(OVERDRAW_INSPECTOR)
     out_color = vec4(1.0);

@@ -973,6 +973,8 @@ TEST(TileCover, CacheSharesOnlyTheSameCover) {
     EXPECT_EQ(util::tileCover(params, 12, zoomRange), cache.cover(params, 12, zoomRange));
     params.nearDetail = 0;
     EXPECT_EQ(util::tileCover(params, 12, zoomRange), cache.cover(params, 12, zoomRange));
+    params.detailFromTheEye = true;
+    EXPECT_EQ(util::tileCover(params, 12, zoomRange), cache.cover(params, 12, zoomRange));
 }
 
 // 124 At z12 tipped 79 degrees the camera stands kilometres back, so the slope
@@ -1051,6 +1053,124 @@ TEST(TileCover, LookingDownASlopeDrawsAsFlatGroundDoes) {
     const int onFlatGround = zoomPastTheCentre(60.0, Relief(0.0));
     ASSERT_GE(onFlatGround, 0);
     EXPECT_EQ(zoomPastTheCentre(60.0, Relief(800.0)), onFlatGround);
+}
+
+// 328 The camera stood still and only its tilt rose: the centre met the ground kilometres away, the
+// zoom fell with it, and the mountain a kilometre ahead went from z16 to z12, a blur.
+TEST(TileCover, TippingTheViewKeepsTheDetailOfTheGroundAhead) {
+    const LatLng eye{49.19, 20.21};
+    const double metresAbove = 683.0;
+    const Relief ground(1400.0);
+    for (const uint8_t nearDetail : {uint8_t{0}, util::nearDetailLevels()}) {
+        for (const double pitch : {54.0, 60.0, 66.0, 72.0, 76.0, 79.0, 82.0, 85.0, 88.0}) {
+            const double tilt = util::deg2rad(pitch);
+            const double zoom = 15.9 - std::log2(std::cos(util::deg2rad(54.0)) / std::cos(tilt));
+            const LatLng centre{eye.latitude() + metresAbove * std::tan(tilt) / 111320.0, eye.longitude()};
+            Transform transform;
+            transform.resize({428, 926});
+            transform.setMaxPitch(89.0);
+            transform.jumpTo(CameraOptions().withCenter(centre).withZoom(zoom).withPitch(pitch));
+            ASSERT_NEAR(transform.getState().getFreeCameraOptions().getLocation()->location.latitude(), 49.19, 0.001);
+
+            util::TileCoverParameters params{transform.getState()};
+            params.tileLodMode = TileLodMode::Adaptive;
+            params.elevationProvider = &ground;
+            params.nearDetail = nearDetail;
+            params.detailFromTheEye = true;
+            params.requestedCenterZoom = zoom;
+            const auto tiles = util::tileCover(params, static_cast<uint8_t>(std::round(zoom)), Range<uint8_t>{0, 18});
+            EXPECT_EQ(zoomAhead(tiles, eye, 1000.0), 16) << "tilt " << pitch << " near " << int{nearDetail};
+            EXPECT_GE(zoomAhead(tiles, eye, 1500.0), 15) << "tilt " << pitch << " near " << int{nearDetail};
+            EXPECT_LE(tiles.size(), 30u) << "tilt " << pitch;
+        }
+    }
+}
+
+// 328 Near the horizon the app's centre leaves the ground and rises to the eye's height, 8 km
+// ahead: the mountain blurred to z13, or cost hundreds of tiles once all of it counted as near.
+TEST(TileCover, TheCentreRisingToTheEyeKeepsTheDetailWithinTheTiles) {
+    const LatLng eye{49.19, 20.21};
+    const double metresAbove = 683.0;
+    const Relief ground(1400.0);
+    for (const double pitch : {80.0, 85.0, 89.0}) {
+        const double tilt = util::deg2rad(pitch);
+        const double centreAltitude = metresAbove * (pitch - 75.0) / 14.0;
+        const double toCentre = std::max((metresAbove - centreAltitude) / std::cos(tilt), pitch > 80.0 ? 8000.0 : 0.0);
+        const double zoom = 15.9 - std::log2(toCentre * std::cos(util::deg2rad(54.0)) / metresAbove);
+        Transform transform;
+        transform.resize({834, 1112});
+        transform.setMaxPitch(89.0);
+        transform.jumpTo(CameraOptions()
+                             .withCenter(LatLng{eye.latitude() + toCentre * std::sin(tilt) / 111320.0, eye.longitude()})
+                             .withZoom(zoom)
+                             .withPitch(pitch)
+                             .withCenterAltitude(centreAltitude));
+        util::TileCoverParameters params{transform.getState()};
+        params.tileLodMode = TileLodMode::Adaptive;
+        params.elevationProvider = &ground;
+        params.detailFromTheEye = true;
+        params.requestedCenterZoom = zoom;
+        const auto tiles = util::tileCover(params, static_cast<uint8_t>(std::round(zoom)), Range<uint8_t>{0, 18});
+        EXPECT_GE(zoomAhead(tiles, eye, 500.0), 15) << "tilt " << pitch;
+        EXPECT_GE(zoomAhead(tiles, eye, 1000.0), 14) << "tilt " << pitch;
+        EXPECT_LE(tiles.size(), 100u) << "tilt " << pitch;
+    }
+}
+
+namespace {
+// The zoom a kilometre past the foot of a mountain, after the camera backed away `steps` from it.
+int zoomAfterBackingAway(const std::vector<double>& steps, bool holds) {
+    const double foot = 49.19;
+    const double metresAbove = 683.0;
+    const double tilt = util::deg2rad(75.0);
+    const Relief ground(1400.0);
+    std::optional<std::array<double, 3>> held;
+    int found = -1;
+    for (const double back : steps) {
+        const LatLng centre{foot + (metresAbove * std::tan(tilt) - back) / 111320.0, 20.21};
+        Transform transform;
+        transform.resize({428, 926});
+        transform.setMaxPitch(89.0);
+        transform.jumpTo(CameraOptions().withCenter(centre).withZoom(14.72).withPitch(75.0));
+        held = util::heldEye(held, *transform.getState().getFreeCameraOptions().position);
+        util::TileCoverParameters params{transform.getState()};
+        params.tileLodMode = TileLodMode::Adaptive;
+        params.elevationProvider = &ground;
+        params.detailFromTheEye = true;
+        params.requestedCenterZoom = 14.72;
+        if (holds) {
+            params.heldEye = held;
+        }
+        const auto tiles = util::tileCover(params, 15, Range<uint8_t>{0, 18});
+        EXPECT_LE(tiles.size(), 40u) << back << " m back";
+        found = zoomAhead(tiles, LatLng{foot, 20.21}, 1000.0);
+    }
+    return found;
+}
+} // namespace
+
+// 328 A mountain once drawn sharp was drawn coarser with every few steps back from it.
+TEST(TileCover, TheGroundKeepsItsDetailUntilTheCameraIsAKilometreAway) {
+    const int near = zoomAfterBackingAway({0}, true);
+    EXPECT_LT(zoomAfterBackingAway({0, 400, 900}, false), near);
+    EXPECT_EQ(zoomAfterBackingAway({0, 400, 900}, true), near);
+    EXPECT_LT(zoomAfterBackingAway({0, 400, 900, 1500, 2500}, true), near);
+}
+
+// 328 The place held follows a kilometre behind, and a jump leaves nothing behind.
+TEST(TileCover, TheHeldEyeFollowsAKilometreBehind) {
+    const std::array<double, 3> eye{{0.5, 0.5, 0.0}};
+    const auto metresFrom = [&](const std::array<double, 3>& at) {
+        return std::hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]) * util::M2PI * util::EARTH_RADIUS_M;
+    };
+    const auto away = [&](double metres) {
+        return std::array<double, 3>{{0.5 + metres / (util::M2PI * util::EARTH_RADIUS_M), 0.5, 0.0}};
+    };
+    EXPECT_EQ(util::heldEye(std::nullopt, eye), eye);
+    EXPECT_EQ(util::heldEye(eye, eye), eye);
+    EXPECT_EQ(util::heldEye(away(999.0), eye), away(999.0));
+    EXPECT_NEAR(metresFrom(util::heldEye(away(3000.0), eye)), 1000.0, 0.01);
+    EXPECT_EQ(util::heldEye(away(20000.0), eye), eye);
 }
 
 namespace {
