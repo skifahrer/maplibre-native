@@ -205,6 +205,8 @@ TEST(TerrainDrape, PaintedGroundGainsALayerOnceItsShadersAreThere) {
 
 // 331 twenty squares of four new layers each waited 4 ms per draw, a third of a second in one frame
 TEST(TerrainDrape, AFrameWaitsForOneShaderOnly) {
+    // without a loop of its own the frontend stops the next test's
+    util::RunLoop loop;
     HeadlessFrontend frontend{{64, 64}, 1};
     gfx::BackendScope scope{*frontend.getBackend()};
     auto& context = frontend.getBackend()->getContext();
