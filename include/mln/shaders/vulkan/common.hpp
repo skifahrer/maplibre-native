@@ -240,9 +240,16 @@ float calculate_visibility(vec4 pos, sampler2D depth_texture, float depth_enable
     if (d >= 0.0) {
         return d;
     }
-    // Over no terrain: a summit above the coarser mesh shows, ground not drawn does not.
+    // Over the sky: a summit above the coarser mesh shows, ground not drawn does not.
+    // A pointed one rises far above it, so the first ground found below decides.
     // Vulkan's y points down, so below on screen is +y.
-    return depth_opacity(pos + vec4(0.0, 0.01 * pos.w, 0.0, 0.0), depth_texture, 0.0);
+    for (float below = 0.01; below < 0.1; below *= 2.0) {
+        const float there = depth_opacity(pos + vec4(0.0, below * pos.w, 0.0, 0.0), depth_texture, -1.0);
+        if (there >= 0.0) {
+            return there;
+        }
+    }
+    return 0.0;
 }
 
 // Decode one DEM texel to meters. The clamp at the call sites matters: texelFetch out of
