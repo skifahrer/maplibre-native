@@ -238,7 +238,7 @@ const ShaderFunctions* ShaderProgram::awaitFunctions() const {
     if (!backend.compilesShadersAsynchronously()) {
         return &functions->wait();
     }
-    if (const auto* done = functions->waitFor(backend.getCompileWait())) {
+    if (const auto* done = functions->waitFor(backend.getContext().compileWaitLeft(backend.getCompileWait()))) {
         return done;
     }
     backend.getContext().noteDrawWaitingOnCompile();
@@ -247,7 +247,7 @@ const ShaderFunctions* ShaderProgram::awaitFunctions() const {
 
 MTLRenderPipelineStatePtr ShaderProgram::awaitPipelineState(std::size_t cacheKey) const {
     const auto pending = pendingPipelineStates.at(cacheKey);
-    const auto* state = pending->waitFor(backend.getCompileWait());
+    const auto* state = pending->waitFor(backend.getContext().compileWaitLeft(backend.getCompileWait()));
     if (!state) {
         backend.getContext().noteDrawWaitingOnCompile();
         return {};

@@ -203,4 +203,20 @@ TEST(TerrainDrape, PaintedGroundGainsALayerOnceItsShadersAreThere) {
     expectTheSameGround(Scene::SquareLater);
 }
 
+// 331 twenty squares of four new layers each waited 4 ms per draw, a third of a second in one frame
+TEST(TerrainDrape, AFrameWaitsForOneShaderOnly) {
+    HeadlessFrontend frontend{{64, 64}, 1};
+    gfx::BackendScope scope{*frontend.getBackend()};
+    auto& context = frontend.getBackend()->getContext();
+    const std::chrono::microseconds full{4000};
+    context.takeDrawWaitedOnCompile();
+    EXPECT_EQ(context.compileWaitLeft(full), full);
+    context.noteDrawWaitingOnCompile();
+    EXPECT_EQ(context.compileWaitLeft(full).count(), 0);
+    context.noteDrawWaitingOnCompile();
+    EXPECT_EQ(context.compileWaitLeft(full).count(), 0);
+    EXPECT_TRUE(context.takeDrawWaitedOnCompile());
+    EXPECT_EQ(context.compileWaitLeft(full), full);
+}
+
 #endif

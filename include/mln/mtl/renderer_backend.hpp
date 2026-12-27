@@ -37,7 +37,7 @@ public:
     void setCompilesShadersAsynchronously(bool on) { asyncCompiles = on; }
     bool compilesShadersAsynchronously() const { return asyncCompiles; }
 
-    /// How long a draw waits for its shader before it is left to a later frame; a test takes none.
+    /// How long a frame waits for a shader before the draw is left to a later one; a test takes none.
     void setCompileWait(std::chrono::microseconds wait) { compileWait = wait; }
     std::chrono::microseconds getCompileWait() const { return compileWait; }
 
