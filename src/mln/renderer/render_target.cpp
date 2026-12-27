@@ -249,6 +249,11 @@ void RenderTarget::setFar(const bool value) {
     }
 }
 
+void RenderTarget::paintAgain() {
+    bakedCoverage = {};
+    bakedSignature.reset();
+}
+
 void RenderTarget::composeFrom(const std::array<UnwrappedTileID, 4>& children,
                                const std::array<std::shared_ptr<gfx::Texture2D>, 4>& textures) {
     pendingCompose.emplace(children, textures);
@@ -482,6 +487,8 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         context.renderingStats().drapeTexelsRendered += int64_t{size.width} * size.height;
     }
 
+    const auto waitedBefore = context.getDrawsWaitedOnCompile();
+
     // Drape targets carry a depth and stencil attachment, as maplibre-gl-js's
     // render-to-texture framebuffer does; both are cleared each frame. Targets that
     // are not draped (e.g. the hillshade prepare pass) have depth only.
@@ -590,8 +597,15 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
     parameters.renderPass.reset();
     parameters.encoder->present(*offscreenTexture);
 
+    // A layer skipped while its shader compiled is not in the texture yet
+    const bool incomplete = context.getDrawsWaitedOnCompile() != waitedBefore;
+    if (incomplete) {
+        provisional = false;
+        paintAgain();
+    }
+
     // Render-once (hillshade prepare) target baked; skip it on subsequent frames.
-    if (renderOnce) {
+    if (renderOnce && !incomplete) {
         renderedOnce = true;
         context.renderingStats().numHillshadePrepares++;
     }

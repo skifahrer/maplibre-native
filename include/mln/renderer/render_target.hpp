@@ -251,6 +251,8 @@ public:
     void setRenderOnce(bool value) { renderOnce = value; }
     /// A render-once target draws once more, for input that changed in place.
     void renderAgain() { renderedOnce = false; }
+    /// Has a drape painted anew on the next frame, whatever its layers hold.
+    void paintAgain();
 
 protected:
     // This target's own content signature (PaintParameters::perTargetDrapeSignature)
