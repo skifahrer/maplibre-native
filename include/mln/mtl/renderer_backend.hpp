@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 
 #include <mln/gfx/renderer_backend.hpp>
 #include <mln/mtl/mtl_fwd.hpp>
@@ -36,6 +37,10 @@ public:
     void setCompilesShadersAsynchronously(bool on) { asyncCompiles = on; }
     bool compilesShadersAsynchronously() const { return asyncCompiles; }
 
+    /// How long a frame waits for a shader before the draw is left to a later one; a test takes none.
+    void setCompileWait(std::chrono::microseconds wait) { compileWait = wait; }
+    std::chrono::microseconds getCompileWait() const { return compileWait; }
+
 protected:
     std::unique_ptr<gfx::Context> createContext() override;
 
@@ -46,6 +51,8 @@ protected:
     MTLCommandQueuePtr commandQueue;
     bool baseVertexInstanceDrawingSupported = false;
     std::atomic<bool> asyncCompiles{false};
+    // Long enough for a cache hit to draw in the same frame, short enough not to hold it.
+    std::chrono::microseconds compileWait{4000};
 };
 
 } // namespace mtl

@@ -13,6 +13,7 @@
 
 #include <mln/gfx/uniform_buffer.hpp>
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <mutex>
@@ -138,7 +139,17 @@ public:
     bool newTileBuildWasDeferred() const { return newTileBuildDeferred; }
 
     /// A draw skipped while its shader compiles; the frame asks for another to draw it.
-    void noteDrawWaitingOnCompile() { drawWaitedOnCompile = true; }
+    void noteDrawWaitingOnCompile() {
+        drawWaitedOnCompile = true;
+        ++drawsWaitedOnCompile;
+    }
+    /// How many draws were ever skipped so: a texture painted while it grew lacks something.
+    uint64_t getDrawsWaitedOnCompile() const { return drawsWaitedOnCompile; }
+    /// How long the next draw may wait for its shader: `full` for the first skipped in a frame, then
+    /// not at all, or a frame of many new layers would wait for each of them.
+    std::chrono::microseconds compileWaitLeft(std::chrono::microseconds full) const {
+        return drawWaitedOnCompile ? std::chrono::microseconds{0} : full;
+    }
     bool takeDrawWaitedOnCompile() { return std::exchange(drawWaitedOnCompile, false); }
 
     void threadSafeAccessRenderingStats(const std::function<void(RenderingStats&)>& function) {
@@ -246,6 +257,7 @@ protected:
     int newTileBudget = 1 << 30;
     bool newTileBuildDeferred = false;
     bool drawWaitedOnCompile = false;
+    uint64_t drawsWaitedOnCompile = 0;
     std::unordered_set<std::size_t> newTilesAllowed;
     std::unordered_set<std::size_t> newTilesDeferred;
 };

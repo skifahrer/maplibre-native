@@ -1861,11 +1861,13 @@ void RenderTerrain::renderDepth(RenderOrchestrator& orchestrator,
     // The DEM array is bound by the instanced drawable itself (DrawableGL::setArrayTexture ->
     // bindTextures), so no manual bind here.
 #endif
+    const auto waitedBefore = parameters.context.getDrawsWaitedOnCompile();
     depthRenderTarget->render(orchestrator, renderTree, parameters);
     parameters.context.renderingStats().numDepthPasses++;
     parameters.context.renderingStats().numTerrainVertices += depthVertices();
     lastDepthProjMatrix = proj;
-    depthDirty = false;
+    // a tile skipped while its shader compiled is drawn on the next frame
+    depthDirty = parameters.context.getDrawsWaitedOnCompile() != waitedBefore;
 }
 
 void RenderTerrain::prepareDepthTarget(PaintParameters& parameters) {
