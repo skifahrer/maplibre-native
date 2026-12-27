@@ -209,6 +209,18 @@ TEST(TerrainElevation, ANameKeepsTheDeepestDEMItHad) {
     EXPECT_FALSE(RenderTerrain::keepsSymbolDEM(12, 0.0f, 12, -500.0f));
 }
 
+// 332 the names of z13 tiles stood on z12 heights for good, on ground drawn from z14
+TEST(TerrainElevation, ANameAsksForTheDEMOfItsOwnTile) {
+    const auto bound = [](int zoom) {
+        RenderTerrain::TerrainData data;
+        data.demZoom = zoom;
+        return std::optional<RenderTerrain::TerrainData>(data);
+    };
+    EXPECT_TRUE(RenderTerrain::wantsFinerDEM(13, std::nullopt));
+    EXPECT_TRUE(RenderTerrain::wantsFinerDEM(13, bound(12)));
+    EXPECT_FALSE(RenderTerrain::wantsFinerDEM(13, bound(13)));
+}
+
 // A Terrain-RGB or Terrarium pixel holds the height of its whole cell, and hillshade and
 // color-relief draw it over that cell, so the height at a pixel's centre is the pixel's value.
 // Read as the height at the cell's top-left corner instead, the terrain stood half a pixel

@@ -282,8 +282,16 @@ inline float calculate_visibility(float4 pos,
     if (d >= 0.0) {
         return d;
     }
-    // Over no terrain: a summit above the coarser mesh shows, ground not drawn does not.
-    return depth_opacity(pos - float4(0.0, 0.01 * pos.w, 0.0, 0.0), depth_texture, depth_sampler, 0.0);
+    // Over the sky: a summit above the coarser mesh shows, ground not drawn does not.
+    // A pointed one rises far above it, so the first ground found below decides.
+    for (float below = 0.01; below < 0.1; below *= 2.0) {
+        const float there = depth_opacity(
+            pos - float4(0.0, below * pos.w, 0.0, 0.0), depth_texture, depth_sampler, -1.0);
+        if (there >= 0.0) {
+            return there;
+        }
+    }
+    return 0.0;
 }
 
 template<class ForwardIt, class T>

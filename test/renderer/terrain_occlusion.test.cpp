@@ -388,3 +388,108 @@ TEST(TerrainOcclusion, AnIconHangingOverANearerRidgeIsWhole) {
     scene.ridgeMetres = 2000.0;
     renderScene(scene, [&](const PremultipliedImage& image, const Map&) { EXPECT_EQ(redPixels(image), flat); });
 }
+
+// 332 with data to z13 and the ground drawn at z15 no height tile of the icon's own zoom ever loaded,
+// so a summit's name lay deep inside its mountain and was hidden
+TEST(TerrainOcclusion, AnIconFromCoarserTilesThanItsGroundStandsOnIt) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    // a mountain that coarse tiles flatten
+    fileSource->tileResponse = [](const Resource& resource) {
+        PremultipliedImage image({demTileSize, demTileSize});
+        for (uint32_t i = 0; i < demTileSize * demTileSize; ++i) {
+            encodeHeight(image.data.get() + i * 4, resource.tileData->z < 13 ? 0.0 : 200.0);
+        }
+        Response res;
+        res.data = std::make_shared<std::string>(encodePNG(image));
+        return res;
+    };
+    HeadlessFrontend frontend{{512, 512}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+
+    std::string style = occlusionStyle;
+    const auto put = [&](const std::string& from, const std::string& to) {
+        style.replace(style.find(from), from.size(), to);
+    };
+    put("BEHIND_LAT", std::to_string(behindLat));
+    put("\"maxzoom\": 12", "\"maxzoom\": 15");
+    put("\"type\": \"geojson\",", "\"type\": \"geojson\", \"maxzoom\": 13,");
+    map.getStyle().loadJSON(style);
+    PremultipliedImage dot({12, 12});
+    for (uint32_t i = 0; i < 12 * 12; ++i) {
+        dot.data[i * 4 + 0] = 255;
+        dot.data[i * 4 + 1] = 0;
+        dot.data[i * 4 + 2] = 0;
+        dot.data[i * 4 + 3] = 255;
+    }
+    map.getStyle().addImage(std::make_unique<style::Image>("dot", std::move(dot), 1.0f));
+    map.jumpTo(CameraOptions().withCenter(LatLng{centreLat, centreLon}).withZoom(15.0).withPitch(60.0));
+
+    PremultipliedImage image;
+    for (int i = 0; i < 8; ++i) {
+        loop.runOnce();
+        image = frontend.render(map).image;
+    }
+    EXPECT_GE(redPixels(image), 90);
+}
+
+// 332 a pointed summit rises over the coarser mesh that decides what hides names: its name stood over
+// the sky, and Kežmarský štít lost it as soon as nothing was behind it
+TEST(TerrainOcclusion, AnIconOnAPointedSummitAgainstTheSkyIsWhole) {
+    constexpr double summitMetres = 3500.0;
+    constexpr double footMetres = 2500.0;
+    // no grid of the mesh has a point on the summit
+    const double summitLat = centreLat + 4370.0 / metresPerDegreeLat;
+    const double summitLon = centreLon + 430.0 / (metresPerDegreeLat * std::cos(util::deg2rad(centreLat)));
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    fileSource->tileResponse = [&](const Resource& resource) {
+        PremultipliedImage image({demTileSize, demTileSize});
+        const double tiles = std::pow(2.0, resource.tileData->z);
+        for (uint32_t y = 0; y < demTileSize; ++y) {
+            const double worldY = (resource.tileData->y + (y + 0.5) / demTileSize) / tiles;
+            const double lat = util::rad2deg(std::atan(std::sinh(M_PI * (1.0 - 2.0 * worldY))));
+            for (uint32_t x = 0; x < demTileSize; ++x) {
+                const double lon = (resource.tileData->x + (x + 0.5) / demTileSize) / tiles * 360.0 - 180.0;
+                const double away = std::hypot(
+                    (lat - summitLat) * metresPerDegreeLat,
+                    (lon - summitLon) * metresPerDegreeLat * std::cos(util::deg2rad(centreLat)));
+                encodeHeight(image.data.get() + (y * demTileSize + x) * 4,
+                             std::max(0.0, summitMetres * (1.0 - away / footMetres)));
+            }
+        }
+        Response res;
+        res.data = std::make_shared<std::string>(encodePNG(image));
+        return res;
+    };
+    HeadlessFrontend frontend{{512, 512}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    std::string style = occlusionStyle;
+    const std::string first = "[10.0, 46.0]";
+    style.replace(
+        style.find(first), first.size(), "[" + std::to_string(summitLon) + ", " + std::to_string(summitLat) + "]");
+    style.replace(style.find("BEHIND_LAT"), std::string("BEHIND_LAT").size(), std::to_string(centreLat - 1.0));
+    map.getStyle().loadJSON(style);
+    PremultipliedImage dot({12, 12});
+    for (uint32_t i = 0; i < 12 * 12; ++i) {
+        dot.data[i * 4 + 0] = 255;
+        dot.data[i * 4 + 1] = 0;
+        dot.data[i * 4 + 2] = 0;
+        dot.data[i * 4 + 3] = 255;
+    }
+    map.getStyle().addImage(std::make_unique<style::Image>("dot", std::move(dot), 1.0f));
+    map.setBounds(BoundOptions().withMaxPitch(85.0));
+    map.jumpTo(CameraOptions().withCenter(LatLng{centreLat, centreLon}).withZoom(12.0).withPitch(80.0));
+    PremultipliedImage image;
+    for (int i = 0; i < 4; ++i) {
+        loop.runOnce();
+        image = frontend.render(map).image;
+    }
+    EXPECT_GE(redPixels(image), 90);
+}
