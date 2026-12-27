@@ -11,7 +11,10 @@
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/mtl/renderer_backend.hpp>
+#include <mln/style/layers/fill_layer.hpp>
+#include <mln/style/sources/geojson_source.hpp>
 #include <mln/style/style.hpp>
+#include <mln/util/geojson.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/run_loop.hpp>
 
@@ -51,14 +54,22 @@ std::string tile(uint8_t red, uint8_t green, uint8_t blue) {
     return encodePNG(image);
 }
 
+enum class Scene {
+    Area,
+    AreaAndRelief,
+    /// A square is laid on the ground once the area is painted.
+    SquareLater,
+};
+
 struct Settled {
     PremultipliedImage image;
     uint64_t waited = 0;
+    uint64_t waitedLater = 0;
     /// Drapes painted by the last still frame, which should be none.
     int stillPainted = 0;
 };
 
-Settled settle(bool async, bool hillshade) {
+Settled settle(bool async, Scene scene) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
     const std::string area = tile(230, 200, 0);
@@ -77,7 +88,7 @@ Settled settle(bool async, bool hillshade) {
                    MapObserver::nullObserver(),
                    fileSource,
                    MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
-    map.getStyle().loadJSON(style(hillshade));
+    map.getStyle().loadJSON(style(scene == Scene::AreaAndRelief));
     map.jumpTo(CameraOptions().withCenter(LatLng{46.0, 11.0}).withZoom(8.0).withPitch(30.0));
 
     const auto painted = [&] {
@@ -91,31 +102,56 @@ Settled settle(bool async, bool hillshade) {
         frontend.renderFrame();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     };
-    const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(20);
-    for (int quiet = 0; quiet < 20 && std::chrono::steady_clock::now() < giveUp;) {
-        const auto before = painted();
-        frame();
-        quiet = painted() > 0 && painted() == before ? quiet + 1 : 0;
-    }
+    const auto waitedSoFar = [&] {
+        gfx::BackendScope scope{*frontend.getBackend()};
+        return frontend.getBackend()->getContext().getDrawsWaitedOnCompile();
+    };
+    const auto untilStill = [&] {
+        const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        for (int quiet = 0; quiet < 20 && std::chrono::steady_clock::now() < giveUp;) {
+            const auto before = painted();
+            frame();
+            quiet = painted() > 0 && painted() == before ? quiet + 1 : 0;
+        }
+    };
+    untilStill();
     Settled settled;
+    settled.waited = waitedSoFar();
+    if (scene == Scene::SquareLater) {
+        auto source = std::make_unique<style::GeoJSONSource>("square");
+        const mapbox::geometry::polygon<double> outline{
+            {{10.9, 45.9}, {11.1, 45.9}, {11.1, 46.1}, {10.9, 46.1}, {10.9, 45.9}}};
+        source->setGeoJSON(mapbox::geometry::geometry<double>{outline});
+        map.getStyle().addSource(std::move(source));
+        auto square = std::make_unique<style::FillLayer>("square", "square");
+        square->setFillColor(Color{0.0f, 0.0f, 1.0f, 1.0f});
+        map.getStyle().addLayer(std::move(square));
+        untilStill();
+        settled.waitedLater = waitedSoFar() - settled.waited;
+    }
     const auto before = painted();
     frame();
     settled.stillPainted = static_cast<int>(painted() - before);
     gfx::BackendScope scope{*frontend.getBackend()};
-    settled.waited = frontend.getBackend()->getContext().getDrawsWaitedOnCompile();
     settled.image = frontend.readStillImage();
     return settled;
 }
 
-void expectTheSameGround(bool hillshade) {
-    const auto waited = settle(/*async=*/true, hillshade);
-    const auto whole = settle(/*async=*/false, hillshade);
+void expectTheSameGround(Scene scene) {
+    const auto waited = settle(/*async=*/true, scene);
+    const auto whole = settle(/*async=*/false, scene);
     ASSERT_GT(waited.waited, 0u) << "no draw was skipped, so this tests nothing";
     EXPECT_EQ(whole.waited, 0u);
     ASSERT_EQ(waited.image.size, whole.image.size);
-    // the ground under the middle of the view wears the area's yellow
-    const uint8_t* middle = whole.image.data.get() + (128 * 256 + 128) * 4;
-    EXPECT_LT(middle[2], 128);
+    const auto blue = [&](uint32_t x, uint32_t y) {
+        return int{whole.image.data[(y * 256 + x) * 4 + 2]};
+    };
+    // the area's yellow has no blue, the square is nothing but blue
+    EXPECT_LT(blue(20, 240), 128);
+    if (scene == Scene::SquareLater) {
+        ASSERT_GT(waited.waitedLater, 0u) << "the square's draw was not skipped";
+        EXPECT_GT(blue(128, 128), 128);
+    }
     size_t different = 0;
     for (size_t i = 0; i < whole.image.bytes(); ++i) {
         different += std::abs(int{whole.image.data[i]} - int{waited.image.data[i]}) > 2 ? 1 : 0;
@@ -128,12 +164,17 @@ void expectTheSameGround(bool hillshade) {
 
 // 331 a layer skipped while its shader compiled stayed off the ground until the camera moved
 TEST(TerrainDrape, GroundIsPaintedAgainOnceItsShadersAreThere) {
-    expectTheSameGround(/*hillshade=*/false);
+    expectTheSameGround(Scene::Area);
 }
 
 // 331 the relief's own texture is drawn once, and the ground samples it
 TEST(TerrainDrape, ReliefIsPaintedAgainOnceItsShadersAreThere) {
-    expectTheSameGround(/*hillshade=*/true);
+    expectTheSameGround(Scene::AreaAndRelief);
+}
+
+// 331 ground that is whole already keeps its area and gains the layer that came later
+TEST(TerrainDrape, PaintedGroundGainsALayerOnceItsShadersAreThere) {
+    expectTheSameGround(Scene::SquareLater);
 }
 
 #endif
