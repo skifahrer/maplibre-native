@@ -327,7 +327,9 @@ struct GestureTest {
         const double startBearing = bearing();
         for (int i = 1; i <= steps; ++i) {
             const double degrees = startBearing + degreesPerStep * i;
-            if (!(pivot ? map.turnAroundTerrainPoint(*pivot, midpoint, degrees) : map.setBearingKeepingEye(degrees))) {
+            if (pivot) {
+                map.turnAroundTerrainPoint(*pivot, midpoint, degrees);
+            } else if (!map.setBearingKeepingEye(degrees)) {
                 map.jumpTo(CameraOptions().withBearing(degrees).withAnchor(midpoint));
             }
             render(1);
