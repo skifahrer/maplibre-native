@@ -18,8 +18,10 @@
 #include <mln/util/image.hpp>
 #include <mln/util/run_loop.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <memory>
+#include <span>
 #include <string>
 #include <thread>
 
@@ -56,8 +58,23 @@ std::string tile(uint8_t red, uint8_t green, uint8_t blue) {
     return encodePNG(image);
 }
 
+// Ridges of 3000 m in Terrain-RGB, so that the relief has something to shade.
+std::string ridges() {
+    PremultipliedImage image({256, 256});
+    for (uint32_t i = 0; i < 256 * 256; ++i) {
+        const uint32_t step = i % 16;
+        const uint32_t value = 100000 + 3750 * (step < 8 ? step : 16 - step);
+        image.data[i * 4 + 0] = static_cast<uint8_t>(value >> 16);
+        image.data[i * 4 + 1] = static_cast<uint8_t>(value >> 8);
+        image.data[i * 4 + 2] = static_cast<uint8_t>(value);
+        image.data[i * 4 + 3] = 255;
+    }
+    return encodePNG(image);
+}
+
 enum class Scene {
     Area,
+    AreaOnRidges,
     AreaAndRelief,
     /// A square is laid on the ground once the area is painted.
     SquareLater,
@@ -76,7 +93,8 @@ Settled settle(bool async, Scene scene) {
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
     const std::string area = tile(230, 200, 0);
     // 0 m in Terrain-RGB
-    const std::string dem = tile(1, 134, 160);
+    const std::string dem = scene == Scene::AreaAndRelief || scene == Scene::AreaOnRidges ? ridges()
+                                                                                          : tile(1, 134, 160);
     fileSource->tileResponse = [&](const Resource& resource) {
         Response res;
         res.data = std::make_shared<std::string>(resource.url.find("/dem/") == std::string::npos ? area : dem);
@@ -150,6 +168,12 @@ void expectTheSameGround(Scene scene) {
     };
     // the area's yellow has no blue, the square is nothing but blue
     EXPECT_LT(blue(20, 240), 128);
+    if (scene == Scene::AreaAndRelief) {
+        const auto bare = settle(/*async=*/false, Scene::AreaOnRidges);
+        EXPECT_FALSE(std::ranges::equal(std::span(whole.image.data.get(), whole.image.bytes()),
+                                        std::span(bare.image.data.get(), bare.image.bytes())))
+            << "the relief shades nothing";
+    }
     if (scene == Scene::SquareLater) {
         ASSERT_GT(waited.waitedLater, 0u) << "the square's draw was not skipped";
         EXPECT_GT(blue(128, 128), 128);
