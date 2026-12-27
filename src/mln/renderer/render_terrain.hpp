@@ -467,11 +467,15 @@ public:
      */
     std::optional<TerrainData> getSymbolTerrainData(const UnwrappedTileID&) const;
 
-    /// Whether a symbol tile's names stand on heights coarser than the tile, whose own DEM
-    /// loads only when asked for where the mesh is drawn from finer ones.
-    static bool wantsFinerDEM(int tileZoom, const std::optional<TerrainData>& bound) {
-        return !bound || bound->demZoom < tileZoom;
+    /// Whether a symbol tile's names stand on heights coarser than the tile, on ground drawn from
+    /// its own DEM or finer ones; on coarser ground they would float over it.
+    static bool wantsFinerDEM(const UnwrappedTileID& tileID,
+                              const std::optional<TerrainData>& bound,
+                              const std::vector<UnwrappedTileID>& mesh) {
+        return (!bound || bound->demZoom < tileID.canonical.z) &&
+               std::ranges::any_of(mesh, [&](const auto& tile) { return tile == tileID || tile.isChildOf(tileID); });
     }
+    const std::vector<UnwrappedTileID>& getDrawnMeshTiles() const { return drawnMeshTiles; }
 
     /// Whether a symbol tile keeps the DEM it holds rather than the one found now (nullopt
     /// when none is): a coarser or missing one never replaces it, a new plane always does.

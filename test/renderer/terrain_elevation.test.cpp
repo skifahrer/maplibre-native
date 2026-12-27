@@ -216,9 +216,16 @@ TEST(TerrainElevation, ANameAsksForTheDEMOfItsOwnTile) {
         data.demZoom = zoom;
         return std::optional<RenderTerrain::TerrainData>(data);
     };
-    EXPECT_TRUE(RenderTerrain::wantsFinerDEM(13, std::nullopt));
-    EXPECT_TRUE(RenderTerrain::wantsFinerDEM(13, bound(12)));
-    EXPECT_FALSE(RenderTerrain::wantsFinerDEM(13, bound(13)));
+    const UnwrappedTileID name(13, 4556, 2806);
+    const std::vector<UnwrappedTileID> finer{{14, 9113, 5613}};
+    EXPECT_TRUE(RenderTerrain::wantsFinerDEM(name, std::nullopt, finer));
+    EXPECT_TRUE(RenderTerrain::wantsFinerDEM(name, bound(12), finer));
+    EXPECT_TRUE(RenderTerrain::wantsFinerDEM(name, bound(12), {name}));
+    EXPECT_FALSE(RenderTerrain::wantsFinerDEM(name, bound(13), finer));
+    // far away the ground is coarser than the names, which would float over it
+    EXPECT_FALSE(RenderTerrain::wantsFinerDEM(name, bound(10), {{10, 569, 350}}));
+    EXPECT_FALSE(RenderTerrain::wantsFinerDEM(name, bound(12), {{14, 0, 0}}));
+    EXPECT_FALSE(RenderTerrain::wantsFinerDEM(name, std::nullopt, {}));
 }
 
 // A Terrain-RGB or Terrarium pixel holds the height of its whole cell, and hillshade and

@@ -213,7 +213,7 @@ void SymbolLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
         // does not follow the terrain; the occlusion test below still uses it.
         if (terrainEnabled && bucket->heightAnchorGround()) {
             terrainData = parameters.terrain->getSymbolTerrainData(tileID);
-            if (RenderTerrain::wantsFinerDEM(tileID.canonical.z, terrainData)) {
+            if (RenderTerrain::wantsFinerDEM(tileID, terrainData, parameters.terrain->getDrawnMeshTiles())) {
                 parameters.terrain->wantDEM(tileID);
             }
         }

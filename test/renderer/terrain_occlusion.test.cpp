@@ -436,14 +436,24 @@ TEST(TerrainOcclusion, AnIconFromCoarserTilesThanItsGroundStandsOnIt) {
     EXPECT_GE(redPixels(image), 90);
 }
 
-// 332 a pointed summit rises over the coarser mesh that decides what hides names: its name stood over
-// the sky, and Kežmarský štít lost it as soon as nothing was behind it
-TEST(TerrainOcclusion, AnIconOnAPointedSummitAgainstTheSkyIsWhole) {
+namespace {
+
+// How much of an icon shows on a pointed summit against the sky, or as far `behind` it (a share of the
+// distance) on a needle the coarser mesh misses, just under the line from the eye over the summit.
+int redOverAPointedSummit(double behind) {
     constexpr double summitMetres = 3500.0;
-    constexpr double footMetres = 2500.0;
+    constexpr double eyeMetres = 1770.0;
+    constexpr double eyeToCentre = 10050.0;
     // no grid of the mesh has a point on the summit
-    const double summitLat = centreLat + 4370.0 / metresPerDegreeLat;
-    const double summitLon = centreLon + 430.0 / (metresPerDegreeLat * std::cos(util::deg2rad(centreLat)));
+    constexpr double summitNorth = 4370.0;
+    constexpr double summitEast = 430.0;
+    const double needleNorth = (eyeToCentre + summitNorth) * (1.0 + behind) - eyeToCentre;
+    const double needleEast = summitEast * (1.0 + behind);
+    const double needleMetres = eyeMetres + (summitMetres - 40.0 - eyeMetres) * (1.0 + behind);
+    const double metresPerDegreeLon = metresPerDegreeLat * std::cos(util::deg2rad(centreLat));
+    const auto cone = [](double north, double east, double metres, double foot) {
+        return metres * (1.0 - std::hypot(north, east) / foot);
+    };
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
     fileSource->tileResponse = [&](const Resource& resource) {
@@ -452,13 +462,15 @@ TEST(TerrainOcclusion, AnIconOnAPointedSummitAgainstTheSkyIsWhole) {
         for (uint32_t y = 0; y < demTileSize; ++y) {
             const double worldY = (resource.tileData->y + (y + 0.5) / demTileSize) / tiles;
             const double lat = util::rad2deg(std::atan(std::sinh(M_PI * (1.0 - 2.0 * worldY))));
+            const double north = (lat - centreLat) * metresPerDegreeLat;
             for (uint32_t x = 0; x < demTileSize; ++x) {
                 const double lon = (resource.tileData->x + (x + 0.5) / demTileSize) / tiles * 360.0 - 180.0;
-                const double away = std::hypot(
-                    (lat - summitLat) * metresPerDegreeLat,
-                    (lon - summitLon) * metresPerDegreeLat * std::cos(util::deg2rad(centreLat)));
-                encodeHeight(image.data.get() + (y * demTileSize + x) * 4,
-                             std::max(0.0, summitMetres * (1.0 - away / footMetres)));
+                const double east = (lon - centreLon) * metresPerDegreeLon;
+                double metres = std::max(0.0, cone(north - summitNorth, east - summitEast, summitMetres, 2500.0));
+                if (behind > 0.0 && std::hypot(north - needleNorth, east - needleEast) < 60.0) {
+                    metres = needleMetres;
+                }
+                encodeHeight(image.data.get() + (y * demTileSize + x) * 4, metres);
             }
         }
         Response res;
@@ -472,8 +484,10 @@ TEST(TerrainOcclusion, AnIconOnAPointedSummitAgainstTheSkyIsWhole) {
                    MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
     std::string style = occlusionStyle;
     const std::string first = "[10.0, 46.0]";
-    style.replace(
-        style.find(first), first.size(), "[" + std::to_string(summitLon) + ", " + std::to_string(summitLat) + "]");
+    style.replace(style.find(first),
+                  first.size(),
+                  "[" + std::to_string(centreLon + needleEast / metresPerDegreeLon) + ", " +
+                      std::to_string(centreLat + needleNorth / metresPerDegreeLat) + "]");
     style.replace(style.find("BEHIND_LAT"), std::string("BEHIND_LAT").size(), std::to_string(centreLat - 1.0));
     map.getStyle().loadJSON(style);
     PremultipliedImage dot({12, 12});
@@ -491,5 +505,18 @@ TEST(TerrainOcclusion, AnIconOnAPointedSummitAgainstTheSkyIsWhole) {
         loop.runOnce();
         image = frontend.render(map).image;
     }
-    EXPECT_GE(redPixels(image), 90);
+    return redPixels(image);
+}
+
+} // namespace
+
+// 332 a pointed summit rises over the coarser mesh that decides what hides names: its name stood over
+// the sky, and Kežmarský štít lost it as soon as nothing was behind it
+TEST(TerrainOcclusion, AnIconOnAPointedSummitAgainstTheSkyIsWhole) {
+    EXPECT_GE(redOverAPointedSummit(0.0), 90);
+}
+
+// 332 the ground looked for ever lower is the summit's, too near for a hut behind it
+TEST(TerrainOcclusion, AnIconBehindAPointedSummitStaysHidden) {
+    EXPECT_EQ(redOverAPointedSummit(0.2), 0);
 }
