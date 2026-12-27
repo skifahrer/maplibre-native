@@ -28,9 +28,11 @@ using namespace mln;
 namespace {
 
 // One tile of the area covers the whole view, so nothing that lands later paints the ground again.
+// No transition either, which would paint it on every frame.
 std::string style(bool hillshade) {
     return std::string(R"STYLE({
   "version": 8,
+  "transition": {"duration": 0, "delay": 0},
   "sources": {
     "dem": {"type": "raster-dem", "tiles": ["http://example.com/dem/{z}-{x}-{y}.png"], "encoding": "mapbox",
             "maxzoom": 4, "tileSize": 256},
