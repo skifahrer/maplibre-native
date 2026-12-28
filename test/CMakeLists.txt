@@ -57,6 +57,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_resolution.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_second_map.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_orbit.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_parent.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_shader_wait.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/raster_layer_frames.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_zoom_out.test.cpp

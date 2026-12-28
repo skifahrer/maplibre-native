@@ -332,6 +332,12 @@ void RenderColorReliefLayer::update(gfx::ShaderRegistry& shaders,
         }
         setRenderTileBucketID(tileID, bucket.getID());
 
+        if (bucket.mask.empty()) {
+            // finer tiles cover it all; no geometry would mean the whole tile
+            removeTile(renderPass, tileID);
+            continue;
+        }
+
         // Set up tile drawable
         std::shared_ptr<ColorReliefVertexVector> vertices;
         std::shared_ptr<gfx::IndexVector<gfx::Triangles>> indices;
