@@ -90,7 +90,7 @@ void RenderFillLayer::evaluate(const PropertyEvaluationParameters& parameters) {
     }
 
     if (impl_cast(baseImpl).coversMissingGround) {
-        evaluated.get<style::FillColor>() = Color::black();
+        evaluated.get<style::FillColor>() = PossiblyEvaluatedPropertyValue<Color>(Color::black());
         evaluated.get<style::FillAntialias>() = false;
         passes = RenderPass::Translucent;
     }

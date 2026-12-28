@@ -11,6 +11,7 @@
 #include <mln/storage/resource.hpp>
 #include <mln/storage/response.hpp>
 #include <mln/style/style.hpp>
+#include <mln/style/terrain.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/run_loop.hpp>
 
@@ -380,7 +381,8 @@ TEST(TerrainGround, AMarkedFillCoversOnlyTheGroundWithoutHeight) {
     // South of the land's end, at the bottom of the view, nothing has height
     const Seen low = seen(image, 0, half - 4, viewSize - 60, viewSize);
     const Seen uncovered = seen(image, half + 4, viewSize, viewSize - 60, viewSize);
-    const Seen high = seen(image, 0, half - 4, 0, 40);
+    // North of it, in the top rows above the wall, all has
+    const Seen high = seen(image, 0, half - 4, 0, 8);
     std::printf("334: low map %zu background %zu route %zu; uncovered map %zu; high map %zu route %zu\n",
                 low.map,
                 low.background,
@@ -392,7 +394,8 @@ TEST(TerrainGround, AMarkedFillCoversOnlyTheGroundWithoutHeight) {
     EXPECT_GT(low.background, 1000u);
     EXPECT_GT(low.route, 100u) << "the cover took what is drawn over it";
     EXPECT_GT(uncovered.map, 1000u) << "ground the fill does not reach was covered";
-    EXPECT_GT(high.map, 1000u) << "raised ground was covered";
+    EXPECT_GT(high.map, 500u);
+    EXPECT_EQ(high.background, 0u) << "raised ground was covered";
     EXPECT_GT(high.route, 20u);
     EXPECT_EQ(seen(image, 0, viewSize, viewSize - 60, viewSize).clear, 0u);
 }

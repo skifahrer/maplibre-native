@@ -2,6 +2,7 @@
 
 #include <mln/renderer/buckets/fill_bucket.hpp>
 #include <mln/renderer/layers/render_fill_layer.hpp>
+#include <mln/style/conversion_impl.hpp>
 #include <mln/style/layers/fill_layer.hpp>
 #include <mln/style/layers/fill_layer_impl.hpp>
 
