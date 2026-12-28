@@ -371,7 +371,8 @@ public:
 
     /// Turns to `bearingDegrees` around the camera rather than around the centre, as a head
     /// turns: the centre swings round the eye at its distance on the ground. Returns false,
-    /// changing nothing, when the zoom limits, the bounds or the constrain mode would cut it short.
+    /// changing nothing, without terrain, or when the zoom limits, the bounds or the constrain mode
+    /// would cut it short.
     bool setBearingKeepingEye(double bearingDegrees);
 
     /// The point a two-finger gesture turns, zooms and tilts round, picked once as the fingers

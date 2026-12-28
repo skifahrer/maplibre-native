@@ -49,6 +49,25 @@ final class TurnKeepsItsPivotTests: TerrainMapTestCase {
         }
     }
 
+    /// 333 bug: tilted without terrain, a turn swung the ground round the eye in a wide circle.
+    func testATurnWithoutTerrainStaysUnderTheFingers() throws {
+        try loadMap(terrain: false)
+        for pitch: CGFloat in [0, 8, 45, 60] {
+            tilt(pitch)
+            waitUntilFullyRendered()
+            let at = CGPoint(x: mapView.bounds.midX * 0.8, y: mapView.bounds.height * 0.65)
+            let held = mapView.convert(at, toCoordinateFrom: mapView)
+            let gesture = ScriptedTurn()
+            gesture.at = at
+            send(gesture, .began, 0)
+            send(gesture, .changed, .pi / 4)
+            send(gesture, .changed, .pi / 2)
+            send(gesture, .ended, .pi / 2)
+            let after = mapView.convert(held, toPointTo: mapView)
+            XCTAssertLessThan(hypot(after.x - at.x, after.y - at.y), 2, "pitch \(pitch)")
+        }
+    }
+
     /// 286 TNV-005C the switches for the old turn are gone; a turn still turns.
     func testATurnTurns() throws {
         try loadMap()

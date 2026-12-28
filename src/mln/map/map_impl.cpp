@@ -619,6 +619,10 @@ bool Map::Impl::setPitchKeepingEye(double pitchDegrees) {
 }
 
 bool Map::Impl::setBearingKeepingEye(double bearingDegrees) {
+    // 333 a flat map has ground under every finger, so the caller turns it round them
+    if (!style->impl->getTerrain()) {
+        return false;
+    }
     return turnAround(bearingDegrees, 0.0);
 }
 
