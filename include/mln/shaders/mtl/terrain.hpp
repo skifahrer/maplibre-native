@@ -165,6 +165,10 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     }
     float4 color = wall ? float4(props.wall_color.rgb / max(props.wall_color.a, 0.001), 1.0)
                         : mapTexture.sample(mapSampler, float2(in.uv.x, in.uv.y));
+    // 334: over an opaque background the map's alpha only marks what to cover without height
+    if (!wall && props.wall_color.a >= 1.0) {
+        color = float4(in.none >= 0.999 ? mix(props.wall_color.rgb, color.rgb, color.a) : color.rgb, 1.0);
+    }
 
     // Fog: from fog_start to fog_end the surface fades into the fog colour, straight (not
     // premultiplied) and opaque, by as much as the colour's alpha.

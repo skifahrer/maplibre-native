@@ -26,6 +26,10 @@ public:
     FillLayoutProperties::Unevaluated layout;
     FillPaintProperties::Transitionable paint;
 
+    /// 334: shows the map's own background, and only where the terrain has no height.
+    /// Its color is never drawn, so a style writes a clear one for engines without this.
+    bool coversMissingGround = false;
+
     DECLARE_LAYER_TYPE_INFO;
 };
 

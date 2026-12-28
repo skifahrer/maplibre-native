@@ -63,6 +63,14 @@ public:
                 .mask = {.r = true, .g = true, .b = true, .a = true}};
     }
 
+    /// Takes the source's alpha off the target's, and leaves its color.
+    static ColorMode alphaErased() {
+        return {.blendFunction = Add{.srcFactor = ColorBlendFactorType::Zero,
+                                     .dstFactor = ColorBlendFactorType::OneMinusSrcAlpha},
+                .blendColor = {},
+                .mask = {.r = false, .g = false, .b = false, .a = true}};
+    }
+
     static ColorMode additive() {
         return {.blendFunction = Add{.srcFactor = ColorBlendFactorType::One, .dstFactor = ColorBlendFactorType::One},
                 .blendColor = {},

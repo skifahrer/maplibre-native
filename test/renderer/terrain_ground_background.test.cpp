@@ -298,3 +298,116 @@ TEST(TerrainGround, TheWallWhereTheLandEndsIsNoHoleToTheSky) {
     EXPECT_EQ(holes, 0u);
     EXPECT_GT(ground, viewSize * viewSize / 2u);
 }
+
+namespace {
+
+// A red map, a cover for ground without height over the part west of the center, a blue route on top
+const char* coveredStyle = R"STYLE({
+  "version": 8,
+  "sources": {
+    "dem": {"type": "raster-dem", "tiles": ["https://t.test/dem/{z}/{x}/{y}.png"],
+            "encoding": "terrarium", "tileSize": 256, "maxzoom": 14},
+    "all": {"type": "geojson", "data": {"type": "Polygon", "coordinates":
+            [[[-121.6, 37.2], [-119.6, 37.2], [-119.6, 39.2], [-121.6, 39.2], [-121.6, 37.2]]]}},
+    "west": {"type": "geojson", "data": {"type": "Polygon", "coordinates":
+             [[[-121.6, 37.2], [-120.6, 37.2], [-120.6, 39.2], [-121.6, 39.2], [-121.6, 37.2]]]}},
+    "route": {"type": "geojson", "data": {"type": "Polygon", "coordinates":
+              [[[-120.606, 37.2], [-120.604, 37.2], [-120.604, 39.2], [-120.606, 39.2], [-120.606, 37.2]]]}}
+  },
+  "terrain": {"source": "dem", "exaggeration": 1.0, "plane": 0},
+  "layers": [
+    {"id": "background", "type": "background", "paint": {"background-color": "#806040"}},
+    {"id": "map", "type": "fill", "source": "all", "paint": {"fill-color": "#ff0000"}},
+    {"id": "cover", "type": "fill", "source": "west", "metadata": {"covers-missing-ground": true},
+     "paint": {"fill-color": "rgba(0, 0, 0, 0)"}},
+    {"id": "route", "type": "fill", "source": "route", "paint": {"fill-color": "#0000ff"}}
+  ]
+})STYLE";
+
+struct Seen {
+    size_t map = 0;
+    size_t background = 0;
+    size_t route = 0;
+    size_t clear = 0;
+};
+
+// What the rows from `top` to `bottom` show in the columns from `left` to `right`
+Seen seen(const PremultipliedImage& image, uint32_t left, uint32_t right, uint32_t top, uint32_t bottom) {
+    Seen found;
+    const auto is = [](const uint8_t* px, int r, int g, int b) {
+        return std::abs(px[0] - r) <= 3 && std::abs(px[1] - g) <= 3 && std::abs(px[2] - b) <= 3;
+    };
+    for (uint32_t y = top; y < bottom; ++y) {
+        for (uint32_t x = left; x < right; ++x) {
+            const uint8_t* px = image.data.get() + (y * image.size.width + x) * 4;
+            found.map += is(px, 255, 0, 0) ? 1 : 0;
+            found.background += is(px, background[0], background[1], background[2]) ? 1 : 0;
+            found.route += is(px, 0, 0, 255) ? 1 : 0;
+            found.clear += px[3] < 255 ? 1 : 0;
+        }
+    }
+    return found;
+}
+
+PremultipliedImage coveredFrame(const std::string& style, bool terrain = true) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    fileSource->tileResponse = [&](const Resource& resource) {
+        Response res;
+        res.data = std::make_shared<std::string>(demTile(tileOf(resource.url), landCutOffMeters));
+        return res;
+    };
+    HeadlessFrontend frontend({viewSize, viewSize}, 1);
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(style);
+    if (!terrain) {
+        map.getStyle().setTerrain(nullptr);
+    }
+    map.jumpTo(CameraOptions().withCenter(center).withZoom(13.0).withPitch(45.0));
+    return settledFrame(loop, frontend);
+}
+
+} // namespace
+
+// 334 TestFlight ALvb: past a range's edge a strip of the map lay at sea level, far below the range.
+TEST(TerrainGround, AMarkedFillCoversOnlyTheGroundWithoutHeight) {
+    const PremultipliedImage image = coveredFrame(coveredStyle);
+    ASSERT_TRUE(image.valid()) << "the frame did not settle";
+    constexpr uint32_t half = viewSize / 2;
+    // South of the land's end, at the bottom of the view, nothing has height
+    const Seen low = seen(image, 0, half - 4, viewSize - 60, viewSize);
+    const Seen uncovered = seen(image, half + 4, viewSize, viewSize - 60, viewSize);
+    const Seen high = seen(image, 0, half - 4, 0, 40);
+    std::printf("334: low map %zu background %zu route %zu; uncovered map %zu; high map %zu route %zu\n",
+                low.map,
+                low.background,
+                low.route,
+                uncovered.map,
+                high.map,
+                high.route);
+    EXPECT_EQ(low.map, 0u) << "the map shows where there is no height";
+    EXPECT_GT(low.background, 1000u);
+    EXPECT_GT(low.route, 100u) << "the cover took what is drawn over it";
+    EXPECT_GT(uncovered.map, 1000u) << "ground the fill does not reach was covered";
+    EXPECT_GT(high.map, 1000u) << "raised ground was covered";
+    EXPECT_GT(high.route, 20u);
+    EXPECT_EQ(seen(image, 0, viewSize, viewSize - 60, viewSize).clear, 0u);
+}
+
+// 334 without the mark, or with it and no terrain, the clear fill draws nothing
+TEST(TerrainGround, AClearFillCoversNothingWithoutItsMarkOrTheTerrain) {
+    std::string unmarked = coveredStyle;
+    const std::string mark = "\"covers-missing-ground\": true";
+    unmarked.replace(unmarked.find(mark), mark.size(), "\"covers-missing-ground\": false");
+    for (const bool terrain : {true, false}) {
+        const PremultipliedImage image = coveredFrame(terrain ? unmarked : coveredStyle, terrain);
+        ASSERT_TRUE(image.valid()) << "the frame did not settle";
+        const Seen low = seen(image, 0, viewSize / 2 - 4, viewSize - 60, viewSize);
+        EXPECT_GT(low.map, 1000u) << "terrain " << terrain;
+        EXPECT_EQ(low.background, 0u) << "terrain " << terrain;
+        EXPECT_EQ(low.clear, 0u) << "terrain " << terrain;
+    }
+}
