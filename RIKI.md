@@ -124,6 +124,7 @@ Code: **C** shared C++ (`src/mln`, `include/mln`), **M** Metal, **G** OpenGL, **
 | 326 | Where the model ends no triangle is drawn, so a range ends without a wall (it was 25 and 143's clay face, on OpenGL and Vulkan the map's picture) | C, M, G, V | |
 | 330 | Where the model ends its wall is drawn in the style's plain background and hides the labels behind it; without one it stays undrawn, as in 326 | C, M, G, V | |
 | 29 | A settable clay colour | C, M, A | shaders, a setter |
+| 334 | A fill with `"metadata": {"covers-missing-ground": true}` shows the plain background, and only where the terrain has no height | C, M, G, V | |
 | 155 | One colour past the height model | C, M, A | shaders, a setter |
 | 91 | Buildings hide the symbols behind them | C, M | symbol depth |
 | 215, 217 | Lines, dashed too, drawn over terrain and hidden behind it | C, M, V, A | line shaders, a setter |
@@ -262,6 +263,8 @@ Judged by where the code is; no test says so.
 | 73 | A drape's depth and stencil take no memory | M |
 | 96, 97 | Metal shaders compile in the background | M (and its hooks in C) |
 | 111 | A Metal drawable keeps its vertex layout | M |
+| 335 | A Metal clipping mask is painted in its own layer's place | M |
+| 336 | A relief or photo tile whose finer tiles cover it all draws nothing, not all of itself | C |
 | 129 | No attribution HTML parsed for a bare snapshot | A (`MLNMapSnapshotter`) |
 | 132 | Terrain added and removed from iOS (Android has `Style.setTerrain`) | A |
 

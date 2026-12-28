@@ -88,6 +88,12 @@ void RenderFillLayer::evaluate(const PropertyEvaluationParameters& parameters) {
         // Supply both - evaluated based on opaquePassCutoff in render().
         passes |= RenderPass::Opaque;
     }
+
+    if (impl_cast(baseImpl).coversMissingGround) {
+        evaluated.get<style::FillColor>() = PossiblyEvaluatedPropertyValue<Color>(Color::black());
+        evaluated.get<style::FillAntialias>() = false;
+        passes = RenderPass::Translucent;
+    }
     properties->renderPasses = mln::underlying_type(passes);
     evaluatedProperties = std::move(properties);
 
@@ -201,13 +207,18 @@ void RenderFillLayer::captureRenderedFeatures(const FillBucket& bucket,
 void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
                              gfx::Context& context,
                              const TransformState& state,
-                             const std::shared_ptr<UpdateParameters>&,
+                             const std::shared_ptr<UpdateParameters>& updateParameters,
                              [[maybe_unused]] const PaintParameters& paintParameters,
                              const RenderTree& renderTree,
                              UniqueChangeRequestVec& changes) {
     stats.renderedFeatures.clear();
 
-    if (!renderTiles || renderTiles->empty()) {
+    // 334: the mark lies in a drape's alpha, and only an opaque background can stand for it
+    const bool coversMissingGround = impl_cast(baseImpl).coversMissingGround;
+    const bool canCover = updateParameters && updateParameters->terrain &&
+                          renderTree.getParameters().backgroundColor.a >= 1.0f;
+
+    if (!renderTiles || renderTiles->empty() || (coversMissingGround && !canCover)) {
         removeAllDrawables();
         return;
     }
@@ -468,7 +479,8 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
 
                     commonInit(*builder);
                     builder->setDepthType(opaque ? gfx::DepthMaskType::ReadWrite : gfx::DepthMaskType::ReadOnly);
-                    builder->setColorMode(gfx::ColorMode::alphaBlended());
+                    builder->setColorMode(coversMissingGround ? gfx::ColorMode::alphaErased()
+                                                              : gfx::ColorMode::alphaBlended());
                     builder->setSubLayerIndex(1);
                     builder->setRenderPass(renderPass);
                     fillBuilder = std::move(builder);

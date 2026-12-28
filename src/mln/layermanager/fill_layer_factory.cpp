@@ -2,10 +2,26 @@
 
 #include <mln/renderer/buckets/fill_bucket.hpp>
 #include <mln/renderer/layers/render_fill_layer.hpp>
+#include <mln/style/conversion_impl.hpp>
 #include <mln/style/layers/fill_layer.hpp>
 #include <mln/style/layers/fill_layer_impl.hpp>
 
 namespace mln {
+
+namespace {
+
+// 334: "metadata": {"covers-missing-ground": true}, which other renderers pass over
+bool coversMissingGround(const style::conversion::Convertible& value) {
+    using namespace style::conversion;
+    const auto metadata = objectMember(value, "metadata");
+    if (!metadata || !isObject(*metadata)) {
+        return false;
+    }
+    const auto mark = objectMember(*metadata, "covers-missing-ground");
+    return mark && toBool(*mark).value_or(false);
+}
+
+} // namespace
 
 const style::LayerTypeInfo* FillLayerFactory::getTypeInfo() const noexcept {
     return style::FillLayer::Impl::staticTypeInfo();
@@ -14,7 +30,13 @@ const style::LayerTypeInfo* FillLayerFactory::getTypeInfo() const noexcept {
 std::unique_ptr<style::Layer> FillLayerFactory::createLayer(const std::string& id,
                                                             const style::conversion::Convertible& value) noexcept {
     const auto source = getSource(value);
-    return std::unique_ptr<style::Layer>(source ? new (std::nothrow) style::FillLayer(id, *source) : nullptr);
+    auto layer = std::unique_ptr<style::Layer>(source ? new (std::nothrow) style::FillLayer(id, *source) : nullptr);
+    if (layer && coversMissingGround(value)) {
+        auto impl = makeMutable<style::FillLayer::Impl>(static_cast<const style::FillLayer::Impl&>(*layer->baseImpl));
+        impl->coversMissingGround = true;
+        layer->baseImpl = std::move(impl);
+    }
+    return layer;
 }
 
 std::unique_ptr<Layout> FillLayerFactory::createLayout(const LayoutParameters& parameters,

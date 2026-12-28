@@ -349,6 +349,12 @@ void RenderHillshadeLayer::update(gfx::ShaderRegistry& shaders,
             currentRenderTargets.emplace_back(bucket.renderTarget);
         }
 
+        if (bucket.mask.empty()) {
+            // finer tiles cover it all; no geometry would mean the whole tile
+            removeTile(renderPass, tileID);
+            continue;
+        }
+
         const auto slopesTexture = bucket.slopes ? bucket.slopesTexture : bucket.renderTarget->getTexture();
 
         // Set up tile drawable
