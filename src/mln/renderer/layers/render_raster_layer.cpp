@@ -324,6 +324,11 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
 
             bool cleared = false;
             auto& bucket = static_cast<RasterBucket&>(*bucket_);
+            if (bucket.mask.empty()) {
+                // finer tiles cover it all; no geometry would mean the whole tile
+                removeTile(renderPass, tileID);
+                continue;
+            }
             if (opaque && bucket.isSolidWhole()) {
                 solidTileIDs.push_back(tileID);
             }
