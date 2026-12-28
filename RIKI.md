@@ -153,6 +153,7 @@ Code: **C** shared C++ (`src/mln`, `include/mln`), **M** Metal, **G** OpenGL, **
 | 282 | A terrain pick holding the point's height | C | the call |
 | 285 | The pan grabs the ground under the finger | C, A | gesture calls |
 | 286 | One pivot for twist, pinch and tilt | C, A | gesture calls |
+| 333 | On a map without terrain a turn goes round the fingers, not the eye | C | gesture calls |
 
 #### Has it
 

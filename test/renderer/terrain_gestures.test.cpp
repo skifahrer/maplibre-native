@@ -7,6 +7,7 @@
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
+#include <mln/math/wrap.hpp>
 #include <mln/style/style.hpp>
 #include <mln/style/terrain.hpp>
 #include <mln/util/constants.hpp>
@@ -316,7 +317,7 @@ struct GestureTest {
     }
 
     // 286 TNV-005C MLNMapView handleRotateGesture: round the pivot picked as the fingers land,
-    // round the eye over the sky.
+    // round the eye over the sky, round the fingers without terrain.
     Measures twist(const ScreenCoordinate& midpoint, double degreesPerStep, int steps) {
         Measures measures;
         const double pitchBefore = pitch();
@@ -328,8 +329,8 @@ struct GestureTest {
             const double degrees = startBearing + degreesPerStep * i;
             if (pivot) {
                 map.turnAroundTerrainPoint(*pivot, midpoint, degrees);
-            } else {
-                map.setBearingKeepingEye(degrees);
+            } else if (!map.setBearingKeepingEye(degrees)) {
+                map.jumpTo(CameraOptions().withBearing(degrees).withAnchor(midpoint));
             }
             render(1);
             if (pivot) {
@@ -816,6 +817,22 @@ TEST(TerrainGestures, PivotFallsBackToTheCentreThenToNone) {
     flat.map.getStyle().setTerrain(nullptr);
     flat.render(2);
     EXPECT_FALSE(flat.map.pickGesturePivot(flat.centre()));
+}
+
+// 333 bug: tilted without terrain, a turn swung the ground round the eye in a wide circle.
+TEST(TerrainGestures, TurnWithoutTerrainStaysUnderTheFingers) {
+    for (const double pitch : {0.0, 8.0, 45.0, 60.0}) {
+        GestureTest flat(Relief::Flat, looking(pitch, 12.5));
+        flat.map.getStyle().setTerrain(nullptr);
+        flat.render(2);
+        const ScreenCoordinate fingers{flat.centre().x * 0.8, flat.frontend.getSize().height * 0.65};
+        const double heading = flat.bearing();
+        const LatLng held = flat.map.latLngForPixel(fingers);
+        flat.twist(fingers, 9, 10);
+        EXPECT_LE(pixelsBetween(flat.map.pixelForLatLng(held), fingers), 2.0) << pitch;
+        EXPECT_NEAR(flat.pitch(), pitch, 1e-6);
+        EXPECT_NEAR(std::abs(util::wrap(flat.bearing() - heading, -180.0, 180.0)), 90.0, 1e-6);
+    }
 }
 
 // 286 TNV-005C a tilt orbits the pivot under the fingers, and at the clearance looks up instead.
