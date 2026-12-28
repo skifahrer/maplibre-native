@@ -262,6 +262,7 @@ Judged by where the code is; no test says so.
 | 73 | A drape's depth and stencil take no memory | M |
 | 96, 97 | Metal shaders compile in the background | M (and its hooks in C) |
 | 111 | A Metal drawable keeps its vertex layout | M |
+| 335 | A Metal clipping mask is painted in its own layer's place | M |
 | 129 | No attribution HTML parsed for a bare snapshot | A (`MLNMapSnapshotter`) |
 | 132 | Terrain added and removed from iOS (Android has `Style.setTerrain`) | A |
 
