@@ -66,8 +66,8 @@ std::string style(const LatLng& middle, bool point) {
 }
 
 struct Seen {
-    int most = 0;            // pixels under two reliefs, in the frame that has most of them
-    int single = 0;          // pixels under one, in the last frame
+    int most = 0;           // pixels under two reliefs, in the frame that has most of them
+    int single = 0;         // pixels under one, in the last frame
     std::set<int> demZooms; // zooms of the heights asked for
 };
 

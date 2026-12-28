@@ -32,8 +32,7 @@ std::unique_ptr<style::Layer> FillLayerFactory::createLayer(const std::string& i
     const auto source = getSource(value);
     auto layer = std::unique_ptr<style::Layer>(source ? new (std::nothrow) style::FillLayer(id, *source) : nullptr);
     if (layer && coversMissingGround(value)) {
-        auto impl = makeMutable<style::FillLayer::Impl>(
-            static_cast<const style::FillLayer::Impl&>(*layer->baseImpl));
+        auto impl = makeMutable<style::FillLayer::Impl>(static_cast<const style::FillLayer::Impl&>(*layer->baseImpl));
         impl->coversMissingGround = true;
         layer->baseImpl = std::move(impl);
     }
