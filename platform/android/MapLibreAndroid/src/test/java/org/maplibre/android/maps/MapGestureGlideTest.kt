@@ -13,12 +13,15 @@ import org.maplibre.android.BaseTest
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.sin
 
 // 342 what the fingers do reaches the map, and the map goes on when they lift
+// The detectors ignore fingers at the screen's edge, so it must be larger than the default
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w1000dp-h1000dp-mdpi")
 class MapGestureGlideTest : BaseTest() {
 
     private lateinit var transform: Transform
