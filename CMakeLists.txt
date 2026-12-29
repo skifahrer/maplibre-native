@@ -296,6 +296,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/map/bound_options.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/camera.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/change.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/map/gesture_glide.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_observer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_options.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/rendered_feature_properties.hpp
