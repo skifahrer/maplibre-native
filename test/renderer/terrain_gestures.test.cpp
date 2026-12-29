@@ -641,9 +641,9 @@ TEST(TerrainGestures, PanRefusesAPixelAboveTheHeld) {
     EXPECT_NEAR(test.map.getCameraOptions().center->latitude(), camera.center->latitude(), 1e-12);
 }
 
-// 285 TNV-004C a fling covers no more ground than the same flick on a flat map seen from the
-// same height above the ground; with no speed there is no fling.
-TEST(TerrainGestures, FlingCoversNoMoreThanAFlatMap) {
+// 285 TNV-004C, 340 tilted, a fling keeps the finger's speed over the ground, up to 2.5 times what
+// a flat map seen from the same height covers; with no speed there is no fling.
+TEST(TerrainGestures, FlingIsBoundedByTheEyesHeight) {
     const ScreenCoordinate flick{0, 1500};
     GestureTest flat(Relief::Flat, looking(0, 12.5));
     const double flatHeight = flat.eyeHeight();
@@ -663,8 +663,22 @@ TEST(TerrainGestures, FlingCoversNoMoreThanAFlatMap) {
                         tilted / onFlat,
                         onFlat);
             EXPECT_GT(tilted, 0) << reliefName(relief) << " pitch " << pitch;
-            EXPECT_LE(tilted, onFlat * 1.01) << reliefName(relief) << " pitch " << pitch;
+            EXPECT_LE(tilted, onFlat * 2.5 * 1.01) << reliefName(relief) << " pitch " << pitch;
         }
+    }
+}
+
+// 340 bug: tilted, a flick's glide set off at half the finger's speed over the ground.
+TEST(TerrainGestures, ATiltedFlingKeepsTheFingersSpeed) {
+    for (const double pitch : {0.0, 30.0, 45.0, 60.0}) {
+        GestureTest test(Relief::Flat, looking(pitch, 12.5));
+        const ScreenCoordinate finger = test.centre();
+        const auto here = test.map.pickTerrainPoint(finger);
+        const auto beside = test.map.pickTerrainPoint({finger.x + 1, finger.y});
+        ASSERT_TRUE(here && beside);
+        const double perPixel = metresBetween(here->latLng, beside->latLng);
+        const double flung = test.flingHolding(finger, {1000, 0});
+        EXPECT_NEAR(flung / perPixel, GestureGlide::pan(1000).distance(), 12) << "pitch " << pitch;
     }
 }
 

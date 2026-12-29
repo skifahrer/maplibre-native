@@ -46,6 +46,9 @@ bool sameCentre(const LatLng& a, const LatLng& b) {
 
 // The fastest flick a glide starts from, px/s: past it the ground runs off before it is drawn.
 constexpr double flingMaxSpeed = 3000.0;
+// Tilted, a pixel covers more ground than straight down from the eye's height; towards the horizon
+// without end, so a glide takes this many times as much at most.
+constexpr double flingTiltReach = 2.5;
 // Cesium's maximumMovementRatio: the share of the window a frame's move may take.
 constexpr double panFrameShare = 0.1;
 // How far from where the eye was the renderer's report of the ground under it is trusted.
@@ -177,7 +180,8 @@ bool Map::Impl::flingHoldingTerrainPoint(const TerrainPoint& held,
     if (!eye) {
         return false;
     }
-    // A flat map seen from the eye's height covers this much ground per pixel under it.
+    // A flat map seen from the eye's height covers this much ground per pixel under it, by which
+    // a finger over the sky is measured.
     double ground = point.elevation;
     if (terrainElevationIndex) {
         ground = terrainElevationIndex->getElevation(eye->location).value_or(ground);
@@ -200,7 +204,7 @@ bool Map::Impl::flingHoldingTerrainPoint(const TerrainPoint& held,
         const double length = std::hypot(step.x, step.y);
         if (length > 0) {
             heading = step / length;
-            perPixel = std::min(perPixel, length * metresPerWorld(point.latLng.latitude()));
+            perPixel = std::min(perPixel * flingTiltReach, length * metresPerWorld(point.latLng.latitude()));
         }
     }
     const double metres = pixels * perPixel;
