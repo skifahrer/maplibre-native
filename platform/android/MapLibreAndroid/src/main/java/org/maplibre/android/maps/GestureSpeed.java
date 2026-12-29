@@ -9,7 +9,7 @@ final class GestureSpeed {
 
   private static final long WINDOW_MS = 60;
   // Fingers still for this long before they lift have stopped the gesture
-  private static final long REST_MS = 100;
+  static final long REST_MS = 100;
 
   private static final class Step {
     final long time;

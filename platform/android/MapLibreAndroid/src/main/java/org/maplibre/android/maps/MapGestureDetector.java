@@ -132,6 +132,8 @@ final class MapGestureDetector {
   private boolean flung;
   @NonNull
   private PointF panVelocity = new PointF();
+  private long touchTime;
+  private long panStepTime;
 
   MapGestureDetector(@Nullable Context context, Transform transform, Projection projection, UiSettings uiSettings,
                      AnnotationManager annotationManager, CameraChangeDispatcher cameraChangeDispatcher) {
@@ -257,6 +259,7 @@ final class MapGestureDetector {
       touchedByMoreFingers = true;
     }
 
+    touchTime = motionEvent.getEventTime();
     boolean result = gesturesManager.onTouchEvent(motionEvent);
 
     switch (motionEvent.getActionMasked()) {
@@ -308,6 +311,7 @@ final class MapGestureDetector {
       holdGround(new PointF(finger.x + distanceX, finger.y + distanceY));
     }
     panFinger.offset(-distanceX, -distanceY);
+    panStepTime = touchTime;
     if (!transform.panHoldingGround(panFinger)) {
       transform.moveBy(-distanceX, -distanceY, 0 /*no duration*/);
     }
@@ -318,7 +322,8 @@ final class MapGestureDetector {
    */
   private void settleAfterSlowDrag() {
     double speed = Math.hypot(panVelocity.x, panVelocity.y) / uiSettings.getPixelRatio();
-    if (panFinger == null || flung || speed < MINIMUM_SETTLE_SPEED || !scheduledAnimators.isEmpty()
+    boolean rested = touchTime - panStepTime > GestureSpeed.REST_MS;
+    if (panFinger == null || flung || rested || speed < MINIMUM_SETTLE_SPEED || !scheduledAnimators.isEmpty()
       || touchedByMoreFingers || !uiSettings.isFlingVelocityAnimationEnabled()) {
       return;
     }
