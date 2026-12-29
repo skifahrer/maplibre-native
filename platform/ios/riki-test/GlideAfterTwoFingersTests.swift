@@ -16,9 +16,17 @@ private final class GlidingPinch: UIPinchGestureRecognizer {
         set { pair.state = newValue }
     }
 
-    override var numberOfTouches: Int { pair.count }
-    override var velocity: CGFloat { pair.speed }
-    override func location(in _: UIView?) -> CGPoint { pair.at }
+    override var numberOfTouches: Int {
+        pair.count
+    }
+
+    override var velocity: CGFloat {
+        pair.speed
+    }
+
+    override func location(in _: UIView?) -> CGPoint {
+        pair.at
+    }
 }
 
 private final class GlidingTurn: UIRotationGestureRecognizer {
@@ -28,9 +36,17 @@ private final class GlidingTurn: UIRotationGestureRecognizer {
         set { pair.state = newValue }
     }
 
-    override var numberOfTouches: Int { pair.count }
-    override var velocity: CGFloat { pair.speed }
-    override func location(in _: UIView?) -> CGPoint { pair.at }
+    override var numberOfTouches: Int {
+        pair.count
+    }
+
+    override var velocity: CGFloat {
+        pair.speed
+    }
+
+    override func location(in _: UIView?) -> CGPoint {
+        pair.at
+    }
 }
 
 /// 340 bug: over terrain a pinch and a turn stopped dead as the fingers lifted.
@@ -75,14 +91,20 @@ final class GlideAfterTwoFingersTests: TerrainMapTestCase {
 
     func testBothLiftedTogetherGlideTogetherInEitherOrder() throws {
         for pinchFirst in [true, false] {
-            if mapView == nil { try loadTilted() }
+            if mapView == nil {
+                try loadTilted()
+            }
             let turn = turned(to: 0.5, speed: 2.8), pinch = pinched(to: 1.3, speed: 2.6)
             let zoom = mapView.zoomLevel, heading = mapView.camera.heading
             turn.pair.state = .ended
             pinch.pair.state = .ended
             ended = 0
             for isPinch in [pinchFirst, !pinchFirst] {
-                if isPinch { send(pinch, .ended, 1.3) } else { send(turn, .ended, 0.5) }
+                if isPinch {
+                    send(pinch, .ended, 1.3)
+                } else {
+                    send(turn, .ended, 0.5)
+                }
             }
             run(2)
             XCTAssertGreaterThan(mapView.zoomLevel, zoom + 0.2, "zooms on, pinch first \(pinchFirst)")
