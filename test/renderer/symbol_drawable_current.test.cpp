@@ -15,7 +15,9 @@ gfx::SymbolDrawableData textData() {
             style::AlignmentType::Map,
             style::SymbolPlacementType::Point,
             style::IconTextFitType::None,
-            false};
+            false,
+            0,
+            0};
 }
 
 const int bucketA = 1;

@@ -21,7 +21,9 @@ struct SymbolDrawableData : public DrawableData {
                        const style::AlignmentType rotationAlignment_,
                        const style::SymbolPlacementType placement_,
                        const style::IconTextFitType textFit_,
-                       const bool isOffset_)
+                       const bool isOffset_,
+                       const std::size_t opacityVertexOffset_,
+                       const std::size_t opacityVertexCount_)
         : isHalo(isHalo_),
           bucketVariablePlacement(bucketVariablePlacement_),
           symbolType(symbolType_),
@@ -29,7 +31,9 @@ struct SymbolDrawableData : public DrawableData {
           rotationAlignment(rotationAlignment_),
           placement(placement_),
           textFit(textFit_),
-          isOffset(isOffset_) {}
+          isOffset(isOffset_),
+          opacityVertexOffset(opacityVertexOffset_),
+          opacityVertexCount(opacityVertexCount_) {}
     ~SymbolDrawableData() override = default;
 
     const bool isHalo;
@@ -40,6 +44,8 @@ struct SymbolDrawableData : public DrawableData {
     const style::SymbolPlacementType placement;
     const style::IconTextFitType textFit;
     const bool isOffset;
+    const std::size_t opacityVertexOffset;
+    const std::size_t opacityVertexCount;
 
     /// 299 FTR-010C Whether the attributes set last still hold: the same bucket and paint.
     bool attributesCurrent(const void* bucket, uint64_t paintGeneration) const {

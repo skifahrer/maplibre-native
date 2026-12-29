@@ -366,6 +366,17 @@ void updateTileAttributes(const SymbolBucket::Buffer& buffer,
     }
 }
 
+/// Turns off a drawable whose symbols are all hidden, and tells whether it is on.
+bool enableIfShown(gfx::Drawable& drawable, const SymbolBucket& bucket) {
+    if (const auto* data = static_cast<const gfx::SymbolDrawableData*>(drawable.getData().get())) {
+        const auto& buffer = data->symbolType == SymbolType::Text
+                                 ? bucket.text
+                                 : (data->symbolType == SymbolType::IconSDF ? bucket.sdfIcon : bucket.icon);
+        drawable.setEnabled(buffer.hasVisibleVertices(data->opacityVertexOffset, data->opacityVertexCount));
+    }
+    return drawable.getEnabled();
+}
+
 void updateTileDrawable(gfx::Drawable& drawable,
                         const SymbolBucket& bucket,
                         const SymbolBucket::PaintProperties& paintProps,
@@ -569,12 +580,10 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                                            inViewportPixelUnits,
                                            aligned);
     };
-    const mat4 textDrawableMatrix = isScreenSpace
-                                        ? getScreenMatrix(textTranslation)
-                                        : getTileMatrix(textTranslation, textTranslationAnchor);
-    const mat4 iconDrawableMatrix = isScreenSpace
-                                        ? getScreenMatrix(iconTranslation)
-                                        : getTileMatrix(iconTranslation, iconTranslationAnchor);
+    const mat4 textDrawableMatrix = isScreenSpace ? getScreenMatrix(textTranslation)
+                                                  : getTileMatrix(textTranslation, textTranslationAnchor);
+    const mat4 iconDrawableMatrix = isScreenSpace ? getScreenMatrix(iconTranslation)
+                                                  : getTileMatrix(iconTranslation, iconTranslationAnchor);
 
     const auto computeBufferBounds = [&](const SymbolBucket::Buffer& buffer, bool isText) {
         const auto values = isText ? textPropertyValues(evaluated, bucketLayout)
@@ -965,6 +974,11 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                 return false;
             }
 
+            // 339 before the shortcut below: a hidden one keeps what it was last written from
+            if (!enableIfShown(drawable, bucket)) {
+                return true;
+            }
+
             // 299 FTR-010C the attributes share the bucket's vectors, whose changes upload by themselves
             if (auto* data = static_cast<gfx::SymbolDrawableData*>(drawable.getData().get())) {
                 if (data->attributesCurrent(&bucket, paintGeneration) &&
@@ -1062,6 +1076,17 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
         const auto tileID = tile.id.overscaleTo(renderable.overscaledZ);
         auto& bucket = static_cast<SymbolBucket&>(*renderable.renderData.bucket);
         const auto& buffer = isText ? bucket.text : (sdfIcons ? bucket.sdfIcon : bucket.icon);
+
+        // A sorted drawable references one segment; an unsorted drawable can
+        // contain the entire buffer, including segments split at the index limit.
+        const auto& segment = renderable.segment.get();
+#if MLN_USE_SYMBOL_INSTANCING
+        const auto opacityVertexOffset = segments.empty() ? segment.baseInstance : 0;
+        const auto opacityVertexCount = segments.empty() ? segment.instanceCount : buffer.attributeData().elements();
+#else
+        const auto opacityVertexOffset = segments.empty() ? segment.vertexOffset : 0;
+        const auto opacityVertexCount = segments.empty() ? segment.vertexLength : buffer.attributeData().elements();
+#endif
 
 #if MLN_USE_SYMBOL_INSTANCING
         if (!buffer.attributeData().elements()) {
@@ -1212,7 +1237,10 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                     /*.rotationAlignment=*/values.rotationAlignment,
                     /*.placement=*/bucketLayout.get<SymbolPlacement>(),
                     /*.textFit=*/bucketLayout.get<IconTextFit>(),
-                    /*.isOffset=*/isOffset));
+                    /*.isOffset=*/isOffset,
+                    /*.opacityVertexOffset=*/opacityVertexOffset,
+                    /*.opacityVertexCount=*/opacityVertexCount));
+                drawable->setEnabled(buffer.hasVisibleVertices(opacityVertexOffset, opacityVertexCount));
 
                 tileLayerGroup->addDrawable(passes, tileID, std::move(drawable));
                 ++stats.drawablesAdded;
