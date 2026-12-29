@@ -29,6 +29,7 @@
 #include "style/sources/source.hpp"
 
 #include <exception>
+#include <optional>
 
 #include <jni.h>
 #include <android/native_window.h>
@@ -349,6 +350,28 @@ public:
 
     void anchorCenterOnTerrain(JNIEnv&);
 
+    void holdGround(JNIEnv&, jni::jdouble, jni::jdouble);
+
+    jni::jboolean panHoldingGround(JNIEnv&, jni::jdouble, jni::jdouble);
+
+    jni::jboolean fling(JNIEnv&, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble);
+
+    void releaseGround(JNIEnv&);
+
+    jni::jboolean pickGesturePivot(JNIEnv&, jni::jdouble, jni::jdouble);
+
+    jni::jboolean zoomAroundGesturePivot(JNIEnv&, jni::jdouble, jni::jdouble, jni::jdouble);
+
+    jni::jboolean turnAroundGesturePivot(JNIEnv&, jni::jdouble, jni::jdouble, jni::jdouble);
+
+    jni::jboolean pitchAroundGesturePivot(JNIEnv&, jni::jdouble, jni::jdouble, jni::jdouble);
+
+    void releaseGesturePivot(JNIEnv&);
+
+    jni::jdouble getGlideTravelled(JNIEnv&, jni::jboolean, jni::jdouble, jni::jdouble);
+
+    jni::jdouble getGlideDuration(JNIEnv&, jni::jboolean);
+
     jni::jboolean setCenterAltitudeKeepingView(JNIEnv&, jni::jdouble);
 
     jni::jdouble getCenterAltitude(JNIEnv&);
@@ -444,6 +467,10 @@ private:
     // Minimum texture size according to OpenGL ES 2.0 specification.
     int width = 64;
     int height = 64;
+
+    // The ground under a pan's finger, and what a two-finger gesture goes round
+    std::optional<mln::TerrainPoint> heldGround;
+    std::optional<mln::TerrainPoint> gesturePivot;
 
     // Ensure these are initialised last
     std::unique_ptr<mln::Map> map;
