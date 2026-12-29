@@ -13,7 +13,7 @@ class TerrainMapTestCase: XCTestCase, MLNMapViewDelegate {
     private var fullyRendered: XCTestExpectation?
     private var folder: URL!
 
-    func loadMap(terrain: Bool = true) throws {
+    func loadMap(terrain: Bool = true, samples: UInt = 1) throws {
         folder = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -23,7 +23,10 @@ class TerrainMapTestCase: XCTestCase, MLNMapViewDelegate {
         try Self.style(dem: dem, terrain: terrain).write(to: style)
 
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        mapView = MLNMapView(frame: window.bounds, styleURL: style)
+        let options = MLNMapOptions()
+        options.styleURL = style
+        options.antialiasingSampleCount = samples
+        mapView = MLNMapView(frame: window.bounds, options: options)
         mapView.delegate = self
         window.addSubview(mapView)
         window.makeKeyAndVisible()

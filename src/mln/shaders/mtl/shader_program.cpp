@@ -117,10 +117,12 @@ MTLRenderPipelineStatePtr ShaderProgram::getRenderPipelineState(const gfx::Rende
     auto colorFormat = MTL::PixelFormat::PixelFormatBGRA8Unorm;
     std::optional<MTL::PixelFormat> depthFormat = std::nullopt;
     std::optional<MTL::PixelFormat> stencilFormat = std::nullopt;
+    NS::UInteger sampleCount = 1;
     if (const auto& rpd = renderableResource.getRenderPassDescriptor()) {
         if (auto* colorTarget = rpd->colorAttachments()->object(0)) {
             if (auto* tex = colorTarget->texture()) {
                 colorFormat = tex->pixelFormat();
+                sampleCount = tex->sampleCount();
             }
         }
         if (auto* depthTarget = rpd->depthAttachment()) {
@@ -139,14 +141,16 @@ MTLRenderPipelineStatePtr ShaderProgram::getRenderPipelineState(const gfx::Rende
     // reuse hash covers the colour mode and vertex layout; fold the renderable's colour, depth
     // and stencil formats in too, or a state built for the BGRA8 + stencil screen gets reused for
     // an RGBA8 offscreen target (terrain drape targets, hillshade prepare targets) and Metal's
-    // API validation aborts on the mismatch.
+    // API validation aborts on the mismatch. The same holds for the sample count: one shader draws
+    // into both the multisampled view and single-sampled offscreen targets.
     std::optional<std::size_t> cacheKey;
     if (reuseHash.has_value()) {
         cacheKey = mln::util::hash(
             reuseHash.value(),
             static_cast<std::size_t>(colorFormat),
             static_cast<std::size_t>(depthFormat.value_or(MTL::PixelFormat::PixelFormatInvalid)),
-            static_cast<std::size_t>(stencilFormat.value_or(MTL::PixelFormat::PixelFormatInvalid)));
+            static_cast<std::size_t>(stencilFormat.value_or(MTL::PixelFormat::PixelFormatInvalid)),
+            static_cast<std::size_t>(sampleCount));
         if (auto it = renderPipelineStateCache.find(*cacheKey); it != renderPipelineStateCache.end()) {
             return it->second;
         }
@@ -199,6 +203,8 @@ MTLRenderPipelineStatePtr ShaderProgram::getRenderPipelineState(const gfx::Rende
     if (stencilFormat) {
         desc->setStencilAttachmentPixelFormat(*stencilFormat);
     }
+
+    desc->setRasterSampleCount(sampleCount);
 
     const auto& device = backend.getDevice();
     // A state no reuse key can find again is made on the spot, as before.
