@@ -3,7 +3,7 @@ import MetalKit
 import XCTest
 
 final class AntialiasedTerrainTests: TerrainMapTestCase {
-    // 337 one shader draws the multisampled view and the single-sampled drapes under it
+    /// 337 one shader draws the multisampled view and the single-sampled drapes under it
     func testTerrainDrawsWithAndWithoutSamplesInTurn() throws {
         for samples in [UInt(4), 1, 4] {
             try loadMap(samples: samples)

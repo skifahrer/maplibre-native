@@ -438,9 +438,9 @@ TEST(TerrainOcclusion, AnIconFromCoarserTilesThanItsGroundStandsOnIt) {
 
 namespace {
 
-// How much of an icon shows on a pointed summit against the sky, or as far `behind` it (a share of the
-// distance) on a needle the coarser mesh misses, just under the line from the eye over the summit.
-int redOverAPointedSummit(double behind) {
+// An icon on a pointed summit against the sky, or as far `behind` it (a share of the distance) on a
+// needle the coarser mesh misses, just under the line from the eye over the summit.
+PremultipliedImage iconOverAPointedSummit(double behind) {
     constexpr double summitMetres = 3500.0;
     constexpr double eyeMetres = 1770.0;
     constexpr double eyeToCentre = 10050.0;
@@ -505,7 +505,21 @@ int redOverAPointedSummit(double behind) {
         loop.runOnce();
         image = frontend.render(map).image;
     }
-    return redPixels(image);
+    return image;
+}
+
+int redOverAPointedSummit(double behind) {
+    return redPixels(iconOverAPointedSummit(behind));
+}
+
+// 255 where the icon is whole, less where it is faded, over white ground and empty sky alike.
+int strongestRedOverAPointedSummit(double behind) {
+    const auto image = iconOverAPointedSummit(behind);
+    int strongest = 0;
+    for (size_t i = 0; i < image.bytes(); i += 4) {
+        strongest = std::max(strongest, static_cast<int>(image.data[i]) - static_cast<int>(image.data[i + 1]));
+    }
+    return strongest;
 }
 
 } // namespace
@@ -519,4 +533,14 @@ TEST(TerrainOcclusion, AnIconOnAPointedSummitAgainstTheSkyIsWhole) {
 // 332 the ground looked for ever lower is the summit's, too near for a hut behind it
 TEST(TerrainOcclusion, AnIconBehindAPointedSummitStaysHidden) {
     EXPECT_EQ(redOverAPointedSummit(0.2), 0);
+}
+
+// 338 bug: "Okruhla", a little farther than the ground below it, stood half faded against the sky.
+TEST(TerrainOcclusion, AnIconAgainstTheSkyIsNeverHalfFaded) {
+    const auto whole = strongestRedOverAPointedSummit(0.0);
+    EXPECT_GE(whole, 250);
+    for (const double behind : {0.04, 0.05, 0.06, 0.07, 0.08, 0.09}) {
+        const auto red = strongestRedOverAPointedSummit(behind);
+        EXPECT_TRUE(red <= 2 || red >= whole - 2) << behind << ": " << red;
+    }
 }
