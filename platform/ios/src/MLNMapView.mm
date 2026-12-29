@@ -3,8 +3,8 @@
 
 #include <mln/annotation/annotation.hpp>
 #include <mln/layermanager/layer_manager.hpp>
-#include <mln/map/gesture_glide.hpp>
 #include <mln/map/camera.hpp>
+#include <mln/map/gesture_glide.hpp>
 #include <mln/map/map.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
