@@ -1,5 +1,6 @@
 package org.maplibre.android.maps
 
+import android.graphics.PointF
 import android.os.Looper.getMainLooper
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -225,6 +226,46 @@ class TransformTest : BaseTest() {
 
         verify(exactly = 1) { nativeMapView.anchorCenterOnTerrain() }
         assertEquals(anchored, transform.cameraPosition)
+    }
+
+    // 342 without ground to go round, a two-finger gesture goes round its pixel
+    @Test
+    fun testGesturesWithoutAPivotGoRoundThePixel() {
+        val pixel = PointF(10f, 20f)
+        every { nativeMapView.zoom } returns 12.0
+        every { nativeMapView.setZoom(any(), any(), any()) } answers {}
+        every { nativeMapView.setBearing(any(), any(), any(), any()) } answers {}
+        every { nativeMapView.setPitch(any(), any()) } answers {}
+        for (pivoted in listOf(true, false)) {
+            every { nativeMapView.zoomAroundGesturePivot(any(), any()) } returns pivoted
+            every { nativeMapView.turnAroundGesturePivot(any(), any()) } returns pivoted
+            every { nativeMapView.pitchAroundGesturePivot(any(), any()) } returns pivoted
+
+            transform.zoomAroundGesturePivot(0.5, pixel)
+            transform.turnAroundGesturePivot(30.0, pixel)
+            transform.pitchAroundGesturePivot(40.0, pixel)
+
+            val flat = if (pivoted) 0 else 1
+            verify(exactly = flat) { nativeMapView.setZoom(12.5, pixel, 0) }
+            verify(exactly = flat) { nativeMapView.setBearing(30.0, 10.0, 20.0, 0) }
+            verify(exactly = flat) { nativeMapView.setPitch(40.0, 0) }
+        }
+    }
+
+    // 342 a fling the map refuses leaves no listener waiting for its end
+    @Test
+    fun testFlingListensForItsEndOnlyWhenItGoesOn() {
+        val pixel = PointF(10f, 20f)
+        every { mapView.addOnCameraDidChangeListener(any()) } answers {}
+        every { mapView.removeOnCameraDidChangeListener(any()) } answers {}
+
+        every { nativeMapView.fling(any(), any(), any()) } returns true
+        assertTrue(transform.fling(pixel, 300.0, 0.0))
+        verify(exactly = 0) { mapView.removeOnCameraDidChangeListener(any()) }
+
+        every { nativeMapView.fling(any(), any(), any()) } returns false
+        assertFalse(transform.fling(pixel, 300.0, 0.0))
+        verify(exactly = 1) { mapView.removeOnCameraDidChangeListener(any()) }
     }
 
     @Test

@@ -3,6 +3,7 @@
 #include <mln/map/gesture_glide.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/map.hpp>
+#include <mln/math/angles.hpp>
 #include <mln/math/minmax.hpp>
 #include <mln/renderer/query.hpp>
 #include <mln/style/filter.hpp>
@@ -1384,10 +1385,12 @@ jni::jboolean NativeMapView::fling(JNIEnv&, jni::jdouble x, jni::jdouble y, jni:
     constexpr double maxSpeed = 3000;
     const auto glide = mln::GestureGlide::pan(std::min(speed, maxSpeed));
     const double share = glide.distance() / speed;
+    // On a tilted map a pixel up the screen is more ground, up to the horizon
+    const double tilted = std::cos(mln::util::deg2rad(map->getCameraOptions().pitch.value_or(0)));
     mln::AnimationOptions animation(
         std::chrono::duration_cast<mln::Duration>(std::chrono::duration<double>(glide.duration())));
     animation.easing.emplace(mln::GestureGlide::panEasing());
-    map->moveBy({vx * share, vy * share}, animation);
+    map->moveBy({vx * share, vy * share * tilted}, animation);
     return jni::jni_true;
 }
 
