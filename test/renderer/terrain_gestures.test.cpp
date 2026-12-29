@@ -3,6 +3,7 @@
 #include <mln/test/map_adapter.hpp>
 
 #include <mln/gfx/headless_frontend.hpp>
+#include <mln/map/gesture_glide.hpp>
 #include <mln/map/bound_options.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
@@ -667,11 +668,23 @@ TEST(TerrainGestures, FlingCoversNoMoreThanAFlatMap) {
     }
 }
 
-// 285 TNV-004C a flick faster than GL JS's cap goes no farther than one at the cap.
+// 340 bug: a flick stopped after a few points in 3D; it glides a quarter second's worth of its speed.
+TEST(TerrainGestures, FlingGlidesAQuarterSecondsWorth) {
+    for (const double speed : {600.0, 1500.0}) {
+        GestureTest flat(Relief::Flat, looking(0, 12.5));
+        const double perPixel = flat.eyeHeight() / flat.frontend.getSize().height;
+        const double onePixel = flat.flingHolding(flat.centre(), {0, 1}) / GestureGlide::pan(1).distance();
+        EXPECT_GT(onePixel, perPixel / 2);
+        GestureTest flung(Relief::Flat, looking(0, 12.5));
+        EXPECT_NEAR(flung.flingHolding(flung.centre(), {0, speed}) / onePixel / speed, 0.24, 0.01);
+    }
+}
+
+// 285 TNV-004C a flick faster than the cap goes no farther than one at the cap.
 TEST(TerrainGestures, FlingIsCapped) {
     GestureTest slow(Relief::Flat, looking(0, 12.5));
     GestureTest fast(Relief::Flat, looking(0, 12.5));
-    const double atCap = slow.flingHolding(slow.centre(), {0, 1400 / 0.3});
+    const double atCap = slow.flingHolding(slow.centre(), {0, 3000});
     const double past = fast.flingHolding(fast.centre(), {0, 20000});
     EXPECT_GT(atCap, 0);
     EXPECT_NEAR(past, atCap, atCap * 0.01);

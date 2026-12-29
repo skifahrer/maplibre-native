@@ -3,6 +3,7 @@
 
 #include <mln/annotation/annotation.hpp>
 #include <mln/layermanager/layer_manager.hpp>
+#include <mln/map/gesture_glide.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map.hpp>
 #include <mln/map/map_options.hpp>
@@ -275,6 +276,16 @@ typedef NS_ENUM(NSUInteger, MLNUserTrackingState) {
 
 const NSTimeInterval MLNAnimationDuration = 0.3;
 
+/// A tap's zoom sets off slower than an animation of the app's, and slows evenly to its end.
+static const NSTimeInterval MLNTapZoomDuration = 0.7;
+
+/// Slower than these, in doublings and degrees a second, the fingers had come to rest.
+static const double MLNGlideMinimumZoomSpeed = 0.3;
+static const double MLNGlideMinimumTurnSpeed = 15;
+
+/// Fingers that have not moved for this long lift from a standstill.
+static const NSTimeInterval MLNGlideFingersRest = 0.1;
+
 /// Duration of an animation due to a user location update, typically chosen to
 /// match a typical interval between user location updates.
 const NSTimeInterval MLNUserLocationAnimationDuration = 1.0;
@@ -507,6 +518,18 @@ public:
   BOOL _gesturePivotLostAFinger;
   CGPoint _tiltFingers;
   CGFloat _previousPinchScale;
+  // How fast both fingers last zoomed, in doublings a second, and turned, in degrees; and when
+  double _pinchSpeed;
+  double _rotateSpeed;
+  CFTimeInterval _pinchMovedAt;
+  CFTimeInterval _rotateMovedAt;
+  // The gesture going on round its pivot by itself once the fingers have lifted
+  BOOL _isGliding;
+  std::optional<mln::GestureGlide> _zoomGlide;
+  std::optional<mln::GestureGlide> _turnGlide;
+  CFTimeInterval _glideStart;
+  double _glideTravelled;
+  double _glideBearing;
 
   CLLocationDistance _distanceFromOldUserLocation;
 
@@ -1627,6 +1650,8 @@ public:
     return;
   }
 
+  [self stepGestureGlide];
+
   if (self.needsDisplayRefresh || (self.pendingCompletionBlocks.count > 0)) {
     // UIView update logic has moved into `renderSync` above, which now gets
     // triggered by a call to setNeedsDisplay.
@@ -2219,6 +2244,14 @@ public:
 - (void)handlePanGesture:(UIPanGestureRecognizer *)pan {
   if (!self.isScrollEnabled) return;
 
+  // The two fingers' glide goes on; a drag of theirs that lifts with them adds nothing
+  if (_isGliding && (pan.state == UIGestureRecognizerStateEnded ||
+                     pan.state == UIGestureRecognizerStateCancelled)) {
+    _panHeldGround.reset();
+    [self notifyGestureDidEndWithDrift:YES];
+    return;
+  }
+
   [self cancelTransitions];
 
   MLNMapCamera *oldCamera = self.camera;
@@ -2317,6 +2350,14 @@ public:
 - (void)handlePinchGesture:(UIPinchGestureRecognizer *)pinch {
   if (!self.isZoomEnabled) return;
 
+  // The turn lifted first and took the pinch along into the glide
+  if (_isGliding && (pinch.state == UIGestureRecognizerStateEnded ||
+                     pinch.state == UIGestureRecognizerStateCancelled)) {
+    self.isZooming = NO;
+    [self notifyGestureDidEndWithDrift:YES];
+    return;
+  }
+
   [self cancelTransitions];
 
   CGPoint centerPoint = [self anchorPointForGesture:pinch];
@@ -2357,6 +2398,10 @@ public:
                                             pow(pinch.scale / _previousPinchScale, self.zoomRate));
       }
       _previousPinchScale = pinch.scale;
+      if (pinch.numberOfTouches > 1 && pinch.scale > 0 && !isnan(pinch.velocity)) {
+        _pinchSpeed = pinch.velocity / pinch.scale / M_LN2 * self.zoomRate;
+        _pinchMovedAt = CACurrentMediaTime();
+      }
     } else if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
       self.mbglMap.jumpTo(mln::CameraOptions().withZoom(newZoom).withAnchor(
           mln::ScreenCoordinate{centerPoint.x, centerPoint.y}));
@@ -2417,8 +2462,10 @@ public:
 
     self.isZooming = NO;
     [self releaseGesturePivotOnceTheFingersLift];
-    [self notifyGestureDidEndWithDrift:drift];
-    [self unrotateIfNeededForGesture];
+    [self notifyGestureDidEndWithDrift:drift || _isGliding];
+    if (!_isGliding) {
+      [self unrotateIfNeededForGesture];
+    }
   }
 
   _previousPinchCenterPoint = centerPoint;
@@ -2427,6 +2474,17 @@ public:
 
 - (void)handleRotateGesture:(UIRotationGestureRecognizer *)rotate {
   if (!self.isRotateEnabled) return;
+
+  // The pinch lifted first and took the turn along into the glide
+  if (_isGliding && (rotate.state == UIGestureRecognizerStateEnded ||
+                     rotate.state == UIGestureRecognizerStateCancelled)) {
+    self.rotationBeforeThresholdMet = 0;
+    if (self.isRotating) {
+      self.isRotating = NO;
+      [self notifyGestureDidEndWithDrift:YES];
+    }
+    return;
+  }
 
   [self cancelTransitions];
 
@@ -2491,6 +2549,10 @@ public:
       if (_gesturePivot) {
         turned = self.mbglMap.turnAroundTerrainPoint(*_gesturePivot, {pivotPoint.x, pivotPoint.y},
                                                      newDegrees);
+        if (rotate.numberOfTouches > 1 && !isnan(rotate.velocity)) {
+          _rotateSpeed = -MLNDegreesFromRadians(rotate.velocity);
+          _rotateMovedAt = CACurrentMediaTime();
+        }
       } else if (_gesturePivotPicked) {
         turned = self.mbglMap.setBearingKeepingEye(newDegrees);
       }
@@ -2550,8 +2612,10 @@ public:
                     }];
       }
     } else {
-      [self notifyGestureDidEndWithDrift:NO];
-      [self unrotateIfNeededForGesture];
+      [self notifyGestureDidEndWithDrift:_isGliding];
+      if (!_isGliding) {
+        [self unrotateIfNeededForGesture];
+      }
     }
   }
 }
@@ -2658,12 +2722,13 @@ public:
 
   if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
     mln::ScreenCoordinate center(gesturePoint.x, gesturePoint.y);
-    self.mbglMap.easeTo(mln::CameraOptions().withZoom(newZoom).withAnchor(center),
-                        MLNDurationFromTimeInterval(MLNAnimationDuration));
+    mln::AnimationOptions animation(MLNDurationFromTimeInterval(MLNTapZoomDuration));
+    animation.easing.emplace(0.25, 0.46, 0.45, 0.94);
+    self.mbglMap.easeTo(mln::CameraOptions().withZoom(newZoom).withAnchor(center), animation);
 
     __weak MLNMapView *weakSelf = self;
 
-    [self animateWithDelay:MLNAnimationDuration
+    [self animateWithDelay:MLNTapZoomDuration
                 animations:^{
                   [weakSelf unrotateIfNeededForGesture];
                 }];
@@ -2693,12 +2758,13 @@ public:
 
   if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
     mln::ScreenCoordinate center(gesturePoint.x, gesturePoint.y);
-    self.mbglMap.easeTo(mln::CameraOptions().withZoom(newZoom).withAnchor(center),
-                        MLNDurationFromTimeInterval(MLNAnimationDuration));
+    mln::AnimationOptions animation(MLNDurationFromTimeInterval(MLNTapZoomDuration));
+    animation.easing.emplace(0.25, 0.46, 0.45, 0.94);
+    self.mbglMap.easeTo(mln::CameraOptions().withZoom(newZoom).withAnchor(center), animation);
 
     __weak MLNMapView *weakSelf = self;
 
-    [self animateWithDelay:MLNAnimationDuration
+    [self animateWithDelay:MLNTapZoomDuration
                 animations:^{
                   [weakSelf unrotateIfNeededForGesture];
                 }];
@@ -2893,6 +2959,8 @@ public:
     _gesturePivotPoint = point;
     _gesturePivotTouches = fingers;
     _gesturePivotLostAFinger = NO;
+    _pinchSpeed = 0;
+    _rotateSpeed = 0;
   }
 }
 
@@ -2924,10 +2992,85 @@ public:
     return gesture.state == UIGestureRecognizerStateBegan ||
            gesture.state == UIGestureRecognizerStateChanged;
   };
-  if (!holding(self.pinch) && !holding(self.rotate) && !holding(self.twoFingerDrag)) {
+  if (!holding(self.pinch) && !holding(self.rotate) && !holding(self.twoFingerDrag) &&
+      ![self beginGestureGlide]) {
     _gesturePivot.reset();
     _gesturePivotPicked = NO;
   }
+}
+
+- (BOOL)beginGestureGlide {
+  if (_isGliding) {
+    return YES;
+  }
+  const CFTimeInterval now = CACurrentMediaTime();
+  const double zoomSpeed = now - _pinchMovedAt < MLNGlideFingersRest ? _pinchSpeed : 0;
+  const double turnSpeed = now - _rotateMovedAt < MLNGlideFingersRest ? _rotateSpeed : 0;
+  const BOOL zooms = fabs(zoomSpeed) > MLNGlideMinimumZoomSpeed;
+  const BOOL turns = fabs(turnSpeed) > MLNGlideMinimumTurnSpeed;
+  if (!_gesturePivot || (!zooms && !turns) ||
+      self.decelerationRate == MLNMapViewDecelerationRateImmediate) {
+    return NO;
+  }
+  _zoomGlide = zooms ? std::optional(mln::GestureGlide::zoom(zoomSpeed)) : std::nullopt;
+  _turnGlide = turns ? std::optional(mln::GestureGlide::turn(turnSpeed)) : std::nullopt;
+  _glideStart = now;
+  _glideTravelled = 0;
+  _glideBearing = *self.mbglMap.getCameraOptions().bearing;
+  _isGliding = YES;
+  // Still the gesture for everyone else, so the ground is kept clear of as under the fingers
+  [self notifyGestureDidBegin];
+  return YES;
+}
+
+- (void)stepGestureGlide {
+  if (!_isGliding) {
+    return;
+  }
+  const double seconds = CACurrentMediaTime() - _glideStart;
+  const mln::ScreenCoordinate pivot{_gesturePivotPoint.x, _gesturePivotPoint.y};
+  MLNMapCamera *oldCamera = self.camera;
+  BOOL moves = NO;
+
+  [self followGesturePivotsGround];
+  if (_zoomGlide && seconds < _zoomGlide->duration()) {
+    const double travelled = _zoomGlide->travelled(seconds);
+    const double step = travelled - _glideTravelled;
+    MLNMapCamera *toCamera = [self cameraByZoomingToZoomLevel:self.zoomLevel + step
+                                            aroundAnchorPoint:_gesturePivotPoint];
+    moves = [self _shouldChangeFromCamera:oldCamera toCamera:toCamera] &&
+            self.mbglMap.zoomAroundTerrainPoint(*_gesturePivot, pivot, exp2(step));
+    _glideTravelled = travelled;
+  }
+  if (_isGliding && _turnGlide && seconds < _turnGlide->duration()) {
+    const double bearing = _glideBearing + _turnGlide->travelled(seconds);
+    MLNMapCamera *toCamera = [self cameraByRotatingToDirection:bearing
+                                             aroundAnchorPoint:_gesturePivotPoint];
+    moves = ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera] &&
+             self.mbglMap.turnAroundTerrainPoint(*_gesturePivot, pivot, bearing)) ||
+            moves;
+  }
+  if (!_isGliding) {
+    return;
+  }
+  if (moves) {
+    [self cameraIsChanging];
+  } else {
+    [self endGestureGlide];
+    [self unrotateIfNeededForGesture];
+  }
+}
+
+- (void)endGestureGlide {
+  if (!_isGliding) {
+    return;
+  }
+  _isGliding = NO;
+  _zoomGlide.reset();
+  _turnGlide.reset();
+  _gesturePivot.reset();
+  _gesturePivotPicked = NO;
+  [self notifyGestureDidEndWithDrift:NO];
 }
 
 - (CGPoint)anchorPointForGesture:(UIGestureRecognizer *)gesture {
@@ -4953,6 +5096,7 @@ static void *windowScreenContext = &windowScreenContext;
   if (!_mbglMap) {
     return;
   }
+  [self endGestureGlide];
   self.cameraChangeReasonBitmask |= MLNCameraChangeReasonTransitionCancelled;
   self.mbglMap.cancelTransitions();
   self.cameraChangeReasonBitmask &= ~MLNCameraChangeReasonTransitionCancelled;

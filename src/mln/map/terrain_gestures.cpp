@@ -1,3 +1,4 @@
+#include <mln/map/gesture_glide.hpp>
 #include <mln/map/map_impl.hpp>
 #include <mln/math/wrap.hpp>
 #include <mln/renderer/terrain_elevation_index.hpp>
@@ -43,10 +44,8 @@ bool sameCentre(const LatLng& a, const LatLng& b) {
            std::abs(util::wrap(a.longitude() - b.longitude(), -180.0, 180.0)) < 1e-9;
 }
 
-// GL JS's pan inertia (handler_inertia.ts): px/s, px/s², and the share of the speed kept.
-constexpr double flingLinearity = 0.3;
-constexpr double flingMaxSpeed = 1400.0;
-constexpr double flingDeceleration = 2500.0;
+// The fastest flick a glide starts from, px/s: past it the ground runs off before it is drawn.
+constexpr double flingMaxSpeed = 3000.0;
 // Cesium's maximumMovementRatio: the share of the window a frame's move may take.
 constexpr double panFrameShare = 0.1;
 // How far from where the eye was the renderer's report of the ground under it is trusted.
@@ -166,12 +165,11 @@ bool Map::Impl::flingHoldingTerrainPoint(const TerrainPoint& held,
                                          const ScreenCoordinate& velocity) {
     const TerrainPoint point = onTheGround(held);
     const double speedIn = std::hypot(velocity.x, velocity.y);
-    const double speed = std::min(speedIn * flingLinearity, flingMaxSpeed);
-    if (!(speed > 0)) {
+    if (!(speedIn > 0)) {
         return false;
     }
-    const double seconds = speed / (flingDeceleration * flingLinearity);
-    const double pixels = speed * seconds / 2;
+    const auto glide = GestureGlide::pan(std::min(speedIn, flingMaxSpeed));
+    const double pixels = glide.distance();
     const ScreenCoordinate along{velocity.x / speedIn, velocity.y / speedIn};
 
     const TransformState& state = transform.getState();
@@ -208,8 +206,9 @@ bool Map::Impl::flingHoldingTerrainPoint(const TerrainPoint& held,
     const double metres = pixels * perPixel;
     const LatLng target = fromWorld(world(centre) - heading * (metres / metresPerWorld(centre.latitude())));
 
-    AnimationOptions animation(std::chrono::duration_cast<Duration>(std::chrono::duration<double>(seconds)));
-    animation.easing.emplace(0, 0, 0.3, 1);
+    AnimationOptions animation(
+        std::chrono::duration_cast<Duration>(std::chrono::duration<double>(glide.duration())));
+    animation.easing = GestureGlide::panEasing();
     noteCameraSet(true);
     transform.easeTo(CameraOptions().withCenter(target), animation);
     return true;
