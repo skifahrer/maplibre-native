@@ -53,7 +53,9 @@ class TerrainMapTestCase: XCTestCase, MLNMapViewDelegate {
         mapView?.removeFromSuperview()
         mapView = nil
         window = nil
-        if let folder { try? FileManager.default.removeItem(at: folder) }
+        if let folder {
+            try? FileManager.default.removeItem(at: folder)
+        }
         super.tearDown()
     }
 
@@ -62,37 +64,41 @@ class TerrainMapTestCase: XCTestCase, MLNMapViewDelegate {
         styleLoaded = nil
     }
 
-    // idle comes after every frame that left nothing to load
+    /// idle comes after every frame that left nothing to load
     func mapViewDidBecomeIdle(_: MLNMapView) {
         fullyRendered?.fulfill()
         fullyRendered = nil
     }
 
-    // a url without {z}/{x}/{y} serves the same tile everywhere: flat ground
+    /// a url without {z}/{x}/{y} serves the same tile everywhere: flat ground
     static func style(dem: URL, terrain: Bool) throws -> Data {
         var style: [String: Any] = [
             "version": 8,
             "sources": [
                 "dem": ["type": "raster-dem", "tiles": [dem.absoluteString],
-                        "tileSize": 256, "maxzoom": 12]
+                        "tileSize": 256, "maxzoom": 12],
             ],
             "layers": [
                 ["id": "background", "type": "background",
                  "paint": ["background-color": "#d8e4c8"]],
-                ["id": "hillshade", "type": "hillshade", "source": "dem"]
-            ]
+                ["id": "hillshade", "type": "hillshade", "source": "dem"],
+            ],
         ]
-        if terrain { style["terrain"] = ["source": "dem", "exaggeration": 1] }
+        if terrain {
+            style["terrain"] = ["source": "dem", "exaggeration": 1]
+        }
         return try JSONSerialization.data(withJSONObject: style)
     }
 
-    // mapbox terrain-rgb: height = -10000 + (r * 65536 + g * 256 + b) / 10
+    /// mapbox terrain-rgb: height = -10000 + (r * 65536 + g * 256 + b) / 10
     static func writeFlatHeightModel(to url: URL) throws {
         let value = Int((groundHeight + 10000) * 10)
         let pixel: [UInt8] = [UInt8(value >> 16), UInt8((value >> 8) & 255), UInt8(value & 255), 255]
         let side = 256
         var bytes = [UInt8]()
-        for _ in 0 ..< side * side { bytes += pixel }
+        for _ in 0 ..< side * side {
+            bytes += pixel
+        }
         let image = bytes.withUnsafeMutableBytes { buffer -> CGImage? in
             CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
                       bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
