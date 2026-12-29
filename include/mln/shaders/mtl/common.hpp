@@ -283,12 +283,13 @@ inline float calculate_visibility(float4 pos,
         return d;
     }
     // Over the sky: a summit above the coarser mesh shows, ground not drawn does not.
-    // A pointed one rises far above it, so the first ground found below decides.
+    // A pointed one rises far above it, so the first ground found below decides:
+    // all or nothing, as a half-faded name shows its letters' halos where they overlap.
     for (float below = 0.01; below < 0.1; below *= 2.0) {
         const float there = depth_opacity(
             pos - float4(0.0, below * pos.w, 0.0, 0.0), depth_texture, depth_sampler, -1.0);
         if (there >= 0.0) {
-            return there;
+            return there < 0.5 ? 0.0 : 1.0;
         }
     }
     return 0.0;
