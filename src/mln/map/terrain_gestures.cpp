@@ -207,7 +207,7 @@ bool Map::Impl::flingHoldingTerrainPoint(const TerrainPoint& held,
     const LatLng target = fromWorld(world(centre) - heading * (metres / metresPerWorld(centre.latitude())));
 
     AnimationOptions animation(std::chrono::duration_cast<Duration>(std::chrono::duration<double>(glide.duration())));
-    animation.easing = GestureGlide::panEasing();
+    animation.easing.emplace(GestureGlide::panEasing());
     noteCameraSet(true);
     transform.easeTo(CameraOptions().withCenter(target), animation);
     return true;
