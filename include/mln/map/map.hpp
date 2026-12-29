@@ -401,7 +401,8 @@ public:
 
     /// The fling after such a pan: `velocity` in pixels a second, eased out with GL JS's caps and
     /// measured in metres along the ground held, never farther than a flat map seen from the
-    /// eye's height above the ground would go. False where there is nothing to fling.
+    /// eye's height above the ground would go. A drag too slow for a flick settles softly instead
+    /// (GestureGlide::afterPan). False where there is nothing to fling.
     bool flingHoldingTerrainPoint(const TerrainPoint& point,
                                   const ScreenCoordinate& pixel,
                                   const ScreenCoordinate& velocity);

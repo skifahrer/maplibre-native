@@ -53,6 +53,9 @@ final class MapGestureDetector {
   // The last finger of a pinch slips as it lifts, which is no flick
   private static final double MINIMUM_FLING_SPEED_AFTER_TWO_FINGERS = 1000;
   private static final long TAP_ZOOM_DURATION = 700;
+  // GestureGlide's restSpeed and just under its flickSpeed, in dp a second: between, a drag settles
+  private static final double MINIMUM_SETTLE_SPEED = 12;
+  private static final double MAXIMUM_SETTLE_SPEED = 99;
 
   private final Transform transform;
   private final Projection projection;
@@ -126,6 +129,9 @@ final class MapGestureDetector {
 
   private int runningGlides;
   private boolean touchedByMoreFingers;
+  private boolean flung;
+  @NonNull
+  private PointF panVelocity = new PointF();
 
   MapGestureDetector(@Nullable Context context, Transform transform, Projection projection, UiSettings uiSettings,
                      AnnotationManager annotationManager, CameraChangeDispatcher cameraChangeDispatcher) {
@@ -244,6 +250,8 @@ final class MapGestureDetector {
     if (motionEvent.getActionMasked() == MotionEvent.ACTION_DOWN) {
       cancelAnimators();
       touchedByMoreFingers = false;
+      flung = false;
+      panVelocity.set(0, 0);
       transform.setGestureInProgress(true);
     } else if (motionEvent.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
       touchedByMoreFingers = true;
@@ -258,6 +266,7 @@ final class MapGestureDetector {
 
       case MotionEvent.ACTION_UP:
         doubleTapFinished();
+        settleAfterSlowDrag();
         releaseGround();
         transform.setGestureInProgress(false);
 
@@ -302,6 +311,19 @@ final class MapGestureDetector {
     if (!transform.panHoldingGround(panFinger)) {
       transform.moveBy(-distanceX, -distanceY, 0 /*no duration*/);
     }
+  }
+
+  /**
+   * Stops the map softly where the finger was too slow to fling it.
+   */
+  private void settleAfterSlowDrag() {
+    double speed = Math.hypot(panVelocity.x, panVelocity.y) / uiSettings.getPixelRatio();
+    if (panFinger == null || flung || speed < MINIMUM_SETTLE_SPEED || !scheduledAnimators.isEmpty()
+      || touchedByMoreFingers || !uiSettings.isFlingVelocityAnimationEnabled()) {
+      return;
+    }
+    double share = Math.min(1, MAXIMUM_SETTLE_SPEED / speed);
+    transform.fling(panFinger, panVelocity.x * share, panVelocity.y * share);
   }
 
   private void holdGround(@NonNull PointF finger) {
@@ -600,6 +622,7 @@ final class MapGestureDetector {
         dispatchCameraIdle();
         return false;
       }
+      flung = true;
       return true;
     }
   }
@@ -658,6 +681,7 @@ final class MapGestureDetector {
 
     @Override
     public void onMoveEnd(@NonNull MoveGestureDetector detector, float velocityX, float velocityY) {
+      panVelocity.set(uiSettings.isHorizontalScrollGesturesEnabled() ? velocityX : 0, velocityY);
       dispatchCameraIdle();
       notifyOnMoveEndListeners(detector);
     }

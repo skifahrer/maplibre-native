@@ -37,6 +37,31 @@ TEST(GestureGlide, TheEasingFollowsTheCurve) {
     }
 }
 
+// 343 bug: after a slow drag the map stopped dead as the finger lifted
+TEST(GestureGlide, ASlowDragSettlesInATenthOfASecond) {
+    const auto settle = GestureGlide::afterPan(90);
+    EXPECT_NEAR(settle.travelled(1.0 / 240) * 240, 90, 6);
+    EXPECT_NEAR(settle.distance(), 3.6, 0.01);
+    EXPECT_GT(settle.travelled(0.1) / settle.distance(), 0.9);
+    EXPECT_NEAR(settle.duration(), 0.2, 1e-9);
+    const auto easing = GestureGlide::afterPanEasing(90);
+    for (double share = 0; share <= 1; share += 0.05) {
+        EXPECT_NEAR(easing.solve(share, 1e-6),
+                    settle.travelled(share * settle.duration()) / settle.travelled(settle.duration()),
+                    0.01);
+    }
+}
+
+// 343 a flick keeps the glide it had, from its first speed on
+TEST(GestureGlide, AFlickDoesNotSettle) {
+    for (const double speed : {GestureGlide::flickSpeed, 600.0}) {
+        EXPECT_EQ(GestureGlide::afterPan(speed).distance(), GestureGlide::pan(speed).distance());
+        EXPECT_EQ(GestureGlide::afterPanEasing(speed).solve(0.3, 1e-6), GestureGlide::panEasing().solve(0.3, 1e-6));
+    }
+    EXPECT_LT(GestureGlide::afterPan(GestureGlide::flickSpeed - 1).distance(), 4);
+    EXPECT_LT(GestureGlide::afterPan(GestureGlide::restSpeed).distance(), 0.5);
+}
+
 // 340 its edges: no speed, no time, and a clock set back
 TEST(GestureGlide, WithoutSpeedOrTimeItStays) {
     EXPECT_EQ(GestureGlide::pan(0).travelled(1), 0);

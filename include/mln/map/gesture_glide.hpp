@@ -18,10 +18,19 @@ public:
 
     /// In pixels a second; the constants are what Google Earth's glides measured on an iPhone 13.
     static constexpr GestureGlide pan(double speed) { return {speed, 0.65, 0.34, 0.06}; }
+    /// The soft stop of a drag too slow to be a flick, over in a tenth of a second.
+    static constexpr GestureGlide settle(double speed) { return {speed, 1.0, 0.04, 0.06}; }
+    /// What a pan does as the finger lifts at `speed`.
+    static constexpr GestureGlide afterPan(double speed) { return speed < flickSpeed ? settle(speed) : pan(speed); }
     /// In doublings a second.
     static constexpr GestureGlide zoom(double speed) { return {speed, 1.0, 0.14, 0.06}; }
     /// In degrees a second.
     static constexpr GestureGlide turn(double speed) { return {speed, 0.4, 0.34, 0.06}; }
+
+    /// From here a lifted finger flicked the map; below, it put it down. In pixels a second.
+    static constexpr double flickSpeed = 100;
+    /// Below this a settling map moves less than half a pixel.
+    static constexpr double restSpeed = 12;
 
     double travelled(double seconds) const {
         const double t = std::fmax(seconds, 0.0);
@@ -36,6 +45,10 @@ public:
 
     /// The pan's curve as an easing of its whole way over its whole time, within a hundredth.
     static constexpr util::UnitBezier panEasing() { return {0.13, 0.95, 0.52, 1}; }
+    static constexpr util::UnitBezier settleEasing() { return {0.16, 0.78, 0.34, 1}; }
+    static constexpr util::UnitBezier afterPanEasing(double speed) {
+        return speed < flickSpeed ? settleEasing() : panEasing();
+    }
 
 private:
     double speed;

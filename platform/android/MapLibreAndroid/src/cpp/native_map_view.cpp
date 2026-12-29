@@ -1383,13 +1383,13 @@ jni::jboolean NativeMapView::fling(JNIEnv&, jni::jdouble x, jni::jdouble y, jni:
     }
     // The cap terrain_gestures.cpp puts on a fling along the ground
     constexpr double maxSpeed = 3000;
-    const auto glide = mln::GestureGlide::pan(std::min(speed, maxSpeed));
+    const auto glide = mln::GestureGlide::afterPan(std::min(speed, maxSpeed));
     const double share = glide.distance() / speed;
     // On a tilted map a pixel up the screen is more ground, up to the horizon
     const double tilted = std::cos(mln::util::deg2rad(map->getCameraOptions().pitch.value_or(0)));
     mln::AnimationOptions animation(
         std::chrono::duration_cast<mln::Duration>(std::chrono::duration<double>(glide.duration())));
-    animation.easing.emplace(mln::GestureGlide::panEasing());
+    animation.easing.emplace(mln::GestureGlide::afterPanEasing(speed));
     map->moveBy({vx * share, vy * share * tilted}, animation);
     return jni::jni_true;
 }

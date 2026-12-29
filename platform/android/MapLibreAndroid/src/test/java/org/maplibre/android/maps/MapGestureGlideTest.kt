@@ -67,12 +67,29 @@ class MapGestureGlideTest : BaseTest() {
         verify(exactly = 1) { transform.releaseGround() }
     }
 
+    // 343 a drag slower than a flick settles at less than the engine's flick speed
     @Test
-    fun aDragUnderTheThresholdStops() {
+    fun aDragUnderTheThresholdSettles() {
         every { settings.flingThreshold } returns 1000
         drag(pixelsPerStep = 4f)
-        verify(exactly = 0) { transform.fling(any(), any(), any()) }
+        verify(exactly = 1) { transform.fling(any(), range(90.0, 99.01), any()) }
         verify(exactly = 1) { transform.releaseGround() }
+    }
+
+    // 343
+    @Test
+    fun aSlowDragSettlesAtItsOwnSpeed() {
+        drag(pixelsPerStep = 0.5f)
+        verify(exactly = 1) { transform.fling(any(), range(30.0, 70.0), any()) }
+    }
+
+    // 343
+    @Test
+    fun aDragThatRestsOrMayNotGlideStops() {
+        drag(pixelsPerStep = 0.5f, restMs = 300)
+        every { settings.isFlingVelocityAnimationEnabled } returns false
+        drag(pixelsPerStep = 0.5f)
+        verify(exactly = 0) { transform.fling(any(), any(), any()) }
     }
 
     @Test
@@ -151,11 +168,12 @@ class MapGestureGlideTest : BaseTest() {
         send(MotionEvent.ACTION_DOWN, x to y)
     }
 
-    private fun drag(pixelsPerStep: Float) {
+    private fun drag(pixelsPerStep: Float, restMs: Long = 0) {
         down(300f, 500f)
         for (step in 1..20) {
             send(MotionEvent.ACTION_MOVE, 300f + step * pixelsPerStep to 500f)
         }
+        time += restMs
         send(MotionEvent.ACTION_UP, 300f + 20 * pixelsPerStep to 500f)
     }
 
