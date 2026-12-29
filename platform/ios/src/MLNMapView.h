@@ -225,6 +225,15 @@ MLN_EXPORT
 - (instancetype)initWithFrame:(CGRect)frame styleURL:(nullable NSURL *)styleURL;
 
 /**
+ Has the system load, in the background, what the app's first map view would
+ otherwise wait for on the main thread: the graphics driver and the system font.
+
+ Call it as early as you can in an app that opens on a map. It returns at once,
+ may be called from any thread and does nothing after the first call.
+ */
++ (void)prepareForFirstMap;
+
+/**
  * Initializes and returns a newly allocated map view with the specified frame
  * and style JSON.
  *
@@ -402,6 +411,7 @@ MLN_EXPORT
 
  The view controlled by this property is available at `logoView`. The default value
  of this property is `YES`.
+ Turn it off before the map view is in a window, and the view is never made.
  */
 @property (nonatomic, assign) BOOL showsLogoView;
 
@@ -427,6 +437,7 @@ MLN_EXPORT
 
  The view controlled by this property is available at `attributionButton`. The default value
  of this property is `YES`.
+ Turn it off before the map view is in a window, and the view is never made.
  */
 @property (nonatomic, assign) BOOL showsAttributionButton;
 

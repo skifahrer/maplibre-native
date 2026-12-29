@@ -4,6 +4,7 @@
 #import "NSBundle+MLNAdditions.h"
 
 #if MLN_RENDER_BACKEND_METAL
+#import <Metal/Metal.h>
 #import "MLNMapView+Metal.h"
 #elif MLN_RENDER_BACKEND_WEBGPU
 #import "MLNMapView+WebGPU.h"
@@ -23,6 +24,13 @@ std::unique_ptr<MLNMapViewImpl> MLNMapViewImpl::Create(MLNMapView* nativeView) {
 #else
 #error "No render backend defined"
   return nullptr;
+#endif
+}
+
+void MLNMapViewImpl::Prepare() {
+#if MLN_RENDER_BACKEND_METAL
+  // Metal keeps the device for the process, and a first queue sets up what later ones share
+  (void)[MTLCreateSystemDefaultDevice() newCommandQueue];
 #endif
 }
 

@@ -14,6 +14,9 @@ class MLNMapViewImpl : public mln::MapObserver {
 public:
   static std::unique_ptr<MLNMapViewImpl> Create(MLNMapView*);
 
+  // Has the system load its graphics driver, which the first map would wait for; on any thread.
+  static void Prepare();
+
   MLNMapViewImpl(MLNMapView*);
   virtual ~MLNMapViewImpl() = default;
 

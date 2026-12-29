@@ -720,6 +720,19 @@ public:
   return _rendererFrontend->getRenderer();
 }
 
++ (void)prepareForFirstMap {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+    dispatch_async(queue, ^{
+      MLNMapViewImpl::Prepare();
+    });
+    dispatch_async(queue, ^{
+      [[MLNRendererConfiguration currentConfiguration] localFontFamilyName];
+    });
+  });
+}
+
 - (void)commonInitWithOptions:(MLNMapOptions *)mlnMapoptions {
   if (mlnMapoptions == nil) {
     mlnMapoptions = [[MLNMapOptions alloc] init];
@@ -843,39 +856,11 @@ public:
   _showsCompassView = YES;
   _showsAttributionButton = YES;
 
-  // setup logo
-  //
-  UIImage *logo = [UIImage mgl_resourceImageNamed:@"maplibre-logo-stroke-gray"];
-  _logoView = [[UIImageView alloc] initWithImage:logo];
-  _logoView.accessibilityTraits = UIAccessibilityTraitStaticText;
-  _logoView.accessibilityLabel = NSLocalizedStringWithDefaultValue(
-      @"LOGO_A11Y_LABEL", nil, nil, @"Mapbox", @"Accessibility label");
-  _logoView.translatesAutoresizingMaskIntoConstraints = NO;
-  [self addSubview:_logoView];
-  _logoView.hidden = !_showsLogoView;
+  // Logo and attribution button are made once shown: their first images held a cold start 0.1 s
   _logoViewConstraints = [NSMutableArray array];
   _logoViewPosition = MLNOrnamentPositionBottomLeft;
   _logoViewMargins = MLNOrnamentDefaultPositionOffset;
-
-  // setup attribution
-  //
-  _attributionButton = [UIButton buttonWithType:UIButtonTypeInfoLight];
-  _attributionButton.accessibilityLabel = NSLocalizedStringWithDefaultValue(
-      @"INFO_A11Y_LABEL", nil, nil, @"About this map", @"Accessibility label");
-  _attributionButton.accessibilityHint = NSLocalizedStringWithDefaultValue(
-      @"INFO_A11Y_HINT", nil, nil, @"Shows credits, a feedback form, and more",
-      @"Accessibility hint");
-  [_attributionButton addTarget:self
-                         action:@selector(showAttribution:)
-               forControlEvents:UIControlEventTouchUpInside];
-  _attributionButton.translatesAutoresizingMaskIntoConstraints = NO;
-  [self addSubview:_attributionButton];
-  _attributionButton.hidden = !_showsAttributionButton;
   _attributionButtonConstraints = [NSMutableArray array];
-
-  UILongPressGestureRecognizer *attributionLongPress =
-      [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(showAttribution:)];
-  [_attributionButton addGestureRecognizer:attributionLongPress];
   _attributionButtonPosition = MLNOrnamentPositionBottomRight;
   _attributionButtonMargins = MLNOrnamentDefaultPositionOffset;
 
@@ -1327,7 +1312,57 @@ public:
                              margins:self.scaleBarMargins];
 }
 
+- (UIImageView *)logoView {
+  // Before the map is set up, or once it is torn down, there is nowhere to put it
+  if (!_logoView && _logoViewConstraints) {
+    _logoView = [[UIImageView alloc]
+        initWithImage:[UIImage mgl_resourceImageNamed:@"maplibre-logo-stroke-gray"]];
+    _logoView.accessibilityTraits = UIAccessibilityTraitStaticText;
+    _logoView.accessibilityLabel = NSLocalizedStringWithDefaultValue(
+        @"LOGO_A11Y_LABEL", nil, nil, @"Mapbox", @"Accessibility label");
+    _logoView.translatesAutoresizingMaskIntoConstraints = NO;
+    _logoView.hidden = !_showsLogoView;
+    [self insertSubview:_logoView belowSubview:_compassView];
+    [self installLogoViewConstraints];
+  }
+  return _logoView;
+}
+
+- (UIButton *)attributionButton {
+  if (!_attributionButton && _attributionButtonConstraints) {
+    _attributionButton = [UIButton buttonWithType:UIButtonTypeInfoLight];
+    _attributionButton.accessibilityLabel = NSLocalizedStringWithDefaultValue(
+        @"INFO_A11Y_LABEL", nil, nil, @"About this map", @"Accessibility label");
+    _attributionButton.accessibilityHint = NSLocalizedStringWithDefaultValue(
+        @"INFO_A11Y_HINT", nil, nil, @"Shows credits, a feedback form, and more",
+        @"Accessibility hint");
+    [_attributionButton addTarget:self
+                           action:@selector(showAttribution:)
+                 forControlEvents:UIControlEventTouchUpInside];
+    _attributionButton.translatesAutoresizingMaskIntoConstraints = NO;
+    _attributionButton.hidden = !_showsAttributionButton;
+    [_attributionButton addGestureRecognizer:[[UILongPressGestureRecognizer alloc]
+                                                 initWithTarget:self
+                                                         action:@selector(showAttribution:)]];
+    [self insertSubview:_attributionButton belowSubview:_compassView];
+    [self installAttributionButtonConstraints];
+  }
+  return _attributionButton;
+}
+
+- (void)makeShownOrnaments {
+  if (_showsLogoView) {
+    [self logoView];
+  }
+  if (_showsAttributionButton) {
+    [self attributionButton];
+  }
+}
+
 - (void)installLogoViewConstraints {
+  if (!_logoView) {
+    return;
+  }
   // logo view
   [self updateConstraintsForOrnament:self.logoView
                          constraints:self.logoViewConstraints
@@ -1338,6 +1373,9 @@ public:
 }
 
 - (void)installAttributionButtonConstraints {
+  if (!_attributionButton) {
+    return;
+  }
   // attribution button
   [self updateConstraintsForOrnament:self.attributionButton
                          constraints:self.attributionButtonConstraints
@@ -1453,8 +1491,8 @@ public:
   [self updateAttributionAlertView];
 
   MLNAssert(
-      self.attributionButton.isHidden ||
-          CGRectContainsRect(self.bounds, self.attributionButton.mgl_frameForIdentifyTransform),
+      !_attributionButton || _attributionButton.isHidden ||
+          CGRectContainsRect(self.bounds, _attributionButton.mgl_frameForIdentifyTransform),
       @"The attribution is not in the visible area of the mapview. Please check your position and "
       @"offset settings");
   MLNAssert(self.scaleBar.isHidden ||
@@ -1466,8 +1504,8 @@ public:
                 CGRectContainsRect(self.bounds, self.compassView.mgl_frameForIdentifyTransform),
             @"The compassView is not in the visible area of the mapview. Please check your "
             @"position and offset settings");
-  MLNAssert(self.logoView.isHidden ||
-                CGRectContainsRect(self.bounds, self.logoView.mgl_frameForIdentifyTransform),
+  MLNAssert(!_logoView || _logoView.isHidden ||
+                CGRectContainsRect(self.bounds, _logoView.mgl_frameForIdentifyTransform),
             @"The logoView is not in the visible area of the mapview. Please check your position "
             @"and offset settings");
 }
@@ -1824,6 +1862,7 @@ public:
   MLNLogDebug(@"[%p] window=%p", self, self.window);
 
   if (self.window) {
+    [self makeShownOrnaments];
     // See above comment
     [self resumeRenderingIfNecessary];
     [self updatePresentsWithTransaction];
@@ -2173,7 +2212,7 @@ public:
   // Don't update:
   //   - annotation views
   //   - attribution button (handled automatically)
-  if ([view isEqual:self.annotationContainerView] || [view isEqual:self.attributionButton]) return;
+  if ([view isEqual:self.annotationContainerView] || [view isEqual:_attributionButton]) return;
 
   if ([view respondsToSelector:@selector(setTintColor:)]) view.tintColor = self.tintColor;
 
@@ -3448,7 +3487,10 @@ static void *windowScreenContext = &windowScreenContext;
 - (void)setShowsLogoView:(BOOL)showsLogoView {
   MLNLogDebug(@"Setting showsLogoView: %@", MLNStringFromBOOL(showsLogoView));
   _showsLogoView = showsLogoView;
-  self.logoView.hidden = !showsLogoView;
+  _logoView.hidden = !showsLogoView;
+  if (self.window) {
+    [self makeShownOrnaments];
+  }
 }
 
 - (void)setShowsCompassView:(BOOL)showsCompassView {
@@ -3460,7 +3502,10 @@ static void *windowScreenContext = &windowScreenContext;
 - (void)setShowsAttributionButton:(BOOL)showsAttributionButton {
   MLNLogDebug(@"Setting showsAttributionButton: %@", MLNStringFromBOOL(showsAttributionButton));
   _showsAttributionButton = showsAttributionButton;
-  self.attributionButton.hidden = !showsAttributionButton;
+  _attributionButton.hidden = !showsAttributionButton;
+  if (self.window) {
+    [self makeShownOrnaments];
+  }
 }
 
 - (void)setScaleBarShouldShowDarkStyles:(BOOL)scaleBarShouldShowDarkStyles {
