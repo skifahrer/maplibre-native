@@ -109,6 +109,7 @@ class TerrainTestOptions(
                 "mode_quality" -> setLoadMode(TerrainLoadMode.QUALITY)
                 "mode_balanced" -> setLoadMode(TerrainLoadMode.BALANCED)
                 "mode_performance" -> setLoadMode(TerrainLoadMode.PERFORMANCE)
+                "mode_close_up" -> setLoadMode(TerrainLoadMode.CLOSE_UP)
                 "stats_on" -> setStatsEnabled(true)
                 "stats_off" -> setStatsEnabled(false)
                 "stats_toggle" -> setStatsEnabled(!statsEnabled)
@@ -223,11 +224,13 @@ class TerrainTestOptions(
         sub.add(MODE_GROUP, MENU_MODE_QUALITY, 0, "Quality (default)")
         sub.add(MODE_GROUP, MENU_MODE_BALANCED, 1, "Balanced")
         sub.add(MODE_GROUP, MENU_MODE_PERFORMANCE, 2, "Performance")
+        sub.add(MODE_GROUP, MENU_MODE_CLOSE_UP, 3, "Close up")
         sub.setGroupCheckable(MODE_GROUP, true, true)
         val checkedId = when (loadMode) {
             TerrainLoadMode.QUALITY -> MENU_MODE_QUALITY
             TerrainLoadMode.BALANCED -> MENU_MODE_BALANCED
             TerrainLoadMode.PERFORMANCE -> MENU_MODE_PERFORMANCE
+            TerrainLoadMode.CLOSE_UP -> MENU_MODE_CLOSE_UP
         }
         sub.findItem(checkedId).isChecked = true
         return true
@@ -241,6 +244,7 @@ class TerrainTestOptions(
             MENU_MODE_QUALITY -> setLoadMode(TerrainLoadMode.QUALITY)
             MENU_MODE_BALANCED -> setLoadMode(TerrainLoadMode.BALANCED)
             MENU_MODE_PERFORMANCE -> setLoadMode(TerrainLoadMode.PERFORMANCE)
+            MENU_MODE_CLOSE_UP -> setLoadMode(TerrainLoadMode.CLOSE_UP)
             MENU_EXAG_UP -> setExaggeration(exaggerationValue + EXAG_STEP)
             MENU_EXAG_DOWN -> setExaggeration(exaggerationValue - EXAG_STEP)
             MENU_TOGGLE_EXAG_SWEEP -> setExagSweeping(!exagSweeping)
@@ -357,6 +361,7 @@ class TerrainTestOptions(
             "quality" -> setLoadMode(TerrainLoadMode.QUALITY)
             "balanced" -> setLoadMode(TerrainLoadMode.BALANCED)
             "performance" -> setLoadMode(TerrainLoadMode.PERFORMANCE)
+            "close_up" -> setLoadMode(TerrainLoadMode.CLOSE_UP)
         }
         if (extras.containsKey(EXTRA_STATS)) setStatsEnabled(extras.getBoolean(EXTRA_STATS))
     }
@@ -389,6 +394,7 @@ class TerrainTestOptions(
         private const val MENU_MODE_QUALITY = 2
         private const val MENU_MODE_BALANCED = 3
         private const val MENU_MODE_PERFORMANCE = 4
+        private const val MENU_MODE_CLOSE_UP = 12
         private const val MENU_TOGGLE_ABOVELOG = 6
         private const val MENU_EXAG_UP = 7
         private const val MENU_EXAG_DOWN = 8
