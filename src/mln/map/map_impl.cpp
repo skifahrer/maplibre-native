@@ -379,7 +379,8 @@ void Map::Impl::onDidFinishRenderingFrame(RenderMode renderMode,
             actionJournal->impl->onDidFinishRenderingFrame(frameStatus);
         }
 
-        if (needsRepaint || transform.inTransition()) {
+        // A step made since the last frame has its report still to come, and idle after it.
+        if (needsRepaint || transform.inTransition() || anchorUnreported) {
             onUpdate();
         } else if (rendererFullyLoaded) {
             observer.onDidBecomeIdle();
@@ -401,6 +402,8 @@ void Map::Impl::onDidFinishRenderingFrame(RenderMode renderMode,
             onUpdate();
         } else {
             stillFramesForCenterClamp = 0;
+            anchorSteppedThisFrame = false;
+            reportSettledAnchor();
             const auto request = std::move(stillImageRequest);
             request->callback(nullptr);
         }

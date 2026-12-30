@@ -1148,7 +1148,8 @@ TEST(TerrainCamera, AGestureKeepsTheCameraHeightAndItsEndKeepsTheView) {
 }
 
 // 345 Each step onto the ground after a gesture was told as a camera change, and the app did its
-// work four to twelve times over: once, when the centre rests, is enough.
+// work four to twelve times over: once, when the centre rests, is enough. Only the frames the map
+// asks for are drawn here, so the last step has to ask for the one that tells it, before idle.
 TEST(TerrainCamera, TheStepsOntoTheGroundAreOneCameraChange) {
     struct Observer : public MapObserver {
         void onCameraWillChange(CameraChangeMode) override { ++willChange; }
@@ -1156,9 +1157,15 @@ TEST(TerrainCamera, TheStepsOntoTheGroundAreOneCameraChange) {
             ++didChange;
             altitudeTold = *map->getCameraOptions().centerAltitude;
         }
+        void onDidBecomeIdle() override {
+            changesBeforeIdle = didChange;
+            ++idle;
+        }
         Map* map = nullptr;
         int willChange = 0;
         int didChange = 0;
+        int idle = 0;
+        int changesBeforeIdle = 0;
         double altitudeTold = 0.0;
     } observer;
     util::RunLoop loop;
@@ -1170,29 +1177,42 @@ TEST(TerrainCamera, TheStepsOntoTheGroundAreOneCameraChange) {
     };
     HeadlessFrontend frontend{halfPhone, 1};
     MapAdapter map(
-        frontend, observer, fileSource, MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+        frontend, observer, fileSource, MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
     observer.map = &map;
+    const auto untilIdle = [&] {
+        const int before = observer.idle;
+        const auto deadline = Clock::now() + Seconds(20);
+        while (observer.idle == before && Clock::now() < deadline) {
+            loop.runOnce();
+        }
+        return observer.idle > before;
+    };
+    const auto altitude = [&] {
+        return *map.getCameraOptions().centerAltitude;
+    };
     map.setCenterClampedToGround(true);
     map.getStyle().loadJSON(rampStyle);
     map.jumpTo(CameraOptions().withCenter(LatLng{47.40, 11.4041}).withZoom(9.0).withPitch(45.0).withBearing(0.0));
-    renderUntilSettled(loop, frontend, map, 24);
+    ASSERT_TRUE(untilIdle());
 
     map.setGestureInProgress(true);
     map.jumpTo(CameraOptions().withCenter(LatLng{rampStartLatitude - 0.02, 11.4041}));
-    renderUntilSettled(loop, frontend, map, 24);
-    const double held = *map.getCameraOptions().centerAltitude;
+    ASSERT_TRUE(untilIdle());
+    const double held = altitude();
     observer.willChange = 0;
     observer.didChange = 0;
 
     map.setGestureInProgress(false);
-    renderUntilSettled(loop, frontend, map, 24);
-    const double settled = *map.getCameraOptions().centerAltitude;
-    ASSERT_GT(std::abs(settled - held), 10.0) << "the centre went onto the slope";
+    ASSERT_GT(std::abs(altitude() - held), 10.0) << "the first step is made between two frames";
+    EXPECT_EQ(observer.didChange, 0);
+    ASSERT_TRUE(untilIdle());
     EXPECT_EQ(observer.willChange, 1);
     EXPECT_EQ(observer.didChange, 1);
-    EXPECT_DOUBLE_EQ(observer.altitudeTold, settled) << "told where the centre rests";
+    EXPECT_EQ(observer.changesBeforeIdle, 1) << "told before the map is idle";
+    EXPECT_DOUBLE_EQ(observer.altitudeTold, altitude()) << "told where the centre rests";
 
-    renderUntilSettled(loop, frontend, map, 8);
+    map.triggerRepaint();
+    ASSERT_TRUE(untilIdle());
     EXPECT_EQ(observer.didChange, 1) << "a resting centre is not told again";
 
     // The app's own move is told at once, and only once.
