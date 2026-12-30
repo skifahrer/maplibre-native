@@ -102,12 +102,11 @@ struct TerrainLoadBudget {
 constexpr TerrainLoadBudget terrainLoadBudget(TerrainLoadMode mode) {
     switch (mode) {
         case TerrainLoadMode::Balanced:
-            return {
-                .newTileBuildsPerFrame = 32,
-                .drapeRerendersPerFrame = 16,
-                .maxMeshTiles = 48,
-                .meshTargetZoom = 15,
-                .drapeTexels = 64u << 20,
+            return {.newTileBuildsPerFrame = 32,
+                    .drapeRerendersPerFrame = 16,
+                    .maxMeshTiles = 48,
+                    .meshTargetZoom = 15,
+                    .drapeTexels = 64u << 20,
                     .drapeTexelsGrownPerFrame = 4u << 20};
         case TerrainLoadMode::Performance:
             return {.newTileBuildsPerFrame = 8,
@@ -133,6 +132,14 @@ constexpr TerrainLoadBudget terrainLoadBudget(TerrainLoadMode mode) {
                     .drapeTexels = 96u << 20,
                     .drapeTexelsGrownPerFrame = 0};
     }
+}
+
+/// How many new tiles a frame may build. All, where every frame builds every tile anew: under a
+/// budget the tiles past it would never be drawn.
+constexpr int newTileBuildBudget(TerrainLoadMode mode, bool rebuildsEveryFrame) {
+    constexpr int unlimited = 1 << 30;
+    const int budget = terrainLoadBudget(mode).newTileBuildsPerFrame;
+    return budget > 0 && !rebuildsEveryFrame ? budget : unlimited;
 }
 
 /// Controls the vertical skirts extruded from every terrain tile edge. They hide the
