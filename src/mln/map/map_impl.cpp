@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace mln {
 
@@ -77,6 +78,9 @@ Map::Impl::~Impl() {
 };
 
 void Map::Impl::onCameraWillChange(MapObserver::CameraChangeMode cameraMode) {
+    if (anchorStepRunning) {
+        return;
+    }
     observer.onCameraWillChange(cameraMode);
 
     if (actionJournal) {
@@ -93,6 +97,10 @@ void Map::Impl::onCameraIsChanging() {
 }
 
 void Map::Impl::onCameraDidChange(MapObserver::CameraChangeMode cameraMode) {
+    if (anchorStepRunning) {
+        return;
+    }
+    anchorUnreported = false;
     observer.onCameraDidChange(cameraMode);
 
     if (actionJournal) {
@@ -354,6 +362,7 @@ void Map::Impl::onDidFinishRenderingFrame(RenderMode renderMode,
                                           bool placemenChanged,
                                           std::shared_ptr<gfx::RenderingStats> stats) {
     rendererFullyLoaded = renderMode == RenderMode::Full;
+    reportSettledAnchor();
 
     if (renderingStatsView && style) {
         renderingStatsView->update(*style, *stats);
@@ -429,10 +438,35 @@ void Map::Impl::onDidFinishRenderingMap() {
     }
 };
 
+bool Map::Impl::stepCenterKeepingView(double altitudeMeters) {
+    if (transform.inTransition()) {
+        return setCenterAltitudeKeepingView(altitudeMeters);
+    }
+    anchorStepRunning = true;
+    const bool moved = setCenterAltitudeKeepingView(altitudeMeters);
+    anchorStepRunning = false;
+    if (moved) {
+        anchorSteppedThisFrame = true;
+        anchorUnreported = true;
+    }
+    return moved;
+}
+
+void Map::Impl::reportSettledAnchor() {
+    if (std::exchange(anchorSteppedThisFrame, false) || !anchorUnreported) {
+        return;
+    }
+    onCameraWillChange(MapObserver::CameraChangeMode::Immediate);
+    onCameraDidChange(MapObserver::CameraChangeMode::Immediate);
+}
+
 void Map::Impl::anchorAfterHold() {
     centerAwaitingTerrainAnchor = false;
     centerAnchorKeepsView = false;
-    anchorCenterOnReportedGround();
+    if (style->impl->getTerrain() && !std::isnan(terrainCenterElevation) &&
+        stepCenterKeepingView(terrainCenterElevation)) {
+        onUpdate();
+    }
     anchorPassesLeft = 16;
     anchorBracketLow = -std::numeric_limits<double>::infinity();
     anchorBracketHigh = std::numeric_limits<double>::infinity();
@@ -855,7 +889,7 @@ void Map::Impl::applyCenterClamp() {
                 return;
             }
             const double next = bracketed ? (anchorBracketLow + anchorBracketHigh) / 2 : target;
-            if (setCenterAltitudeKeepingView(next)) {
+            if (stepCenterKeepingView(next)) {
                 onUpdate();
                 return;
             }

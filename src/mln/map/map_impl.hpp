@@ -193,6 +193,10 @@ public:
     /// The passes left the center beside a cliff in the data, off the height under it: the clamp
     /// leaves it there until the camera next moves, rather than move the camera onto that height.
     bool centerSettledBesideACliff = false;
+    /// 345: nothing on screen moves in a step, yet the app did its work after a gesture at each.
+    bool anchorStepRunning = false;
+    bool anchorSteppedThisFrame = false;
+    bool anchorUnreported = false;
     /// The running transition is a pan's momentum (an animated Map::moveBy), which the eye
     /// clearance may cut short, rather than a camera move the app asked for, which it leaves
     /// alone.
@@ -219,6 +223,11 @@ public:
     /// of sight nearly grazes the plane at that altitude, the plane is (nearly) at the camera, or
     /// the zoom limits, the bounds or the constrain mode would cut the move short.
     bool setCenterAltitudeKeepingView(double altitudeMeters);
+    /// The same as one step of the clamp's own anchoring, which the observer hears of only once
+    /// the steps have settled.
+    bool stepCenterKeepingView(double altitudeMeters);
+    /// Tells the observer of the steps, once a frame has passed without another.
+    void reportSettledAnchor();
     bool setPitchKeepingEye(double pitchDegrees);
     bool setBearingKeepingEye(double bearingDegrees);
     /// Where `pixel`'s ray meets the plane at `elevation`; nullopt where it heads above it.
