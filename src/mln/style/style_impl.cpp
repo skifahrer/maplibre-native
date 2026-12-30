@@ -318,8 +318,7 @@ void Style::Impl::checkSourceSupports(const Layer& layer) const {
     if (Source* source = sources.get(layer.getSourceID())) {
         if (!source->supportsLayerType(layer.baseImpl->getTypeInfo())) {
             std::ostringstream message;
-            message << "Layer '" << layer.getID() << "' is not compatible with source '" << layer.getSourceID()
-                    << "'";
+            message << "Layer '" << layer.getID() << "' is not compatible with source '" << layer.getSourceID() << "'";
 
             throw std::runtime_error(message.str());
         }

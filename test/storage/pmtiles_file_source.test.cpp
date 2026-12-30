@@ -246,7 +246,6 @@ TEST(PMTilesFileSource, ReplacedLocalFileIsReadAgain) {
     loop.run();
 }
 
-
 // Concurrent misses for the same directory must not leave duplicate keys in the
 // directory LRU list: https://github.com/maplibre/maplibre-native/issues/4421
 TEST(PMTilesFileSource, ConcurrentRequestsShareOneDirectoryEntry) {

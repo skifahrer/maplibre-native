@@ -3035,7 +3035,6 @@ TEST(Map, TileDrawsItsMissingTextOnceTheGlyphRangeLoads) {
     EXPECT_EQ(drawn("a"), 1u);
 }
 
-
 class LateStyleImageTest : public testing::TestWithParam<std::tuple<bool, bool>> {};
 
 TEST_P(LateStyleImageTest, RendersImageAddedAfterLayout) {

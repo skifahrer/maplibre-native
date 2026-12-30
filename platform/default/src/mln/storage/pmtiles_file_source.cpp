@@ -255,7 +255,7 @@ private:
         }
 
         const auto path = util::percentDecode(url.substr(std::char_traits<char>::length(mln::util::FILE_PROTOCOL)));
-        struct stat info{};
+        struct stat info {};
         if (stat(path.c_str(), &info) != 0) {
             return;
         }

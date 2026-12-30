@@ -185,7 +185,6 @@ TEST(GLContext, UniformBufferCloneCopiesLargeBuffer) {
     MBGL_CHECK_ERROR(glBindBuffer(GL_COPY_READ_BUFFER, 0));
 }
 
-
 TEST(GLContextMode, SharedRebindsProgram) {
     if (gfx::Backend::GetType() != gfx::Backend::Type::OpenGL) {
         return;

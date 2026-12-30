@@ -659,7 +659,9 @@ TEST(StyleLayerLookup, ManyLookupsInAWideStyleAreFast) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>();
     Style::Impl style{fileSource, 1.0, {Scheduler::GetBackground(), {}}};
-    const auto idOf = [](int i) { return "region-with-a-long-name__layer-" + std::to_string(i); };
+    const auto idOf = [](int i) {
+        return "region-with-a-long-name__layer-" + std::to_string(i);
+    };
     constexpr int count = 20000;
     std::string json = R"({"version": 8, "sources": {}, "layers": [)";
     for (int i = 0; i < count; ++i) {
@@ -672,7 +674,6 @@ TEST(StyleLayerLookup, ManyLookupsInAWideStyleAreFast) {
     for (int i = 0; i < count; ++i) ASSERT_NE(style.getLayer(idOf(count - 1 - i)), nullptr);
     EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(500));
 }
-
 
 TEST(Style, Sky) {
     util::RunLoop loop;

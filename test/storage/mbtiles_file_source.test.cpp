@@ -234,7 +234,6 @@ TEST(MBTilesFileSource, TileOtherEtag) {
     loop.run();
 }
 
-
 // Tiles from a nonexistent mbtiles file raise errors
 TEST(MBTilesFileSource, NonExistentFileTile) {
     util::RunLoop loop;

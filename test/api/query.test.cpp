@@ -212,7 +212,6 @@ TEST(Query, QueryRenderedFeaturesLineOffsetEndpoint) {
     }
 }
 
-
 TEST(Query, QueryRenderedFeaturesCompositePaintZoom) {
     struct TestCase {
         const char* property;
@@ -268,7 +267,6 @@ TEST(Query, QueryRenderedFeaturesCompositePaintZoom) {
         }
     }
 }
-
 
 TEST(Query, QueryRenderedFeaturesFilterUsesOverscaledZoom) {
     for (const double cameraZoom : {16.5, 20.5}) {
@@ -535,7 +533,6 @@ TEST(Query, QueryRenderedFeaturesLayerOrder) {
               (std::vector<std::string>{"layer-8", "layer-5", "layer-2"}));
 }
 
-
 TEST(Query, QueryRenderedFeaturesState) {
     QueryTest test;
     test.map.getStyle().addLayer(std::make_unique<CircleLayer>("circle_layer", "source4"));
@@ -552,7 +549,6 @@ TEST(Query, QueryRenderedFeaturesState) {
         EXPECT_EQ(features[0].state, state);
     }
 }
-
 
 TEST(Query, LocationIndicatorTopImageOnly) {
     {
