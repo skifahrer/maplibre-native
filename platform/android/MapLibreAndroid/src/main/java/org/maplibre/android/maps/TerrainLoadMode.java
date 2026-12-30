@@ -33,5 +33,11 @@ public enum TerrainLoadMode {
    * GPUs, with the most visible progressive fill-in. Meshes the terrain to z14 over a coarser
    * DEM, with up to 24 mesh tiles.
    */
-  PERFORMANCE
+  PERFORMANCE,
+
+  /**
+   * {@link #PERFORMANCE}'s budget, but the terrain mesh follows the view as in {@link #QUALITY}:
+   * for a camera standing on the ground, sharp underfoot and coarser with distance.
+   */
+  CLOSE_UP
 }
