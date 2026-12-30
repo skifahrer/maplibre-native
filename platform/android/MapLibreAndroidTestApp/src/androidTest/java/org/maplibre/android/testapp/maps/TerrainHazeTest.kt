@@ -94,7 +94,7 @@ class TerrainHazeTest : AppCenter() {
         assertEquals(1000.0, height!!, 1.0)
     }
 
-    // the surface's own pixels: a snapshot waits for a frame, which a map at rest never draws
+    // what the screen shows; the map's own snapshot never answered here
     private fun middle(): Int {
         val latch = CountDownLatch(1)
         lateinit var picture: Bitmap
