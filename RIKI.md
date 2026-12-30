@@ -167,6 +167,7 @@ The same shared code is built for Android.
 | 321 | No spike stands at the end of the model | C |
 | 23, 117, 310 | Where the model has no ground the map lies flat, with a curtain only over ground: OpenGL and Vulkan since #310 | C, M, G, V |
 | 318 | Shading, height colours and photos under a solid photo are left out of a flat frame | C, M, G, V |
+| 346 | The copy of a height tile costs the frame a sixth, after a neighbour loaded a twentieth | C |
 | 345 | After a gesture the steps that put the centre on the ground are one camera change | C |
 | 316 | A tilt or a zoom eases the centre onto new ground, not in its last frame | C |
 | 306 | Ground seen edge-on gets a smaller drape | C |

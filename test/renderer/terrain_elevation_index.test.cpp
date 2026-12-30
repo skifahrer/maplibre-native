@@ -912,6 +912,59 @@ const char* valleyStyle = R"STYLE({
 
 } // namespace
 
+// 346 The copy reads whole rows and, once a neighbour has loaded, only the border again: each height
+// and both ends of the range stay what the DEM says, no-data and heights in the border alone too.
+TEST(TerrainElevationIndex, ACopyWithANewBorderIsTheCopyMadeAfresh) {
+    for (const auto encoding : {Tileset::RasterEncoding::Mapbox, Tileset::RasterEncoding::Terrarium}) {
+        const auto makeDEM = [&](uint32_t seed, uint8_t red) {
+            PremultipliedImage image({demTileSize, demTileSize});
+            uint32_t value = seed;
+            for (uint32_t i = 0; i < demTileSize * demTileSize; ++i) {
+                value = value * 1664525u + 1013904223u;
+                uint8_t* px = image.data.get() + i * 4;
+                const bool noData = value % 97 == 0;
+                px[0] = noData ? 0 : red;
+                px[1] = noData ? 0 : static_cast<uint8_t>(value >> 8);
+                px[2] = noData ? 0 : static_cast<uint8_t>(value >> 16);
+                px[3] = 255;
+            }
+            return DEMData(image, encoding);
+        };
+        const auto expectSame = [](const TerrainElevationIndex::Grid& grid, const DEMData& dem) {
+            float highest = 0.0f;
+            float lowest = std::numeric_limits<float>::infinity();
+            for (int32_t y = -1; y <= dem.dim; ++y) {
+                for (int32_t x = -1; x <= dem.dim; ++x) {
+                    const float height = dem.getElevation(x, y);
+                    ASSERT_EQ(grid.get(x, y), height) << x << ", " << y;
+                    highest = std::max(highest, height);
+                    if (height >= TerrainElevationIndex::lowestGroundMeters) lowest = std::min(lowest, height);
+                }
+            }
+            EXPECT_EQ(grid.maxHeight, highest);
+            EXPECT_EQ(grid.minHeight, lowest);
+        };
+        const uint8_t level = encoding == Tileset::RasterEncoding::Mapbox ? 2 : 130;
+        DEMData dem = makeDEM(1, level);
+        const TerrainElevationIndex::Grid alone(dem);
+        expectSame(alone, dem);
+
+        // Higher ground on one side and lower on the other, so both ends of the range come from
+        // the border.
+        dem.backfillBorder(makeDEM(2, level + 1), 1, 0);
+        dem.backfillBorder(makeDEM(3, level - 1), 0, -1);
+        dem.backfillBorder(makeDEM(4, level + 1), -1, 1);
+        const TerrainElevationIndex::Grid filled(alone, dem);
+        expectSame(filled, dem);
+        EXPECT_GT(filled.maxHeight, alone.maxHeight);
+
+        // The next neighbour takes the high side away again: the range does not remember it.
+        dem.backfillBorder(makeDEM(5, level), 1, 0);
+        dem.backfillBorder(makeDEM(6, level), -1, 1);
+        expectSame(TerrainElevationIndex::Grid(filled, dem), dem);
+    }
+}
+
 // A DEM tile that has loaded answers the height read whether or not the mesh tile drawn for the spot
 // exists yet, so a read is never empty while only the mesh lags behind the DEM.
 TEST(TerrainElevationIndex, ADEMTileAnswersBeforeItsMeshTileIsBuilt) {

@@ -1601,7 +1601,11 @@ std::optional<LatLng> RenderTerrain::pickLatLng(const TransformState& state, con
 }
 
 bool RenderTerrain::ElevationGridCopy::isCopyOf(const DEMData* dem) const {
-    return source == dem && borderRevision == dem->getBorderRevision();
+    return isFrom(dem) && borderRevision == dem->getBorderRevision();
+}
+
+bool RenderTerrain::ElevationGridCopy::isFrom(const DEMData* dem) const {
+    return source.lock() == dem->getImagePtr();
 }
 
 bool RenderTerrain::updateElevationIndex() {
@@ -1633,13 +1637,16 @@ bool RenderTerrain::updateElevationIndex() {
     tiles.reserve(loaded.size());
     for (const auto& tile : loaded) {
         ElevationGridCopy copy;
-        if (const auto found = elevationGrids.find(tile.id);
-            found != elevationGrids.end() && found->second.isCopyOf(tile.data)) {
+        const auto found = elevationGrids.find(tile.id);
+        if (found != elevationGrids.end() && found->second.isCopyOf(tile.data)) {
             copy = found->second;
         } else {
-            copy = {.source = tile.data,
+            const bool onlyBorder = found != elevationGrids.end() && found->second.isFrom(tile.data);
+            copy = {.source = tile.data->getImagePtr(),
                     .borderRevision = tile.data->getBorderRevision(),
-                    .grid = std::make_shared<const TerrainElevationIndex::Grid>(*tile.data)};
+                    .grid = onlyBorder
+                                ? std::make_shared<const TerrainElevationIndex::Grid>(*found->second.grid, *tile.data)
+                                : std::make_shared<const TerrainElevationIndex::Grid>(*tile.data)};
         }
         tiles.push_back({.id = tile.id, .grid = copy.grid});
         grids.emplace(tile.id, std::move(copy));

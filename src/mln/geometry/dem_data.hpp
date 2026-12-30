@@ -21,6 +21,8 @@ public:
     /// Height of pixel (x, y) in meters, decoded as the terrain shaders decode it (Terrain-RGB
     /// holds tenths of a meter). Heights that stand for the drawn ground read this one.
     float getElevation(int32_t x, int32_t y) const;
+    /// getElevation of `count` pixels of row `y` from `x` on, much faster than one at a time.
+    void readElevations(int32_t x, int32_t y, int32_t count, float* out) const;
     const std::array<float, 4>& getUnpackVector() const;
 
     const PremultipliedImage* getImage() const { return &*image; }

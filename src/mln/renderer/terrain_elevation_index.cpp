@@ -6,27 +6,72 @@
 #include <mln/util/projection.hpp>
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <limits>
 
 namespace mln {
 
-TerrainElevationIndex::Grid::Grid(const DEMData& dem)
-    : dim(dem.dim) {
-    const int32_t side = dim + 2;
-    heights.resize(static_cast<size_t>(side) * side);
-    bool anyGround = false;
-    for (int32_t y = -1; y <= dim; ++y) {
-        for (int32_t x = -1; x <= dim; ++x) {
-            const float h = dem.getElevation(x, y);
-            heights[static_cast<size_t>(y + 1) * side + static_cast<size_t>(x + 1)] = h;
-            maxHeight = std::max(maxHeight, h);
-            if (h >= lowestGroundMeters) {
-                minHeight = anyGround ? std::min(minHeight, h) : h;
-                anyGround = true;
-            }
+void TerrainElevationIndex::Grid::HeightRange::add(const float* from, int32_t count) {
+    // Lanes of their own let the compiler take several heights at a time.
+    constexpr int32_t lanes = 16;
+    std::array<float, lanes> high;
+    std::array<float, lanes> low;
+    high.fill(highest);
+    low.fill(lowest);
+    int32_t i = 0;
+    for (; i + lanes <= count; i += lanes) {
+        for (int32_t lane = 0; lane < lanes; ++lane) {
+            const float height = from[i + lane];
+            high[lane] = height > high[lane] ? height : high[lane];
+            const float ground = height >= lowestGroundMeters ? height : std::numeric_limits<float>::infinity();
+            low[lane] = ground < low[lane] ? ground : low[lane];
         }
     }
+    highest = *std::max_element(high.begin(), high.end());
+    lowest = *std::min_element(low.begin(), low.end());
+    for (; i < count; ++i) {
+        highest = std::max(highest, from[i]);
+        lowest = from[i] >= lowestGroundMeters ? std::min(lowest, from[i]) : lowest;
+    }
+}
+
+TerrainElevationIndex::Grid::Grid(const DEMData& dem)
+    : dim(dem.dim) {
+    const size_t side = static_cast<size_t>(dim) + 2;
+    heights.resize(side * side);
+    for (int32_t y = 0; y < dim; ++y) {
+        float* row = heights.data() + (static_cast<size_t>(y) + 1) * side + 1;
+        dem.readElevations(0, y, dim, row);
+        own.add(row, dim);
+    }
+    readBorder(dem);
+}
+
+TerrainElevationIndex::Grid::Grid(const Grid& before, const DEMData& dem)
+    : dim(before.dim),
+      heights(before.heights),
+      own(before.own) {
+    assert(dem.dim == dim);
+    readBorder(dem);
+}
+
+void TerrainElevationIndex::Grid::readBorder(const DEMData& dem) {
+    const int32_t side = dim + 2;
+    HeightRange all = own;
+    const auto read = [&](int32_t x, int32_t y, int32_t count) {
+        float* out = heights.data() + static_cast<size_t>(y + 1) * side + static_cast<size_t>(x + 1);
+        dem.readElevations(x, y, count, out);
+        all.add(out, count);
+    };
+    read(-1, -1, side);
+    for (int32_t y = 0; y < dim; ++y) {
+        read(-1, y, 1);
+        read(dim, y, 1);
+    }
+    read(-1, dim, side);
+    maxHeight = all.highest;
+    minHeight = std::isfinite(all.lowest) ? all.lowest : 0.0f;
 }
 
 TerrainElevationIndex::TerrainElevationIndex(std::vector<Tile> tiles_,

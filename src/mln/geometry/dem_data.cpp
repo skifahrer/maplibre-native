@@ -2,6 +2,7 @@
 #include <mln/math/clamp.hpp>
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 
 namespace mln {
@@ -199,6 +200,19 @@ float DEMData::getElevation(const int32_t x, const int32_t y) const {
         return 0.0f;
     }
     return elevation;
+}
+
+void DEMData::readElevations(const int32_t x, const int32_t y, const int32_t count, float* out) const {
+    assert(count <= 0 || x + count <= dim + 2);
+    const std::array<float, 4> unpack = getUnpackVector();
+    const uint8_t* value = image->data.get() + idx(x, y) * 4;
+    // The sum in getElevation's order, or the two round apart.
+    for (int32_t i = 0; i < count; ++i, value += 4) {
+        out[i] = value[0] * unpack[0] + value[1] * unpack[1] + value[2] * unpack[2] - unpack[3];
+    }
+    if (encoding == Tileset::RasterEncoding::Terrarium) {
+        std::replace(out, out + count, static_cast<float>(terrariumNoData), 0.0f);
+    }
 }
 
 const std::array<float, 4>& DEMData::getUnpackVector() const {
