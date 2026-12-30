@@ -898,11 +898,11 @@ public:
     _pan = [[MBGLPanGesture alloc] initWithTarget:self action:@selector(handlePanGesture:)];
   } else {
     _pan = [[MLNMeasuredPanGestureRecognizer alloc] initWithTarget:self
-                                                       action:@selector(handlePanGesture:)];
+                                                            action:@selector(handlePanGesture:)];
   }
 #else
   _pan = [[MLNMeasuredPanGestureRecognizer alloc] initWithTarget:self
-                                                       action:@selector(handlePanGesture:)];
+                                                          action:@selector(handlePanGesture:)];
 #endif
   _pan.delegate = self;
   _pan.maximumNumberOfTouches = 1;
@@ -914,12 +914,14 @@ public:
   if (isM1Simulator) {
     _pinch = [[MBGLPinchGesture alloc] initWithTarget:self action:@selector(handlePinchGesture:)];
   } else {
-    _pinch = [[MLNMeasuredPinchGestureRecognizer alloc] initWithTarget:self
-                                                       action:@selector(handlePinchGesture:)];
+    _pinch =
+        [[MLNMeasuredPinchGestureRecognizer alloc] initWithTarget:self
+                                                           action:@selector(handlePinchGesture:)];
   }
 #else
-  _pinch = [[MLNMeasuredPinchGestureRecognizer alloc] initWithTarget:self
-                                                     action:@selector(handlePinchGesture:)];
+  _pinch =
+      [[MLNMeasuredPinchGestureRecognizer alloc] initWithTarget:self
+                                                         action:@selector(handlePinchGesture:)];
 #endif
   _pinch.delegate = self;
   [self addGestureRecognizer:_pinch];
