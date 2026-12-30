@@ -1193,6 +1193,8 @@ void expectOneCameraChange(double latitude) {
     };
     map.setCenterClampedToGround(true);
     map.getStyle().loadJSON(rampStyle);
+    // Names fading in would go on asking for frames, and hide a report that waits for one.
+    map.getStyle().setTransitionOptions({Duration::zero(), Duration::zero(), false});
     map.jumpTo(CameraOptions().withCenter(LatLng{47.40, 11.4041}).withZoom(9.0).withPitch(45.0).withBearing(0.0));
     ASSERT_TRUE(untilIdle());
 
