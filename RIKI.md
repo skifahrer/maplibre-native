@@ -67,7 +67,7 @@ marks it green at once. To try a workflow change, run `terrain-ios` by hand on i
 may ask to resolve it against ours: take upstream's, as the change is theirs.
 
 - Every platform: 4575, 4629, 4640, 4657, 4703, 4704, 4714, 4722, 4833, 4834, 4835, 4891, 4920,
-  4921, 4925, 4927, 4931, 4933, 4944, 4973, 4974, 4975, 4977, 4979, 5016, 5181, 5189, 5192, 5193,
+  4921, 4925, 4927, 4931, 4933, 4944, 4973, 4974, 4975, 4977, 4979, 5016, 5189, 5192, 5193,
   5202, 5226, 5283, 5291, 5310, 5318, 4574
 - OpenGL and Vulkan: 4578, 4707, 4866, 4951, 5184, 5286
 - Android: 4763, 4882, 5122, 5313
@@ -82,6 +82,7 @@ Left out, so nobody weighs them again:
 | 4468, 4626, 4966 | They change the camera's moves, which are ours |
 | 5125, 5126, 5128, 5285 | They rewrite the tile cover, which is ours |
 | 4378 | It changes depth and stencil of 3D layers, which is ours |
+| 5181 | It changes our 3D building shader and leaves out the building pictures it moves by a pixel |
 | 5161 | It changes when paint is redrawn, which our drapes count on |
 
 ## Releases
