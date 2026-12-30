@@ -115,6 +115,7 @@ public:
             .tileLodPitchThreshold = p.tileLodPitchThreshold,
             .tileLodZoomShift = p.tileLodZoomShift,
             .tileLodMode = p.tileLodMode,
+            .transitionTargetCenter = p.transitionTargetCenter,
         });
         gfx::BackendScope scope{*getBackend()};
         getRenderer()->render(parameters);

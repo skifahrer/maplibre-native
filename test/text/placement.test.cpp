@@ -100,7 +100,8 @@ std::shared_ptr<const UpdateParameters> placementParameters(const TransformState
                          .fileSource = {},
                          .prefetchZoomDelta = 0,
                          .stillImageRequest = false,
-                         .crossSourceCollisions = true});
+                         .crossSourceCollisions = true,
+                         .transitionTargetCenter = std::nullopt});
 }
 
 void checkReloadedBucket(std::vector<SortKeyRange> ranges) {
