@@ -283,7 +283,8 @@ std::pair<bool, bool> CollisionIndex::placeLineFeature(
             continue;
         }
 
-        const auto projectedPoint = projectPoint(posMatrix, circle.anchor + circle.lineNormal * circleOffset, getElevation);
+        const auto projectedPoint = projectPoint(
+            posMatrix, circle.anchor + circle.lineNormal * circleOffset, getElevation);
         const float tileUnitRadius = (circle.x2 - circle.x1) / 2;
         const float radius = tileUnitRadius * tileToViewport;
 
