@@ -135,6 +135,14 @@ constexpr TerrainLoadBudget terrainLoadBudget(TerrainLoadMode mode) {
     }
 }
 
+/// How many new tiles a frame may build. All, where every frame builds every tile anew: under a
+/// budget the tiles past it would never be drawn.
+constexpr int newTileBuildBudget(TerrainLoadMode mode, bool rebuildsEveryFrame) {
+    constexpr int unlimited = 1 << 30;
+    const int budget = terrainLoadBudget(mode).newTileBuildsPerFrame;
+    return budget > 0 && !rebuildsEveryFrame ? budget : unlimited;
+}
+
 /// Controls the vertical skirts extruded from every terrain tile edge. They hide the
 /// hairline gaps (stitches) between neighbouring tiles at different zoom levels, but show
 /// as vertical artifacts where the map has a transparent background - so which one you
