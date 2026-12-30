@@ -189,6 +189,15 @@ class TransformTest : BaseTest() {
         verify { nativeMapView.maxPitch = 10.0 }
     }
 
+    // 350
+    @Test
+    fun testMaxPitchPastTheHorizon() {
+        transform.maxPitch = 120.0
+        verify { nativeMapView.maxPitch = 120.0 }
+        transform.maxPitch = 120.5
+        verify(exactly = 0) { nativeMapView.maxPitch = 120.5 }
+    }
+
     @Test
     fun testCancelNotInvokedFromOnFinish() {
         val slot = slot<MapView.OnCameraDidChangeListener>()

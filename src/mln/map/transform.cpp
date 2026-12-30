@@ -737,7 +737,7 @@ void Transform::startTransition(const CameraOptions& camera,
 }
 
 bool Transform::inTransition() const {
-    return transitionFrameFn != nullptr;
+    return runningTransitionFrame || transitionFrameFn != nullptr;
 }
 
 std::optional<LatLng> Transform::getTransitionTargetCenter() const {
@@ -793,7 +793,14 @@ void Transform::updateTransitions(const TimePoint& now) {
     auto transition = std::move(transitionFrameFn);
     transitionFrameFn = nullptr;
 
-    if (transition && transition(now)) {
+    // An observer told of the frame may change the map's look, which updates the map: it has to
+    // find the transition running, or the clamp puts the centre on the ground and ends it
+    const bool outerFrame = runningTransitionFrame;
+    runningTransitionFrame = runningTransitionFrame || transition;
+    const bool ended = transition && transition(now);
+    runningTransitionFrame = outerFrame;
+
+    if (ended) {
         // If the transition indicates that it is complete, then we should call
         // the finish lambda (going via a temporary as above)
         auto finish = std::move(transitionFinishFn);
