@@ -122,7 +122,7 @@ public:
     /// Fades the 3D terrain into `color` from `startMetres` to `endMetres` from the camera,
     /// smoothly, by the colour's alpha. A transparent colour (the default) turns it off.
     /// Pair it with the draw distance and the style's background, and the view ends in haze
-    /// rather than on a line. Metal only for now; other backends ignore it.
+    /// rather than on a line. WebGPU ignores it.
     void setFog(const Color& color, double startMetres, double endMetres);
     Color getFogColor() const;
     double getFogStart() const;
@@ -132,7 +132,7 @@ public:
     void setClayColor(const Color& color);
     Color getClayColor() const;
     /// One colour (premultiplied) for all terrain past its height model, clay and table.
-    /// Transparent, the default, keeps them. Metal only for now.
+    /// Transparent, the default, keeps them. WebGPU ignores it.
     void setPastModelColor(const Color& color);
     Color getPastModelColor() const;
     /// The colour shown where nothing is drawn, above the horizon of a tipped map, premultiplied.

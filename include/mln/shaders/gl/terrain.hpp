@@ -12,6 +12,10 @@ struct ShaderSource<BuiltIn::TerrainShader, gfx::Backend::Type::OpenGL> {
 out float v_elevation;
 out float v_none; // 1 at a vertex with no ground under it at all
 out vec4 v_wall;
+out highp float v_depth; // view depth, for the fog
+out highp vec2 v_fog_range;
+out vec4 v_fog_color;
+out vec4 v_past_model_color;
 
 layout (std140) uniform TerrainDrawableUBO {
     highp mat4 u_matrix;
@@ -27,6 +31,7 @@ layout (std140) uniform TerrainEvaluatedPropsUBO {
     highp vec4 u_fog_color;
     highp vec4 u_fog_range;
     highp vec4 u_wall_color; // where ground ends; alpha 0 = left undrawn
+    highp vec4 u_past_model_color; // alpha 0 = clay and table
 };
 
 layout (location = 0) in vec4 a_pos; // xy = tile position, z = skirt flag (1 = skirt vertex)
@@ -60,12 +65,20 @@ void main() {
     v_none = to_table || ground < 0.001 ? 1.0 : 0.0;
     v_wall = u_wall_color;
     gl_Position = u_matrix * vec4(pos.x, pos.y, v_elevation - ele_delta, 1.0);
+    v_depth = gl_Position.w;
+    v_fog_range = u_fog_range.xy;
+    v_fog_color = u_fog_color;
+    v_past_model_color = u_past_model_color;
 }
 )";
     static constexpr const char* fragment = R"(in vec2 v_uv;
 in float v_elevation;
 in float v_none;
 in vec4 v_wall;
+in highp float v_depth;
+in highp vec2 v_fog_range;
+in vec4 v_fog_color;
+in vec4 v_past_model_color;
 
 uniform sampler2D u_map;
 
@@ -80,9 +93,12 @@ void main() {
     fragColor = texture(u_map, vec2(v_uv.x, 1.0 - v_uv.y));
     if (wall) {
         fragColor = vec4(v_wall.rgb / max(v_wall.a, 0.001), 1.0);
-    } else if (v_wall.a >= 1.0) {
-        // 334: over an opaque background the map's alpha only marks what to cover without height
-        fragColor = vec4(v_none >= 0.999 ? mix(v_wall.rgb, fragColor.rgb, fragColor.a) : fragColor.rgb, 1.0);
+    }
+    if (v_past_model_color.a > 0.0 && v_none > 0.001) {
+        fragColor = vec4(v_past_model_color.rgb / v_past_model_color.a, 1.0);
+    } else if (v_fog_color.a > 0.0) {
+        float haze = smoothstep(v_fog_range.x, max(v_fog_range.y, v_fog_range.x + 1.0), v_depth);
+        fragColor = mix(fragColor, vec4(v_fog_color.rgb / v_fog_color.a, 1.0), haze * v_fog_color.a);
     }
 
 #if defined(OVERDRAW_INSPECTOR)

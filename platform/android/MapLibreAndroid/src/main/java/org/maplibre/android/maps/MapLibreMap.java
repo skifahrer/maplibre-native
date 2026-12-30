@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.View;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.FloatRange;
 import androidx.annotation.IntRange;
 import androidx.annotation.NonNull;
@@ -448,6 +449,67 @@ public final class MapLibreMap {
   @NonNull
   public TerrainLoadMode getTerrainLoadMode() {
     return TerrainLoadMode.values()[nativeMapView.getTerrainLoadMode()];
+  }
+
+  /**
+   * Nothing farther from the camera than this is drawn or loaded, never nearer than the map's
+   * center. Pair it with {@link #setFog}, or the view ends on a line.
+   *
+   * @param meters the distance; 0, the default, keeps the full view
+   */
+  public void setDrawDistance(@FloatRange(from = 0) double meters) {
+    nativeMapView.setDrawDistance(meters);
+  }
+
+  /**
+   * @return the distance in meters past which nothing is drawn, 0 for the full view
+   * @see MapLibreMap#setDrawDistance(double)
+   */
+  public double getDrawDistance() {
+    return nativeMapView.getDrawDistance();
+  }
+
+  /**
+   * Fades 3D terrain into a color with the distance from the camera.
+   *
+   * @param color       the haze, by as much as its alpha; transparent, the default, is none
+   * @param startMeters where the haze begins
+   * @param endMeters   where it is whole
+   */
+  public void setFog(@ColorInt int color, double startMeters, double endMeters) {
+    nativeMapView.setFog(color, startMeters, endMeters);
+  }
+
+  /**
+   * @return meters from the camera where the haze begins
+   */
+  public double getFogStart() {
+    return nativeMapView.getFogStart();
+  }
+
+  /**
+   * @return meters from the camera where the haze is whole
+   */
+  public double getFogEnd() {
+    return nativeMapView.getFogEnd();
+  }
+
+  /**
+   * Sets the color shown where nothing is drawn, above the horizon of a tilted map.
+   *
+   * @param color the sky; transparent, the default, shows the style's background there
+   */
+  public void setSkyColor(@ColorInt int color) {
+    nativeMapView.setSkyColor(color);
+  }
+
+  /**
+   * Sets one color for all terrain past the edge of its height model.
+   *
+   * @param color opaque; transparent, the default, keeps the wall and the plane drawn there
+   */
+  public void setPastModelColor(@ColorInt int color) {
+    nativeMapView.setPastModelColor(color);
   }
 
   /**

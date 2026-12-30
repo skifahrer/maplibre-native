@@ -49,6 +49,7 @@ layout(set = LAYER_SET_INDEX, binding = idTerrainEvaluatedPropsUBO) uniform Terr
     vec4 fog_color;
     vec4 fog_range;
     vec4 wall_color; // where ground ends; alpha 0 = left undrawn
+    vec4 past_model_color; // alpha 0 = clay and table
 } props;
 
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 0) uniform sampler2D dem_sampler;
@@ -57,6 +58,9 @@ layout(location = 0) out vec2 frag_uv;
 layout(location = 1) out float frag_elevation;
 layout(location = 2) out float frag_none;
 layout(location = 3) out vec4 frag_wall;
+layout(location = 4) out vec3 frag_depth_and_fog; // view depth, where the fog starts and is full
+layout(location = 5) out vec4 frag_fog_color;
+layout(location = 6) out vec4 frag_past_model;
 
 void main() {
     const TerrainDrawableUBO drawable = drawableVector.drawable_ubo[constant.ubo_index];
@@ -87,6 +91,9 @@ void main() {
     frag_none = to_table || ground < 0.001 ? 1.0 : 0.0;
     frag_wall = props.wall_color;
     gl_Position = drawable.matrix * vec4(pos.x, pos.y, frag_elevation - ele_delta, 1.0);
+    frag_depth_and_fog = vec3(gl_Position.w, props.fog_range.xy);
+    frag_fog_color = props.fog_color;
+    frag_past_model = props.past_model_color;
     applySurfaceTransform();
 }
 )";
@@ -97,6 +104,9 @@ layout(location = 0) in vec2 frag_uv;
 layout(location = 1) in float frag_elevation;
 layout(location = 2) in float frag_none;
 layout(location = 3) in vec4 frag_wall;
+layout(location = 4) in vec3 frag_depth_and_fog;
+layout(location = 5) in vec4 frag_fog_color;
+layout(location = 6) in vec4 frag_past_model;
 layout(location = 0) out vec4 out_color;
 
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 1) uniform sampler2D map_sampler;
@@ -115,6 +125,13 @@ void main() {
     } else if (frag_wall.a >= 1.0) {
         // 334: over an opaque background the map's alpha only marks what to cover without height
         out_color = vec4(frag_none >= 0.999 ? mix(frag_wall.rgb, out_color.rgb, out_color.a) : out_color.rgb, 1.0);
+    }
+    if (frag_past_model.a > 0.0 && frag_none > 0.001) {
+        out_color = vec4(frag_past_model.rgb / frag_past_model.a, 1.0);
+    } else if (frag_fog_color.a > 0.0) {
+        const vec3 at = frag_depth_and_fog;
+        const float haze = smoothstep(at.y, max(at.z, at.y + 1.0), at.x);
+        out_color = mix(out_color, vec4(frag_fog_color.rgb / frag_fog_color.a, 1.0), haze * frag_fog_color.a);
     }
 
 #if defined(OVERDRAW_INSPECTOR)
