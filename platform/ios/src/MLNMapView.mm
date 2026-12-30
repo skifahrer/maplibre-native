@@ -1315,6 +1315,14 @@ public:
 }
 
 - (UIImageView *)logoView {
+  if (!_logoView) {
+    [self makeLogoView];
+    [self layOutLateOrnament];
+  }
+  return _logoView;
+}
+
+- (void)makeLogoView {
   // Before the map is set up, or once it is torn down, there is nowhere to put it
   if (!_logoView && _logoViewConstraints) {
     _logoView = [[UIImageView alloc]
@@ -1327,10 +1335,17 @@ public:
     [self insertSubview:_logoView belowSubview:_compassView];
     [self installLogoViewConstraints];
   }
-  return _logoView;
 }
 
 - (UIButton *)attributionButton {
+  if (!_attributionButton) {
+    [self makeAttributionButton];
+    [self layOutLateOrnament];
+  }
+  return _attributionButton;
+}
+
+- (void)makeAttributionButton {
   if (!_attributionButton && _attributionButtonConstraints) {
     _attributionButton = [UIButton buttonWithType:UIButtonTypeInfoLight];
     _attributionButton.accessibilityLabel = NSLocalizedStringWithDefaultValue(
@@ -1349,15 +1364,21 @@ public:
     [self insertSubview:_attributionButton belowSubview:_compassView];
     [self installAttributionButtonConstraints];
   }
-  return _attributionButton;
+}
+
+// An app that asks for a part may read its frame at once, after the map's own layout
+- (void)layOutLateOrnament {
+  if (self.superview) {
+    [self layoutIfNeeded];
+  }
 }
 
 - (void)makeShownOrnaments {
   if (_showsLogoView) {
-    [self logoView];
+    [self makeLogoView];
   }
   if (_showsAttributionButton) {
-    [self attributionButton];
+    [self makeAttributionButton];
   }
 }
 

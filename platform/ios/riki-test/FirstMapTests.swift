@@ -60,6 +60,29 @@ final class FirstMapTests: XCTestCase {
         XCTAssertEqual(button?.isHidden, true)
     }
 
+    /// 341 bug: a part asked for after the map's layout stood at 0, 0 until the next one.
+    func testAPartAskedForLateStandsInItsPlaceAtOnce() {
+        mapView.showsLogoView = false
+        mapView.showsAttributionButton = false
+        show()
+        let logo = mapView.logoView, button = mapView.attributionButton
+        let bottom = mapView.bounds.maxY - mapView.safeAreaInsets.bottom - 8
+        XCTAssertEqual(logo.frame.minX, 8, accuracy: 0.01)
+        XCTAssertEqual(logo.frame.maxY, bottom, accuracy: 0.01)
+        XCTAssertEqual(button.frame.maxX, mapView.bounds.maxX - 8, accuracy: 0.01)
+        XCTAssertEqual(button.frame.maxY, bottom, accuracy: 0.01)
+        XCTAssertTrue(logo.isHidden && button.isHidden, "asking does not show them")
+    }
+
+    func testAPartAskedForLateWithoutAWindowStandsInItsPlaceAtOnce() {
+        let host = UIView(frame: window.bounds)
+        host.addSubview(mapView)
+        host.layoutIfNeeded()
+        XCTAssertEqual(mapView.logoView.frame.minX, 8, accuracy: 0.01)
+        XCTAssertEqual(mapView.attributionButton.frame.maxX, mapView.bounds.maxX - 8, accuracy: 0.01)
+        XCTAssertFalse(mapView.logoView.isHidden || mapView.attributionButton.isHidden)
+    }
+
     func testPreparingIsSafeFromAnyThreadAndMoreThanOnce() {
         DispatchQueue.concurrentPerform(iterations: 4) { _ in MLNMapView.prepareForFirstMap() }
         let first = MLNMapView(frame: window.bounds)
