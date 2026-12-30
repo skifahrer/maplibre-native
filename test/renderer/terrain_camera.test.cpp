@@ -1287,6 +1287,9 @@ TEST(TerrainCamera, ReliefGrowingUnderAGestureLiftsTheCentreWithItsGround) {
     map.setGestureInProgress(true);
     for (const float exaggeration : {0.25f, 0.5f, 1.0f}) {
         map.getStyle().getTerrain()->setExaggeration(exaggeration);
+        // 352 bug: the camera followed a frame after the ground, which jumped in the one between.
+        EXPECT_NEAR(*map.getCameraOptions().centerAltitude, rampMeters(plateau.latitude()) * exaggeration, 10.0)
+            << "the frame that draws the ground at " << exaggeration << " sees it from the new height";
         settle();
         EXPECT_NEAR(*map.getCameraOptions().centerAltitude, rampMeters(plateau.latitude()) * exaggeration, 10.0)
             << "the held centre rides its ground at " << exaggeration;
