@@ -99,6 +99,7 @@ public:
             .spriteLoaded = p.spriteLoaded,
             .transitionOptions = p.transitionOptions,
             .light = p.light,
+            .terrain = p.terrain,
             .images = p.images,
             .sources = p.sources,
             .layers = p.layers,
