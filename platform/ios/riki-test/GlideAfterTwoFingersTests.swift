@@ -116,10 +116,10 @@ final class GlideAfterTwoFingersTests: TerrainMapTestCase {
         mapView.setValue(unsafeBitCast(clock, to: AnyObject.self), forKey: "gestureClock")
         let over = expectation(for: NSPredicate { [unowned self] _, _ in ended == 1 }, evaluatedWith: nil)
         wait(for: [over], timeout: 60)
-        // Drawn frames move the centre onto its ground, which changes the zoom but not the view
         let ends = sides.map { mapView.convert($0, toPointTo: mapView) }
         let grown = log2(hypot(ends[1].x - ends[0].x, ends[1].y - ends[0].y) / 40)
-        XCTAssertEqual(grown, 0.404, accuracy: 0.03, "the zoom by \(mapView.zoomLevel - zoom)")
+        XCTAssertEqual(grown, 0.404, accuracy: 0.01, "on the picture")
+        XCTAssertEqual(mapView.zoomLevel - zoom, 0.404, accuracy: 0.01)
     }
 
     func testATurnGlidesOn() throws {

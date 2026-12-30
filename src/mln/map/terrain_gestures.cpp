@@ -28,6 +28,16 @@ double metresPerWorld(double latitude) {
     return util::M2PI * util::EARTH_RADIUS_M * std::cos(util::deg2rad(latitude));
 }
 
+// Where the eye is, its height as the renderer draws heights: in metres at the centre's latitude.
+std::optional<LatLngAltitude> eyeOf(const TransformState& state) {
+    auto eye = state.getFreeCameraOptions().getLocation();
+    if (eye) {
+        // Read at the eye's own latitude it is a little off, which many small steps add up
+        eye->altitude *= metresPerWorld(state.getLatLng().latitude()) / metresPerWorld(eye->location.latitude());
+    }
+    return eye;
+}
+
 // The shortest way from `from` to `to`, across the antimeridian where that is shorter.
 Point<double> worldStep(const LatLng& from, const LatLng& to) {
     Point<double> step = world(to) - world(from);
@@ -244,7 +254,7 @@ double Map::Impl::clearanceMeters() const {
 }
 
 double Map::Impl::eyeDistanceTo(const TerrainPoint& point) const {
-    const auto eye = transform.getState().getFreeCameraOptions().getLocation();
+    const auto eye = eyeOf(transform.getState());
     if (!eye) {
         return std::numeric_limits<double>::quiet_NaN();
     }
@@ -265,7 +275,7 @@ std::optional<Map::Impl::PivotView> Map::Impl::cameraSeeing(const TerrainPoint& 
     // The renderer's heights are metres at the centre's latitude, so the move refines in passes.
     for (int pass = 0; pass < 6; ++pass) {
         const TransformState& now = trial.getState();
-        const auto eye = now.getFreeCameraOptions().getLocation();
+        const auto eye = eyeOf(now);
         const auto under = groundUnderPixel(now, pixel, pivot.elevation);
         if (!eye || !under) {
             return std::nullopt;
@@ -294,7 +304,8 @@ std::optional<Map::Impl::PivotView> Map::Impl::cameraSeeing(const TerrainPoint& 
         const double bearing = -now.getBearing(); // the state turns the other way
         const Point<double> forward{std::sin(bearing), -std::cos(bearing)};
         const Point<double> eyeAfter = world(eye->location) + shift / metres;
-        const LatLng target = fromWorld(eyeAfter + forward * (sight * std::sin(pitch) / metres));
+        const double drawn = metresPerWorld(now.getLatLng().latitude());
+        const LatLng target = fromWorld(eyeAfter + forward * (sight * std::sin(pitch) / drawn));
         const double zoom = now.getZoom() +
                             std::log2(now.getCameraToCenterDistance() *
                                       Projection::getMetersPerPixelAtLatitude(target.latitude(), now.getZoom()) /
@@ -304,7 +315,7 @@ std::optional<Map::Impl::PivotView> Map::Impl::cameraSeeing(const TerrainPoint& 
             return std::nullopt; // the zoom limits, the bounds or the constrain mode cut it short
         }
     }
-    const auto eye = trial.getState().getFreeCameraOptions().getLocation();
+    const auto eye = eyeOf(trial.getState());
     if (!eye) {
         return std::nullopt;
     }
