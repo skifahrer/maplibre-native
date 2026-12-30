@@ -52,6 +52,8 @@ private final class GlidingTurn: UIRotationGestureRecognizer {
 /// 340 bug: over terrain a pinch and a turn stopped dead as the fingers lifted.
 final class GlideAfterTwoFingersTests: TerrainMapTestCase {
     private var ended = 0
+    /// 344 bug: GitHub's Mac drew no frame in time, so the tests make the frames themselves.
+    private var now: CFTimeInterval = 100
 
     private var between: CGPoint {
         CGPoint(x: mapView.bounds.midX, y: mapView.bounds.height * 0.6)
@@ -68,10 +70,10 @@ final class GlideAfterTwoFingersTests: TerrainMapTestCase {
         let lifted = mapView.zoomLevel
         ended = 0
         send(pinch, .ended, 1.3)
-        run(0.2)
+        draw(0.2)
         XCTAssertGreaterThan(mapView.zoomLevel, lifted + 0.15, "it glides on")
         XCTAssertEqual(ended, 0, "the move is not over yet")
-        run(0.8)
+        draw(0.8)
         // 2.6 / 1.3 a second is 2.9 doublings a second, for 0.14 s
         XCTAssertEqual(mapView.zoomLevel - lifted, 0.4, accuracy: 0.08)
         XCTAssertEqual(ended, 1, "the end is told once, as it comes to rest")
@@ -79,12 +81,47 @@ final class GlideAfterTwoFingersTests: TerrainMapTestCase {
         XCTAssertLessThan(hypot(now.x - between.x, now.y - between.y), 4, "round the same ground")
     }
 
+    /// 344 bug: a frame after the glide's end was thrown away, and the map stopped short
+    func testAGlideWithLateFramesGoesItsWholeWay() throws {
+        try loadTilted()
+        let pinch = pinched(to: 1.3, speed: 2.6)
+        let zoom = mapView.zoomLevel
+        ended = 0
+        send(pinch, .ended, 1.3)
+        frame(after: 0.1)
+        frame(after: 5)
+        XCTAssertEqual(mapView.zoomLevel - zoom, 0.404, accuracy: 0.01)
+        frame(after: 1)
+        XCTAssertEqual(ended, 1)
+        let turn = turned(to: 0.5, speed: 2.8)
+        let heading = mapView.camera.heading
+        send(turn, .ended, 0.5)
+        frame(after: 5)
+        let further = (heading - mapView.camera.heading + 360).truncatingRemainder(dividingBy: 360)
+        XCTAssertEqual(further, 27.6, accuracy: 0.5)
+    }
+
+    /// 344
+    func testTheScreensOwnFramesDriveTheGlide() throws {
+        try loadTilted()
+        let pinch = pinched(to: 1.3, speed: 2.6)
+        let zoom = mapView.zoomLevel
+        ended = 0
+        send(pinch, .ended, 1.3)
+        let lifted = CACurrentMediaTime(), start = now
+        let clock: @convention(block) () -> CFTimeInterval = { start + CACurrentMediaTime() - lifted }
+        mapView.setValue(unsafeBitCast(clock, to: AnyObject.self), forKey: "gestureClock")
+        let over = expectation(for: NSPredicate { [unowned self] _, _ in ended == 1 }, evaluatedWith: nil)
+        wait(for: [over], timeout: 60)
+        XCTAssertEqual(mapView.zoomLevel - zoom, 0.404, accuracy: 0.01)
+    }
+
     func testATurnGlidesOn() throws {
         try loadTilted()
         let turn = turned(to: 0.5, speed: 2.8)
         let lifted = mapView.camera.heading
         send(turn, .ended, 0.5)
-        run(2)
+        draw(2)
         let further = (lifted - mapView.camera.heading + 360).truncatingRemainder(dividingBy: 360)
         XCTAssertEqual(further, 27.6, accuracy: 3)
     }
@@ -106,7 +143,7 @@ final class GlideAfterTwoFingersTests: TerrainMapTestCase {
                     send(turn, .ended, 0.5)
                 }
             }
-            run(2)
+            draw(2)
             XCTAssertGreaterThan(mapView.zoomLevel, zoom + 0.2, "zooms on, pinch first \(pinchFirst)")
             XCTAssertGreaterThan(abs(mapView.camera.heading - heading), 10, "turns on, pinch first \(pinchFirst)")
             XCTAssertEqual(ended, 1)
@@ -115,18 +152,21 @@ final class GlideAfterTwoFingersTests: TerrainMapTestCase {
 
     func testATouchCatchesTheGlide() throws {
         try loadTilted()
-        send(pinched(to: 1.3, speed: 2.6), .ended, 1.3)
-        run(0.05)
+        let pinch = pinched(to: 1.3, speed: 2.6)
+        let lifted = mapView.zoomLevel
+        send(pinch, .ended, 1.3)
+        draw(0.05)
+        XCTAssertGreaterThan(mapView.zoomLevel, lifted + 0.05, "it was gliding")
         mapView.touchesBegan([], with: nil)
         let caught = mapView.zoomLevel
-        run(0.5)
+        draw(0.5)
         XCTAssertEqual(mapView.zoomLevel, caught, accuracy: 0.001)
     }
 
     func testRestedOrSlowFingersLeaveTheMapWhereItIs() throws {
         try loadTilted()
         let rested = pinched(to: 1.3, speed: 2.6)
-        run(0.2)
+        now += 0.2
         assertStays { send(rested, .ended, 1.3) }
         let slow = pinched(to: 1.1, speed: 0.1)
         assertStays { send(slow, .ended, 1.1) }
@@ -140,7 +180,7 @@ final class GlideAfterTwoFingersTests: TerrainMapTestCase {
     private func assertStays(line: UInt = #line, _ lift: () -> Void) {
         let zoom = mapView.zoomLevel
         lift()
-        run(0.3)
+        draw(0.3)
         XCTAssertEqual(mapView.zoomLevel, zoom, accuracy: 0.001, line: line)
     }
 
@@ -148,10 +188,20 @@ final class GlideAfterTwoFingersTests: TerrainMapTestCase {
         try loadMap()
         tilt(50)
         waitUntilFullyRendered()
+        let clock: @convention(block) () -> CFTimeInterval = { [unowned self] in now }
+        mapView.setValue(unsafeBitCast(clock, to: AnyObject.self), forKey: "gestureClock")
     }
 
-    private func run(_ seconds: TimeInterval) {
-        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+    /// Sixty frames a second, whatever the machine manages.
+    private func draw(_ seconds: TimeInterval) {
+        for _ in 0 ..< Int((seconds * 60).rounded()) {
+            frame(after: 1 / 60)
+        }
+    }
+
+    private func frame(after seconds: TimeInterval) {
+        now += seconds
+        mapView.perform(NSSelectorFromString("stepGestureGlide"))
     }
 
     private func pinched(to scale: CGFloat, speed: CGFloat) -> GlidingPinch {

@@ -104,6 +104,8 @@ FOUNDATION_EXTERN MLN_EXPORT MLNExceptionName const _Nonnull MLNUnderlyingMapUna
 @property (nonatomic, readonly) BOOL enablePresentsWithTransaction;
 @property (nonatomic, readonly) NSUInteger antialiasingSampleCount;
 @property (nonatomic, assign) BOOL needsDisplayRefresh;
+/// The time gestures are measured by, for tests; the system's while nil.
+@property (nonatomic, copy, nullable) CFTimeInterval (^gestureClock)(void);
 
 - (MLNMapCamera *_Nullable)cameraByTiltingToPitch:(CGFloat)pitch;
 
