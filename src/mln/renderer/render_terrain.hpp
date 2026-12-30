@@ -17,6 +17,7 @@
 #include <mln/util/tile_cover.hpp>
 #include <mln/util/geo.hpp>
 #include <mln/util/geometry.hpp>
+#include <mln/util/image.hpp>
 
 #include <algorithm>
 #include <array>
