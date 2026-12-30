@@ -1059,7 +1059,8 @@ public class MapLibreMapOptions implements Parcelable {
   }
 
   /**
-   * Set the flag to render the map surface on top of another surface.
+   * Set the flag to render the map surface on top of another surface, which shows wherever the map
+   * draws nothing opaque, as under a see-through {@link MapLibreMap#setSkyColor(int)}.
    *
    * @param renderOnTop true if this map is shown on top of another one, false if bottom.
    */

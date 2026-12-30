@@ -808,7 +808,7 @@ public final class MapLibreMap {
    * Sets the maximum Pitch the map can be displayed at.
    * </p>
    * <p>
-   * The default maximum Pitch is 60; values up to 85 are accepted.
+   * The default maximum Pitch is 60; values up to 120, above the horizon, are accepted.
    * </p>
    *
    * @param maxPitch The new maximum Pitch.

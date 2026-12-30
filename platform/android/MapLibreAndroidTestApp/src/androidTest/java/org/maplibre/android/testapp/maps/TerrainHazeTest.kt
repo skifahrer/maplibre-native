@@ -152,6 +152,21 @@ class TerrainHazeTest : AppCenter() {
         }
     }
 
+    // 350
+    @Test
+    fun anOrderedCameraTiltsAsFarAsTheMapMay() {
+        fun tilt(asked: Double): Double {
+            map.cameraPosition = CameraPosition.Builder().target(PLACE).zoom(12.0).tilt(asked).build()
+            return map.cameraPosition.tilt
+        }
+        rule.runOnUiThread {
+            assertEquals(60.0, tilt(75.0), 0.01)
+            map.setMaxPitchPreference(80.0)
+            assertEquals(75.0, tilt(75.0), 0.01)
+            assertEquals(80.0, tilt(100.0), 0.01)
+        }
+    }
+
     companion object {
         private val PLACE = LatLng(47.2692, 11.4041)
     }
