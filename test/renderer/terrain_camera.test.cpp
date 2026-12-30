@@ -1155,7 +1155,8 @@ TEST(TerrainCamera, TheStepsOntoTheGroundAreOneCameraChange) {
         void onCameraWillChange(CameraChangeMode) override { ++willChange; }
         void onCameraDidChange(CameraChangeMode) override {
             ++didChange;
-            altitudeTold = *map->getCameraOptions().centerAltitude;
+            // the map tells of its first size while it is made
+            if (map) altitudeTold = *map->getCameraOptions().centerAltitude;
         }
         void onDidBecomeIdle() override {
             changesBeforeIdle = didChange;
