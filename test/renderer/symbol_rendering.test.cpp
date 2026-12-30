@@ -103,6 +103,7 @@ public:
             .images = p.images,
             .sources = p.sources,
             .layers = p.layers,
+            .globalState = p.globalState,
             .annotationManager = p.annotationManager,
             .fileSource = p.fileSource,
             .prefetchZoomDelta = p.prefetchZoomDelta,

@@ -91,6 +91,7 @@ std::shared_ptr<const UpdateParameters> placementParameters(const TransformState
                          .spriteLoaded = true,
                          .transitionOptions = {},
                          .light = style::Light().impl,
+                         .terrain = std::nullopt,
                          .images = makeMutable<std::vector<Immutable<style::Image::Impl>>>(),
                          .sources = makeMutable<std::vector<Immutable<style::Source::Impl>>>(),
                          .layers = makeMutable<std::vector<Immutable<style::Layer::Impl>>>(),
