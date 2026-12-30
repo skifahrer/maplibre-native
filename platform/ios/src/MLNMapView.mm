@@ -557,6 +557,7 @@ public:
 
   BOOL _createdFromIB;
   BOOL _fastPFOREnabled;
+  BOOL _featureInfoEnabled;
 }
 
 // MARK: - Setup & Teardown -
@@ -564,6 +565,7 @@ public:
 - (void)initDefaults {
   _createdFromIB = NO;
   _fastPFOREnabled = NO;
+  _featureInfoEnabled = NO;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -649,6 +651,10 @@ public:
   [super awakeFromNib];
   MLNMapOptions *options = [[MLNMapOptions alloc] init];
   options.fastPFOREnabled = _fastPFOREnabled;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  options.featureInfoEnabled = _featureInfoEnabled;
+#pragma clang diagnostic pop
   [self commonInitWithOptions:options];
   self.styleURL = nil;
 
@@ -817,6 +823,14 @@ public:
   NSAssert(!_mbglMap, @"_mbglMap should be NULL");
   _mbglMap = std::make_unique<mln::Map>(*_rendererFrontend, *_mbglView, mapOptions, resourceOptions,
                                         clientOptions, actionJournalOptions);
+
+  // The deprecated featureInfoEnabled option sets the initial value of captureRenderedFeatureInfo.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  if (mlnMapoptions.featureInfoEnabled) {
+    _mbglMap->setCaptureRenderedFeatureInfo(true);
+  }
+#pragma clang diagnostic pop
 
   // start paused if launch into the background
   if (background) {
@@ -8708,6 +8722,13 @@ static void *windowScreenContext = &windowScreenContext;
 }
 - (void)setFastPFOREnabled:(BOOL)fastPFOREnabled {
   _fastPFOREnabled = fastPFOREnabled;
+}
+
+- (BOOL)featureInfoEnabled {
+  return _featureInfoEnabled;
+}
+- (void)setFeatureInfoEnabled:(BOOL)featureInfoEnabled {
+  _featureInfoEnabled = featureInfoEnabled;
 }
 
 @end
