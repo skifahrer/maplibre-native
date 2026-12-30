@@ -102,12 +102,11 @@ struct TerrainLoadBudget {
 constexpr TerrainLoadBudget terrainLoadBudget(TerrainLoadMode mode) {
     switch (mode) {
         case TerrainLoadMode::Balanced:
-            return {
-                .newTileBuildsPerFrame = 32,
-                .drapeRerendersPerFrame = 16,
-                .maxMeshTiles = 48,
-                .meshTargetZoom = 15,
-                .drapeTexels = 64u << 20,
+            return {.newTileBuildsPerFrame = 32,
+                    .drapeRerendersPerFrame = 16,
+                    .maxMeshTiles = 48,
+                    .meshTargetZoom = 15,
+                    .drapeTexels = 64u << 20,
                     .drapeTexelsGrownPerFrame = 4u << 20};
         case TerrainLoadMode::Performance:
             return {.newTileBuildsPerFrame = 8,
