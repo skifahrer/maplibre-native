@@ -1150,7 +1150,7 @@ TEST(TerrainCamera, AGestureKeepsTheCameraHeightAndItsEndKeepsTheView) {
 // 345 Each step onto the ground after a gesture was told as a camera change, and the app did its
 // work four to twelve times over: once, when the centre rests, is enough. Only the frames the map
 // asks for are drawn here, so the last step has to ask for the one that tells it, before idle.
-TEST(TerrainCamera, TheStepsOntoTheGroundAreOneCameraChange) {
+void expectOneCameraChange(double latitude) {
     struct Observer : public MapObserver {
         void onCameraWillChange(CameraChangeMode) override { ++willChange; }
         void onCameraDidChange(CameraChangeMode) override {
@@ -1197,7 +1197,7 @@ TEST(TerrainCamera, TheStepsOntoTheGroundAreOneCameraChange) {
     ASSERT_TRUE(untilIdle());
 
     map.setGestureInProgress(true);
-    map.jumpTo(CameraOptions().withCenter(LatLng{rampStartLatitude - 0.02, 11.4041}));
+    map.jumpTo(CameraOptions().withCenter(LatLng{latitude, 11.4041}));
     ASSERT_TRUE(untilIdle());
     const double held = altitude();
     observer.willChange = 0;
@@ -1219,6 +1219,15 @@ TEST(TerrainCamera, TheStepsOntoTheGroundAreOneCameraChange) {
     // The app's own move is told at once, and only once.
     map.jumpTo(CameraOptions().withZoom(9.5));
     EXPECT_EQ(observer.didChange, 2);
+}
+
+TEST(TerrainCamera, TheStepsOntoASlopeAreOneCameraChange) {
+    expectOneCameraChange(rampStartLatitude - 0.02);
+}
+
+// The first step meets the level ground, and no other follows it.
+TEST(TerrainCamera, TheOneStepOntoLevelGroundIsTold) {
+    expectOneCameraChange(47.15);
 }
 
 // 148 Riki Maps grows its relief with the tilt: the held centre stayed at sea level and the
