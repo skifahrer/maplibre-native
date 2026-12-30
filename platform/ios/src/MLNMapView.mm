@@ -377,6 +377,8 @@ public:
                           MLNMultiPointDelegate,
                           MLNAnnotationImageDelegate>
 
+/// The time gestures are measured by, for tests; the system's while nil.
+@property (nonatomic, copy, nullable) CFTimeInterval (^gestureClock)(void);
 @property (nonatomic) NSMutableArray<NSLayoutConstraint *> *scaleBarConstraints;
 @property (nonatomic, readwrite) MLNScaleBar *scaleBar;
 @property (nonatomic, readwrite) MLNCompassButton *compassView;
