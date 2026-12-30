@@ -2,6 +2,10 @@ package org.maplibre.android.testapp.maps
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.SurfaceView
 import androidx.test.internal.runner.junit4.AndroidJUnit4ClassRunner
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.ActivityTestRule
@@ -90,20 +94,21 @@ class TerrainHazeTest : AppCenter() {
         assertEquals(1000.0, height!!, 1.0)
     }
 
+    // the surface's own pixels: a snapshot waits for a frame, which a map at rest never draws
     private fun middle(): Int {
         val latch = CountDownLatch(1)
-        var colour = 0
+        lateinit var picture: Bitmap
         rule.runOnUiThread {
-            map.snapshot {
-                colour = it.getPixel(it.width / 2, it.height / 2)
-                latch.countDown()
-            }
+            map.triggerRepaint()
+            val surface = rule.activity.mapView.renderView as SurfaceView
+            picture = Bitmap.createBitmap(surface.width, surface.height, Bitmap.Config.ARGB_8888)
+            PixelCopy.request(surface, picture, { latch.countDown() }, Handler(Looper.getMainLooper()))
         }
         assertTrue(latch.await(20, TimeUnit.SECONDS))
-        return colour
+        return picture.getPixel(picture.width / 2, picture.height / 2)
     }
 
-    // a snapshot may still show the frame before the change
+    // the surface may still show the frame before the change
     private fun assertMiddleTurns(red: Int, green: Int, blue: Int) {
         val deadline = System.currentTimeMillis() + 15_000
         var seen = middle()
