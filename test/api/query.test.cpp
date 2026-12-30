@@ -6,6 +6,7 @@
 #include <mln/util/image.hpp>
 #include <mln/util/io.hpp>
 #include <mln/util/run_loop.hpp>
+#include <mln/style/layers/circle_layer.hpp>
 #include <mln/style/layers/symbol_layer.hpp>
 #include <mln/style/style.hpp>
 #include <mln/style/image.hpp>
@@ -436,4 +437,22 @@ TEST(Query, QueryRenderedFeaturesLayerOrder) {
                                         "layer-0"}));
     EXPECT_EQ(layersOf({{{"layer-2", "layer-8", "layer-5"}}, {}}),
               (std::vector<std::string>{"layer-8", "layer-5", "layer-2"}));
+}
+
+
+TEST(Query, QueryRenderedFeaturesState) {
+    QueryTest test;
+    test.map.getStyle().addLayer(std::make_unique<CircleLayer>("circle_layer", "source4"));
+    FeatureState state;
+    state["selected"] = true;
+    test.frontend.getRenderer()->setFeatureState("source4", {}, "feature1", state);
+    test.frontend.render(test.map);
+
+    const auto point = test.map.pixelForLatLng({0, 0});
+    for (const auto& layerID : {"layer4", "circle_layer"}) {
+        SCOPED_TRACE(layerID);
+        const auto features = test.frontend.getRenderer()->queryRenderedFeatures(point, {{{layerID}}, {}});
+        ASSERT_EQ(features.size(), 1u);
+        EXPECT_EQ(features[0].state, state);
+    }
 }
