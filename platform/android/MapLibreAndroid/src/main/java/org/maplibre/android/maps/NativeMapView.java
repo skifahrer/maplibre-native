@@ -934,6 +934,95 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public void holdGround(@NonNull PointF pixel) {
+    if (checkState("holdGround")) {
+      return;
+    }
+    nativeHoldGround(pixel.x / pixelRatio, pixel.y / pixelRatio);
+  }
+
+  @Override
+  public boolean panHoldingGround(@NonNull PointF pixel) {
+    if (checkState("panHoldingGround")) {
+      return false;
+    }
+    return nativePanHoldingGround(pixel.x / pixelRatio, pixel.y / pixelRatio);
+  }
+
+  @Override
+  public boolean fling(@NonNull PointF pixel, double velocityX, double velocityY) {
+    if (checkState("fling")) {
+      return false;
+    }
+    return nativeFling(pixel.x / pixelRatio, pixel.y / pixelRatio,
+      velocityX / pixelRatio, velocityY / pixelRatio);
+  }
+
+  @Override
+  public void releaseGround() {
+    if (checkState("releaseGround")) {
+      return;
+    }
+    nativeReleaseGround();
+  }
+
+  @Override
+  public boolean pickGesturePivot(@NonNull PointF pixel) {
+    if (checkState("pickGesturePivot")) {
+      return false;
+    }
+    return nativePickGesturePivot(pixel.x / pixelRatio, pixel.y / pixelRatio);
+  }
+
+  @Override
+  public boolean zoomAroundGesturePivot(double zoomBy, @NonNull PointF pixel) {
+    if (checkState("zoomAroundGesturePivot")) {
+      return false;
+    }
+    return nativeZoomAroundGesturePivot(zoomBy, pixel.x / pixelRatio, pixel.y / pixelRatio);
+  }
+
+  @Override
+  public boolean turnAroundGesturePivot(double degrees, @NonNull PointF pixel) {
+    if (checkState("turnAroundGesturePivot")) {
+      return false;
+    }
+    return nativeTurnAroundGesturePivot(degrees, pixel.x / pixelRatio, pixel.y / pixelRatio);
+  }
+
+  @Override
+  public boolean pitchAroundGesturePivot(double pitch, @NonNull PointF pixel) {
+    if (checkState("pitchAroundGesturePivot")) {
+      return false;
+    }
+    return nativePitchAroundGesturePivot(pitch, pixel.x / pixelRatio, pixel.y / pixelRatio);
+  }
+
+  @Override
+  public void releaseGesturePivot() {
+    if (checkState("releaseGesturePivot")) {
+      return;
+    }
+    nativeReleaseGesturePivot();
+  }
+
+  @Override
+  public double getGlideTravelled(boolean turns, double speed, double seconds) {
+    if (checkState("getGlideTravelled")) {
+      return 0;
+    }
+    return nativeGetGlideTravelled(turns, speed, seconds);
+  }
+
+  @Override
+  public double getGlideDuration(boolean turns) {
+    if (checkState("getGlideDuration")) {
+      return 0;
+    }
+    return nativeGetGlideDuration(turns);
+  }
+
+  @Override
   public boolean setCenterAltitudeKeepingView(double altitude) {
     if (checkState("setCenterAltitudeKeepingView")) {
       return false;
@@ -2084,6 +2173,39 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native void nativeAnchorCenterOnTerrain();
+
+  @Keep
+  private native void nativeHoldGround(double x, double y);
+
+  @Keep
+  private native boolean nativePanHoldingGround(double x, double y);
+
+  @Keep
+  private native boolean nativeFling(double x, double y, double velocityX, double velocityY);
+
+  @Keep
+  private native void nativeReleaseGround();
+
+  @Keep
+  private native boolean nativePickGesturePivot(double x, double y);
+
+  @Keep
+  private native boolean nativeZoomAroundGesturePivot(double zoomBy, double x, double y);
+
+  @Keep
+  private native boolean nativeTurnAroundGesturePivot(double degrees, double x, double y);
+
+  @Keep
+  private native boolean nativePitchAroundGesturePivot(double pitch, double x, double y);
+
+  @Keep
+  private native void nativeReleaseGesturePivot();
+
+  @Keep
+  private native double nativeGetGlideTravelled(boolean turns, double speed, double seconds);
+
+  @Keep
+  private native double nativeGetGlideDuration(boolean turns);
 
   @Keep
   private native boolean nativeSetCenterAltitudeKeepingView(double altitude);

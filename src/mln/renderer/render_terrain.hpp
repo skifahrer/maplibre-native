@@ -17,6 +17,7 @@
 #include <mln/util/tile_cover.hpp>
 #include <mln/util/geo.hpp>
 #include <mln/util/geometry.hpp>
+#include <mln/util/image.hpp>
 
 #include <algorithm>
 #include <array>
@@ -730,15 +731,17 @@ private:
     static constexpr size_t maxSymbolDEMs = 256;
 
     /// Per-tile height copies behind elevationIndex, kept across rebuilds so a new tile set
-    /// copies only its new tiles. `source` identifies the DEM the copy was taken from, and
+    /// copies only its new tiles. `source` is the image the copy was taken from, and
     /// `borderRevision` its border then: a neighbour that loads later backfills the border in
-    /// place, which the pointer cannot show, and the copy reads the border near the tile's edge.
+    /// place, which the image cannot show, and the copy reads the border near the tile's edge.
     struct ElevationGridCopy {
-        const DEMData* source = nullptr;
+        std::weak_ptr<PremultipliedImage> source;
         uint32_t borderRevision = 0;
         std::shared_ptr<const TerrainElevationIndex::Grid> grid;
 
         bool isCopyOf(const DEMData* dem) const;
+        /// The same DEM, though its border may have been filled since.
+        bool isFrom(const DEMData* dem) const;
     };
     std::unordered_map<UnwrappedTileID, ElevationGridCopy> elevationGrids;
     /// The tiles of the last mesh cover update() drew, whose ground elevationIndex answers

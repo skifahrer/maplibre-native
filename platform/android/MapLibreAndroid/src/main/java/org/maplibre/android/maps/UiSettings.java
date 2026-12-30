@@ -319,6 +319,10 @@ public final class UiSettings {
       savedInstanceState.getInt(MapLibreConstants.STATE_ATTRIBUTION_MARGIN_BOTTOM));
   }
 
+  /**
+   * @deprecated has no effect, a fling glides on at the speed of the finger
+   */
+  @Deprecated
   public long getFlingAnimationBaseTime() {
     return flingAnimationBaseTime;
   }
@@ -327,6 +331,10 @@ public final class UiSettings {
     return flingThreshold;
   }
 
+  /**
+   * @deprecated has no effect, a fling glides on at the speed of the finger
+   */
+  @Deprecated
   public void setFlingAnimationBaseTime(long t) {
     flingAnimationBaseTime = t;
   }

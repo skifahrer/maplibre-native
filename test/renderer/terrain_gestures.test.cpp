@@ -687,10 +687,19 @@ TEST(TerrainGestures, FlingGlidesAQuarterSecondsWorth) {
     for (const double speed : {600.0, 1500.0}) {
         GestureTest flat(Relief::Flat, looking(0, 12.5));
         const double perPixel = flat.eyeHeight() / flat.frontend.getSize().height;
-        const double onePixel = flat.flingHolding(flat.centre(), {0, 1}) / GestureGlide::pan(1).distance();
+        const double onePixel = flat.flingHolding(flat.centre(), {0, 1}) / GestureGlide::settle(1).distance();
         EXPECT_GT(onePixel, perPixel / 2);
         GestureTest flung(Relief::Flat, looking(0, 12.5));
         EXPECT_NEAR(flung.flingHolding(flung.centre(), {0, speed}) / onePixel / speed, 0.24, 0.01);
+    }
+}
+
+// 343 bug: after a slow drag the map stopped dead; it settles over a few points, as straight on.
+TEST(TerrainGestures, ASlowDragSettles) {
+    for (const double pitch : {0.0, 45.0}) {
+        GestureTest flick(Relief::Flat, looking(pitch, 12.5)), slow(Relief::Flat, looking(pitch, 12.5));
+        const double perPixel = flick.flingHolding(flick.centre(), {1000, 0}) / GestureGlide::pan(1000).distance();
+        EXPECT_NEAR(slow.flingHolding(slow.centre(), {90, 0}) / perPixel, 3.6, 0.2) << "pitch " << pitch;
     }
 }
 
@@ -794,6 +803,35 @@ TEST(TerrainGestures, PinchKeepsThePivotAtTheCliff) {
 // 286 TNV-005C the same in a valley.
 TEST(TerrainGestures, PinchKeepsThePivotInTheValley) {
     pinchKeepsThePivot(Relief::Valley);
+}
+
+// 344 bug: each step put the eye 0.03 % too far away, so a glide of many frames fell 5 % short.
+TEST(TerrainGestures, ManySmallStepsAddUpToTheWholeMove) {
+    for (const double pitch : {0.0, 50.0, 70.0}) {
+        for (const double bearing : {0.0, 180.0}) {
+            GestureTest test(Relief::Flat, looking(pitch, 13).withBearing(bearing));
+            const ScreenCoordinate midpoint{test.centre().x, test.frontend.getSize().height * 0.6};
+            const auto pivot = test.map.pickGesturePivot(midpoint);
+            ASSERT_TRUE(pivot) << pitch;
+            const LatLng left = test.map.latLngForPixel({midpoint.x - 5, midpoint.y});
+            const LatLng right = test.map.latLngForPixel({midpoint.x + 5, midpoint.y});
+            const auto size = [&] {
+                return pixelsBetween(test.onScreen({.latLng = left, .elevation = pivot->elevation}),
+                                     test.onScreen({.latLng = right, .elevation = pivot->elevation}));
+            };
+            const double before = size();
+            test.map.setGestureInProgress(true);
+            for (int i = 0; i < 100; ++i) {
+                test.map.zoomAroundTerrainPoint(*pivot, midpoint, std::pow(1.5, 0.01));
+            }
+            EXPECT_NEAR(size() / before, 1.5, 0.005) << pitch << " " << bearing;
+            const double near = size();
+            for (int i = 1; i <= 120; ++i) {
+                test.map.turnAroundTerrainPoint(*pivot, midpoint, bearing + i * 3);
+            }
+            EXPECT_NEAR(size() / near, 1, 0.003) << "a whole turn, " << pitch << " " << bearing;
+        }
+    }
 }
 
 // 286 TNV-005C a pinch far past the ground stops at the clearance, the pivot still in place;

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -53,6 +54,8 @@ public:
     /// a pixel of the tile's edge. `get` takes DEM pixel coordinates, -1 to `dim`.
     struct Grid {
         explicit Grid(const DEMData&);
+        /// The heights of the same DEM after a neighbour filled its border: only that is read again.
+        Grid(const Grid& before, const DEMData&);
 
         int32_t dim;
         std::vector<float> heights;
@@ -65,6 +68,18 @@ public:
         float get(int32_t x, int32_t y) const {
             return heights[static_cast<size_t>(y + 1) * (dim + 2) + static_cast<size_t>(x + 1)];
         }
+
+    private:
+        struct HeightRange {
+            float highest = 0.0f;
+            float lowest = std::numeric_limits<float>::infinity();
+
+            void add(const float* from, int32_t count);
+        };
+        /// The range of the tile's own pixels, without the border
+        HeightRange own;
+
+        void readBorder(const DEMData&);
     };
 
     struct Tile {

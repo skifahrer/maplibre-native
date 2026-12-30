@@ -4,6 +4,10 @@
 
 ### ✨ Features and improvements
 
+- The map glides on from the speed of the fingers after a pan, a pinch and a twist, and fades out as on iOS. A flick is heeded from 100 dp/s instead of 1000 (`UiSettings.setFlingThreshold`), the glide after a twist no longer depends on the frame rate, and `UiSettings.setFlingAnimationBaseTime` has no effect any more.
+- A drag too slow for a flick settles softly over a tenth of a second instead of stopping dead.
+- With 3D terrain, a pan keeps the ground touched under the finger, and pinch, rotate and tilt gestures go round the ground under the fingers.
+- Add `TerrainLoadMode.CLOSE_UP`, for a camera close to 3D ground: as sharp underfoot as `QUALITY`, on the frame budget of `PERFORMANCE`.
 - Add `MapLibreMapOptions.antialiasingSampleCount()` and the `maplibre_antialiasingSampleCount` attribute, which anti-alias the edges of the map's geometry, such as fill extrusions and model layers, with multisampling. The OpenGL ES renderer draws into a multisampled framebuffer and resolves it into the surface, so it works whatever EGL configs the device offers. Defaults to 1, which disables it.
 - Add `PluginLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `Style.getLayer()` returns one for such a layer from the style JSON, and `new PluginLayer(id, type, sourceId)` creates one to add at runtime. Set its properties by their style-spec names with `PropertyValue` and `Expression`, as with any other layer ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
 

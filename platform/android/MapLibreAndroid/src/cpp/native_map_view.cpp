@@ -1,7 +1,9 @@
 #include "native_map_view.hpp"
 
+#include <mln/map/gesture_glide.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/map.hpp>
+#include <mln/math/angles.hpp>
 #include <mln/math/minmax.hpp>
 #include <mln/renderer/query.hpp>
 #include <mln/style/filter.hpp>
@@ -49,6 +51,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -1359,6 +1362,87 @@ void NativeMapView::anchorCenterOnTerrain(JNIEnv&) {
     map->anchorCenterOnTerrain();
 }
 
+void NativeMapView::holdGround(JNIEnv&, jni::jdouble x, jni::jdouble y) {
+    heldGround = map->pickTerrainPoint({x, y});
+}
+
+jni::jboolean NativeMapView::panHoldingGround(JNIEnv&, jni::jdouble x, jni::jdouble y) {
+    if (heldGround && !map->panHoldingTerrainPoint(*heldGround, {x, y})) {
+        heldGround.reset();
+    }
+    return heldGround ? jni::jni_true : jni::jni_false;
+}
+
+jni::jboolean NativeMapView::fling(JNIEnv&, jni::jdouble x, jni::jdouble y, jni::jdouble vx, jni::jdouble vy) {
+    if (heldGround) {
+        return map->flingHoldingTerrainPoint(*heldGround, {x, y}, {vx, vy}) ? jni::jni_true : jni::jni_false;
+    }
+    const double speed = std::hypot(vx, vy);
+    if (!(speed > 0)) {
+        return jni::jni_false;
+    }
+    // The cap terrain_gestures.cpp puts on a fling along the ground
+    constexpr double maxSpeed = 3000;
+    const auto glide = mln::GestureGlide::afterPan(std::min(speed, maxSpeed));
+    const double share = glide.distance() / speed;
+    // On a tilted map a pixel up the screen is more ground, up to the horizon
+    const double tilted = std::cos(mln::util::deg2rad(map->getCameraOptions().pitch.value_or(0)));
+    mln::AnimationOptions animation(
+        std::chrono::duration_cast<mln::Duration>(std::chrono::duration<double>(glide.duration())));
+    animation.easing.emplace(mln::GestureGlide::afterPanEasing(speed));
+    map->moveBy({vx * share, vy * share * tilted}, animation);
+    return jni::jni_true;
+}
+
+void NativeMapView::releaseGround(JNIEnv&) {
+    heldGround.reset();
+}
+
+jni::jboolean NativeMapView::pickGesturePivot(JNIEnv&, jni::jdouble x, jni::jdouble y) {
+    gesturePivot = map->pickGesturePivot({x, y});
+    return gesturePivot ? jni::jni_true : jni::jni_false;
+}
+
+jni::jboolean NativeMapView::zoomAroundGesturePivot(JNIEnv&, jni::jdouble zoomBy, jni::jdouble x, jni::jdouble y) {
+    if (!gesturePivot) {
+        return jni::jni_false;
+    }
+    // Refused, the zoom has reached its limit: the flat zoom must not go past it
+    map->zoomAroundTerrainPoint(*gesturePivot, {x, y}, std::exp2(zoomBy));
+    return jni::jni_true;
+}
+
+jni::jboolean NativeMapView::turnAroundGesturePivot(JNIEnv&, jni::jdouble degrees, jni::jdouble x, jni::jdouble y) {
+    const bool turned = gesturePivot ? map->turnAroundTerrainPoint(*gesturePivot, {x, y}, degrees)
+                                     : map->setBearingKeepingEye(degrees);
+    return turned ? jni::jni_true : jni::jni_false;
+}
+
+jni::jboolean NativeMapView::pitchAroundGesturePivot(JNIEnv&, jni::jdouble pitch, jni::jdouble x, jni::jdouble y) {
+    if (gesturePivot) {
+        map->pitchAroundTerrainPoint(*gesturePivot, {x, y}, pitch);
+        return jni::jni_true;
+    }
+    // Past this the centre is too far off to orbit; MLNMapView keeps the same limit
+    constexpr double keepsEyeAbovePitch = 84;
+    if (std::max<double>(pitch, map->getCameraOptions().pitch.value_or(0)) > keepsEyeAbovePitch) {
+        return map->setPitchKeepingEye(pitch) ? jni::jni_true : jni::jni_false;
+    }
+    return jni::jni_false;
+}
+
+void NativeMapView::releaseGesturePivot(JNIEnv&) {
+    gesturePivot.reset();
+}
+
+jni::jdouble NativeMapView::getGlideTravelled(JNIEnv&, jni::jboolean turns, jni::jdouble speed, jni::jdouble seconds) {
+    return (turns ? mln::GestureGlide::turn(speed) : mln::GestureGlide::zoom(speed)).travelled(seconds);
+}
+
+jni::jdouble NativeMapView::getGlideDuration(JNIEnv&, jni::jboolean turns) {
+    return (turns ? mln::GestureGlide::turn(0) : mln::GestureGlide::zoom(0)).duration();
+}
+
 jni::jboolean NativeMapView::setCenterAltitudeKeepingView(JNIEnv&, jni::jdouble altitude) {
     return jni::jboolean(map->setCenterAltitudeKeepingView(altitude));
 }
@@ -1694,6 +1778,17 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::setTerrainLoadMode, "nativeSetTerrainLoadMode"),
         METHOD(&NativeMapView::getTerrainLoadMode, "nativeGetTerrainLoadMode"),
         METHOD(&NativeMapView::anchorCenterOnTerrain, "nativeAnchorCenterOnTerrain"),
+        METHOD(&NativeMapView::holdGround, "nativeHoldGround"),
+        METHOD(&NativeMapView::panHoldingGround, "nativePanHoldingGround"),
+        METHOD(&NativeMapView::fling, "nativeFling"),
+        METHOD(&NativeMapView::releaseGround, "nativeReleaseGround"),
+        METHOD(&NativeMapView::pickGesturePivot, "nativePickGesturePivot"),
+        METHOD(&NativeMapView::zoomAroundGesturePivot, "nativeZoomAroundGesturePivot"),
+        METHOD(&NativeMapView::turnAroundGesturePivot, "nativeTurnAroundGesturePivot"),
+        METHOD(&NativeMapView::pitchAroundGesturePivot, "nativePitchAroundGesturePivot"),
+        METHOD(&NativeMapView::releaseGesturePivot, "nativeReleaseGesturePivot"),
+        METHOD(&NativeMapView::getGlideTravelled, "nativeGetGlideTravelled"),
+        METHOD(&NativeMapView::getGlideDuration, "nativeGetGlideDuration"),
         METHOD(&NativeMapView::setCenterAltitudeKeepingView, "nativeSetCenterAltitudeKeepingView"),
         METHOD(&NativeMapView::getCenterAltitude, "nativeGetCenterAltitude"),
         METHOD(&NativeMapView::setFieldOfView, "nativeSetFieldOfView"),

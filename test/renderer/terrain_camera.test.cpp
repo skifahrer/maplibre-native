@@ -1147,6 +1147,91 @@ TEST(TerrainCamera, AGestureKeepsTheCameraHeightAndItsEndKeepsTheView) {
     EXPECT_NEAR(eyeAfter.location.longitude(), eyeAtRelease.location.longitude(), 1e-4);
 }
 
+// 345 Each step onto the ground after a gesture was told as a camera change, and the app did its
+// work four to twelve times over: once, when the centre rests, is enough. Only the frames the map
+// asks for are drawn here, so the last step has to ask for the one that tells it, before idle.
+void expectOneCameraChange(double latitude) {
+    struct Observer : public MapObserver {
+        void onCameraWillChange(CameraChangeMode) override { ++willChange; }
+        void onCameraDidChange(CameraChangeMode) override {
+            ++didChange;
+            // the map tells of its first size while it is made
+            if (map) altitudeTold = *map->getCameraOptions().centerAltitude;
+        }
+        void onDidBecomeIdle() override {
+            changesBeforeIdle = didChange;
+            ++idle;
+        }
+        Map* map = nullptr;
+        int willChange = 0;
+        int didChange = 0;
+        int idle = 0;
+        int changesBeforeIdle = 0;
+        double altitudeTold = 0.0;
+    } observer;
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    fileSource->tileResponse = [](const Resource& resource) {
+        Response res;
+        res.data = std::make_shared<std::string>(makeRampDEMTile(resource.url));
+        return res;
+    };
+    HeadlessFrontend frontend{halfPhone, 1};
+    MapAdapter map(
+        frontend, observer, fileSource, MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
+    observer.map = &map;
+    const auto untilIdle = [&] {
+        const int before = observer.idle;
+        const auto deadline = Clock::now() + Seconds(20);
+        while (observer.idle == before && Clock::now() < deadline) {
+            loop.runOnce();
+        }
+        return observer.idle > before;
+    };
+    const auto altitude = [&] {
+        return *map.getCameraOptions().centerAltitude;
+    };
+    map.setCenterClampedToGround(true);
+    map.getStyle().loadJSON(rampStyle);
+    // Names fading in would go on asking for frames, and hide a report that waits for one.
+    map.getStyle().setTransitionOptions({Duration::zero(), Duration::zero(), false});
+    map.jumpTo(CameraOptions().withCenter(LatLng{47.40, 11.4041}).withZoom(9.0).withPitch(45.0).withBearing(0.0));
+    ASSERT_TRUE(untilIdle());
+
+    map.setGestureInProgress(true);
+    map.jumpTo(CameraOptions().withCenter(LatLng{latitude, 11.4041}));
+    ASSERT_TRUE(untilIdle());
+    const double held = altitude();
+    observer.willChange = 0;
+    observer.didChange = 0;
+
+    map.setGestureInProgress(false);
+    ASSERT_GT(std::abs(altitude() - held), 10.0) << "the first step is made between two frames";
+    EXPECT_EQ(observer.didChange, 0);
+    ASSERT_TRUE(untilIdle());
+    EXPECT_EQ(observer.willChange, 1);
+    EXPECT_EQ(observer.didChange, 1);
+    EXPECT_EQ(observer.changesBeforeIdle, 1) << "told before the map is idle";
+    EXPECT_DOUBLE_EQ(observer.altitudeTold, altitude()) << "told where the centre rests";
+
+    map.triggerRepaint();
+    ASSERT_TRUE(untilIdle());
+    EXPECT_EQ(observer.didChange, 1) << "a resting centre is not told again";
+
+    // The app's own move is told at once, and only once.
+    map.jumpTo(CameraOptions().withZoom(9.5));
+    EXPECT_EQ(observer.didChange, 2);
+}
+
+TEST(TerrainCamera, TheStepsOntoASlopeAreOneCameraChange) {
+    expectOneCameraChange(rampStartLatitude - 0.02);
+}
+
+// The first step meets the level ground, and no other follows it.
+TEST(TerrainCamera, TheOneStepOntoLevelGroundIsTold) {
+    expectOneCameraChange(47.15);
+}
+
 // 148 Riki Maps grows its relief with the tilt: the held centre stayed at sea level and the
 // ground slid 591 m under it.
 TEST(TerrainCamera, ReliefGrowingUnderAGestureLiftsTheCentreWithItsGround) {

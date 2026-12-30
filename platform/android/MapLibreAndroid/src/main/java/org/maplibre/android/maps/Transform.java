@@ -328,6 +328,71 @@ public class Transform implements MapView.OnCameraDidChangeListener {
     return moved;
   }
 
+  //
+  // Gestures over the ground
+  //
+
+  void holdGround(@NonNull PointF pixel) {
+    nativeMap.holdGround(pixel);
+  }
+
+  boolean panHoldingGround(@NonNull PointF pixel) {
+    return nativeMap.panHoldingGround(pixel);
+  }
+
+  void releaseGround() {
+    nativeMap.releaseGround();
+  }
+
+  /**
+   * Glides on from a pan at the finger's speed, in pixels a second.
+   */
+  boolean fling(@NonNull PointF pixel, double velocityX, double velocityY) {
+    mapView.addOnCameraDidChangeListener(moveByChangeListener);
+    boolean flung = nativeMap.fling(pixel, velocityX, velocityY);
+    if (!flung) {
+      mapView.removeOnCameraDidChangeListener(moveByChangeListener);
+    }
+    return flung;
+  }
+
+  boolean pickGesturePivot(@NonNull PointF pixel) {
+    return nativeMap.pickGesturePivot(pixel);
+  }
+
+  void releaseGesturePivot() {
+    nativeMap.releaseGesturePivot();
+  }
+
+  void zoomAroundGesturePivot(double zoomBy, @NonNull PointF pixel) {
+    if (!nativeMap.zoomAroundGesturePivot(zoomBy, pixel)) {
+      zoomBy(zoomBy, pixel);
+    }
+  }
+
+  void turnAroundGesturePivot(double bearing, @NonNull PointF pixel) {
+    if (!nativeMap.turnAroundGesturePivot(bearing, pixel)) {
+      setBearing(bearing, pixel.x, pixel.y);
+    }
+  }
+
+  void pitchAroundGesturePivot(double pitch, @NonNull PointF pixel) {
+    if (!nativeMap.pitchAroundGesturePivot(pitch, pixel)) {
+      setTilt(pitch);
+    }
+  }
+
+  /**
+   * How far a zoom (in doublings) or a turn (in degrees) has glided on after some seconds.
+   */
+  double getGlideTravelled(boolean turns, double speed, double seconds) {
+    return nativeMap.getGlideTravelled(turns, speed, seconds);
+  }
+
+  double getGlideDuration(boolean turns) {
+    return nativeMap.getGlideDuration(turns);
+  }
+
   double getCenterAltitude() {
     return nativeMap.getCenterAltitude();
   }

@@ -309,6 +309,28 @@ interface NativeMap {
 
   void anchorCenterOnTerrain();
 
+  void holdGround(@NonNull PointF pixel);
+
+  boolean panHoldingGround(@NonNull PointF pixel);
+
+  boolean fling(@NonNull PointF pixel, double velocityX, double velocityY);
+
+  void releaseGround();
+
+  boolean pickGesturePivot(@NonNull PointF pixel);
+
+  boolean zoomAroundGesturePivot(double zoomBy, @NonNull PointF pixel);
+
+  boolean turnAroundGesturePivot(double degrees, @NonNull PointF pixel);
+
+  boolean pitchAroundGesturePivot(double pitch, @NonNull PointF pixel);
+
+  void releaseGesturePivot();
+
+  double getGlideTravelled(boolean turns, double speed, double seconds);
+
+  double getGlideDuration(boolean turns);
+
   boolean setCenterAltitudeKeepingView(double altitude);
 
   double getCenterAltitude();

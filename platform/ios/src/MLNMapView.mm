@@ -377,6 +377,8 @@ public:
                           MLNMultiPointDelegate,
                           MLNAnnotationImageDelegate>
 
+/// The time gestures are measured by, for tests; the system's while nil.
+@property (nonatomic, copy, nullable) CFTimeInterval (^gestureClock)(void);
 @property (nonatomic) NSMutableArray<NSLayoutConstraint *> *scaleBarConstraints;
 @property (nonatomic, readwrite) MLNScaleBar *scaleBar;
 @property (nonatomic, readwrite) MLNCompassButton *compassView;
@@ -720,6 +722,19 @@ public:
   return _rendererFrontend->getRenderer();
 }
 
++ (void)prepareForFirstMap {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+    dispatch_async(queue, ^{
+      MLNMapViewImpl::Prepare();
+    });
+    dispatch_async(queue, ^{
+      [[MLNRendererConfiguration currentConfiguration] localFontFamilyName];
+    });
+  });
+}
+
 - (void)commonInitWithOptions:(MLNMapOptions *)mlnMapoptions {
   if (mlnMapoptions == nil) {
     mlnMapoptions = [[MLNMapOptions alloc] init];
@@ -843,39 +858,11 @@ public:
   _showsCompassView = YES;
   _showsAttributionButton = YES;
 
-  // setup logo
-  //
-  UIImage *logo = [UIImage mgl_resourceImageNamed:@"maplibre-logo-stroke-gray"];
-  _logoView = [[UIImageView alloc] initWithImage:logo];
-  _logoView.accessibilityTraits = UIAccessibilityTraitStaticText;
-  _logoView.accessibilityLabel = NSLocalizedStringWithDefaultValue(
-      @"LOGO_A11Y_LABEL", nil, nil, @"Mapbox", @"Accessibility label");
-  _logoView.translatesAutoresizingMaskIntoConstraints = NO;
-  [self addSubview:_logoView];
-  _logoView.hidden = !_showsLogoView;
+  // Logo and attribution button are made once shown: their first images held a cold start 0.1 s
   _logoViewConstraints = [NSMutableArray array];
   _logoViewPosition = MLNOrnamentPositionBottomLeft;
   _logoViewMargins = MLNOrnamentDefaultPositionOffset;
-
-  // setup attribution
-  //
-  _attributionButton = [UIButton buttonWithType:UIButtonTypeInfoLight];
-  _attributionButton.accessibilityLabel = NSLocalizedStringWithDefaultValue(
-      @"INFO_A11Y_LABEL", nil, nil, @"About this map", @"Accessibility label");
-  _attributionButton.accessibilityHint = NSLocalizedStringWithDefaultValue(
-      @"INFO_A11Y_HINT", nil, nil, @"Shows credits, a feedback form, and more",
-      @"Accessibility hint");
-  [_attributionButton addTarget:self
-                         action:@selector(showAttribution:)
-               forControlEvents:UIControlEventTouchUpInside];
-  _attributionButton.translatesAutoresizingMaskIntoConstraints = NO;
-  [self addSubview:_attributionButton];
-  _attributionButton.hidden = !_showsAttributionButton;
   _attributionButtonConstraints = [NSMutableArray array];
-
-  UILongPressGestureRecognizer *attributionLongPress =
-      [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(showAttribution:)];
-  [_attributionButton addGestureRecognizer:attributionLongPress];
   _attributionButtonPosition = MLNOrnamentPositionBottomRight;
   _attributionButtonMargins = MLNOrnamentDefaultPositionOffset;
 
@@ -1327,7 +1314,78 @@ public:
                              margins:self.scaleBarMargins];
 }
 
+- (UIImageView *)logoView {
+  if (!_logoView) {
+    [self makeLogoView];
+    [self layOutLateOrnament];
+  }
+  return _logoView;
+}
+
+- (void)makeLogoView {
+  // Before the map is set up, or once it is torn down, there is nowhere to put it
+  if (!_logoView && _logoViewConstraints) {
+    _logoView = [[UIImageView alloc]
+        initWithImage:[UIImage mgl_resourceImageNamed:@"maplibre-logo-stroke-gray"]];
+    _logoView.accessibilityTraits = UIAccessibilityTraitStaticText;
+    _logoView.accessibilityLabel = NSLocalizedStringWithDefaultValue(
+        @"LOGO_A11Y_LABEL", nil, nil, @"Mapbox", @"Accessibility label");
+    _logoView.translatesAutoresizingMaskIntoConstraints = NO;
+    _logoView.hidden = !_showsLogoView;
+    [self insertSubview:_logoView belowSubview:_compassView];
+    [self installLogoViewConstraints];
+  }
+}
+
+- (UIButton *)attributionButton {
+  if (!_attributionButton) {
+    [self makeAttributionButton];
+    [self layOutLateOrnament];
+  }
+  return _attributionButton;
+}
+
+- (void)makeAttributionButton {
+  if (!_attributionButton && _attributionButtonConstraints) {
+    _attributionButton = [UIButton buttonWithType:UIButtonTypeInfoLight];
+    _attributionButton.accessibilityLabel = NSLocalizedStringWithDefaultValue(
+        @"INFO_A11Y_LABEL", nil, nil, @"About this map", @"Accessibility label");
+    _attributionButton.accessibilityHint = NSLocalizedStringWithDefaultValue(
+        @"INFO_A11Y_HINT", nil, nil, @"Shows credits, a feedback form, and more",
+        @"Accessibility hint");
+    [_attributionButton addTarget:self
+                           action:@selector(showAttribution:)
+                 forControlEvents:UIControlEventTouchUpInside];
+    _attributionButton.translatesAutoresizingMaskIntoConstraints = NO;
+    _attributionButton.hidden = !_showsAttributionButton;
+    [_attributionButton addGestureRecognizer:[[UILongPressGestureRecognizer alloc]
+                                                 initWithTarget:self
+                                                         action:@selector(showAttribution:)]];
+    [self insertSubview:_attributionButton belowSubview:_compassView];
+    [self installAttributionButtonConstraints];
+  }
+}
+
+// An app that asks for a part may read its frame at once, after the map's own layout
+- (void)layOutLateOrnament {
+  if (self.superview) {
+    [self layoutIfNeeded];
+  }
+}
+
+- (void)makeShownOrnaments {
+  if (_showsLogoView) {
+    [self makeLogoView];
+  }
+  if (_showsAttributionButton) {
+    [self makeAttributionButton];
+  }
+}
+
 - (void)installLogoViewConstraints {
+  if (!_logoView) {
+    return;
+  }
   // logo view
   [self updateConstraintsForOrnament:self.logoView
                          constraints:self.logoViewConstraints
@@ -1338,6 +1396,9 @@ public:
 }
 
 - (void)installAttributionButtonConstraints {
+  if (!_attributionButton) {
+    return;
+  }
   // attribution button
   [self updateConstraintsForOrnament:self.attributionButton
                          constraints:self.attributionButtonConstraints
@@ -1453,8 +1514,8 @@ public:
   [self updateAttributionAlertView];
 
   MLNAssert(
-      self.attributionButton.isHidden ||
-          CGRectContainsRect(self.bounds, self.attributionButton.mgl_frameForIdentifyTransform),
+      !_attributionButton || _attributionButton.isHidden ||
+          CGRectContainsRect(self.bounds, _attributionButton.mgl_frameForIdentifyTransform),
       @"The attribution is not in the visible area of the mapview. Please check your position and "
       @"offset settings");
   MLNAssert(self.scaleBar.isHidden ||
@@ -1466,8 +1527,8 @@ public:
                 CGRectContainsRect(self.bounds, self.compassView.mgl_frameForIdentifyTransform),
             @"The compassView is not in the visible area of the mapview. Please check your "
             @"position and offset settings");
-  MLNAssert(self.logoView.isHidden ||
-                CGRectContainsRect(self.bounds, self.logoView.mgl_frameForIdentifyTransform),
+  MLNAssert(!_logoView || _logoView.isHidden ||
+                CGRectContainsRect(self.bounds, _logoView.mgl_frameForIdentifyTransform),
             @"The logoView is not in the visible area of the mapview. Please check your position "
             @"and offset settings");
 }
@@ -1824,6 +1885,7 @@ public:
   MLNLogDebug(@"[%p] window=%p", self, self.window);
 
   if (self.window) {
+    [self makeShownOrnaments];
     // See above comment
     [self resumeRenderingIfNecessary];
     [self updatePresentsWithTransaction];
@@ -2173,7 +2235,7 @@ public:
   // Don't update:
   //   - annotation views
   //   - attribution button (handled automatically)
-  if ([view isEqual:self.annotationContainerView] || [view isEqual:self.attributionButton]) return;
+  if ([view isEqual:self.annotationContainerView] || [view isEqual:_attributionButton]) return;
 
   if ([view respondsToSelector:@selector(setTintColor:)]) view.tintColor = self.tintColor;
 
@@ -2300,8 +2362,8 @@ public:
              pan.state == UIGestureRecognizerStateCancelled) {
     CGPoint velocity = [pan velocityInView:pan.view];
     if (self.decelerationRate == MLNMapViewDecelerationRateImmediate ||
-        sqrtf(velocity.x * velocity.x + velocity.y * velocity.y) < 100) {
-      // Not enough velocity to overcome friction
+        hypot(velocity.x, velocity.y) < mln::GestureGlide::restSpeed) {
+      // The finger had come to rest
       velocity = CGPointZero;
     }
 
@@ -2322,6 +2384,18 @@ public:
       drift = [self _shouldChangeFromCamera:oldCamera toCamera:toCamera] &&
               self.mbglMap.flingHoldingTerrainPoint(*_panHeldGround, {_panFinger.x, _panFinger.y},
                                                     {velocity.x, velocity.y});
+    } else if (drift && hypot(velocity.x, velocity.y) < mln::GestureGlide::flickSpeed) {
+      const double speed = hypot(velocity.x, velocity.y);
+      const auto settle = mln::GestureGlide::settle(speed);
+      const double share = settle.distance() / speed;
+      CGPoint offset = CGPointMake(velocity.x * share, velocity.y * share);
+      MLNMapCamera *toCamera = [self cameraByPanningWithTranslation:offset panGesture:pan];
+      drift = [self _shouldChangeFromCamera:oldCamera toCamera:toCamera];
+      if (drift) {
+        mln::AnimationOptions animation(MLNDurationFromTimeInterval(settle.duration()));
+        animation.easing.emplace(mln::GestureGlide::settleEasing());
+        self.mbglMap.moveBy({offset.x, offset.y}, animation);
+      }
     } else if (drift) {
       CGPoint offset = CGPointMake(velocity.x * self.decelerationRate / 4,
                                    velocity.y * self.decelerationRate / 4);
@@ -2400,7 +2474,7 @@ public:
       _previousPinchScale = pinch.scale;
       if (pinch.numberOfTouches > 1 && pinch.scale > 0 && !isnan(pinch.velocity)) {
         _pinchSpeed = pinch.velocity / pinch.scale / M_LN2 * self.zoomRate;
-        _pinchMovedAt = CACurrentMediaTime();
+        _pinchMovedAt = [self gestureTime];
       }
     } else if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
       self.mbglMap.jumpTo(mln::CameraOptions().withZoom(newZoom).withAnchor(
@@ -2551,7 +2625,7 @@ public:
                                                      newDegrees);
         if (rotate.numberOfTouches > 1 && !isnan(rotate.velocity)) {
           _rotateSpeed = -MLNDegreesFromRadians(rotate.velocity);
-          _rotateMovedAt = CACurrentMediaTime();
+          _rotateMovedAt = [self gestureTime];
         }
       } else if (_gesturePivotPicked) {
         turned = self.mbglMap.setBearingKeepingEye(newDegrees);
@@ -3003,7 +3077,7 @@ public:
   if (_isGliding) {
     return YES;
   }
-  const CFTimeInterval now = CACurrentMediaTime();
+  const CFTimeInterval now = [self gestureTime];
   const double zoomSpeed = now - _pinchMovedAt < MLNGlideFingersRest ? _pinchSpeed : 0;
   const double turnSpeed = now - _rotateMovedAt < MLNGlideFingersRest ? _rotateSpeed : 0;
   const BOOL zooms = fabs(zoomSpeed) > MLNGlideMinimumZoomSpeed;
@@ -3023,17 +3097,21 @@ public:
   return YES;
 }
 
+- (CFTimeInterval)gestureTime {
+  return _gestureClock ? _gestureClock() : CACurrentMediaTime();
+}
+
 - (void)stepGestureGlide {
   if (!_isGliding) {
     return;
   }
-  const double seconds = CACurrentMediaTime() - _glideStart;
+  const double seconds = [self gestureTime] - _glideStart;
   const mln::ScreenCoordinate pivot{_gesturePivotPoint.x, _gesturePivotPoint.y};
   MLNMapCamera *oldCamera = self.camera;
   BOOL moves = NO;
 
   [self followGesturePivotsGround];
-  if (_zoomGlide && seconds < _zoomGlide->duration()) {
+  if (_zoomGlide) {
     const double travelled = _zoomGlide->travelled(seconds);
     const double step = travelled - _glideTravelled;
     MLNMapCamera *toCamera = [self cameraByZoomingToZoomLevel:self.zoomLevel + step
@@ -3041,14 +3119,21 @@ public:
     moves = [self _shouldChangeFromCamera:oldCamera toCamera:toCamera] &&
             self.mbglMap.zoomAroundTerrainPoint(*_gesturePivot, pivot, exp2(step));
     _glideTravelled = travelled;
+    // dropped only once its last step is made, or late frames would stop the map short
+    if (_zoomGlide && seconds >= _zoomGlide->duration()) {
+      _zoomGlide.reset();
+    }
   }
-  if (_isGliding && _turnGlide && seconds < _turnGlide->duration()) {
+  if (_isGliding && _turnGlide) {
     const double bearing = _glideBearing + _turnGlide->travelled(seconds);
     MLNMapCamera *toCamera = [self cameraByRotatingToDirection:bearing
                                              aroundAnchorPoint:_gesturePivotPoint];
     moves = ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera] &&
              self.mbglMap.turnAroundTerrainPoint(*_gesturePivot, pivot, bearing)) ||
             moves;
+    if (_turnGlide && seconds >= _turnGlide->duration()) {
+      _turnGlide.reset();
+    }
   }
   if (!_isGliding) {
     return;
@@ -3448,7 +3533,10 @@ static void *windowScreenContext = &windowScreenContext;
 - (void)setShowsLogoView:(BOOL)showsLogoView {
   MLNLogDebug(@"Setting showsLogoView: %@", MLNStringFromBOOL(showsLogoView));
   _showsLogoView = showsLogoView;
-  self.logoView.hidden = !showsLogoView;
+  _logoView.hidden = !showsLogoView;
+  if (self.window) {
+    [self makeShownOrnaments];
+  }
 }
 
 - (void)setShowsCompassView:(BOOL)showsCompassView {
@@ -3460,7 +3548,10 @@ static void *windowScreenContext = &windowScreenContext;
 - (void)setShowsAttributionButton:(BOOL)showsAttributionButton {
   MLNLogDebug(@"Setting showsAttributionButton: %@", MLNStringFromBOOL(showsAttributionButton));
   _showsAttributionButton = showsAttributionButton;
-  self.attributionButton.hidden = !showsAttributionButton;
+  _attributionButton.hidden = !showsAttributionButton;
+  if (self.window) {
+    [self makeShownOrnaments];
+  }
 }
 
 - (void)setScaleBarShouldShowDarkStyles:(BOOL)scaleBarShouldShowDarkStyles {

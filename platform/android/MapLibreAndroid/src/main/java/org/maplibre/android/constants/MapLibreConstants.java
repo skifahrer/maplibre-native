@@ -59,13 +59,16 @@ public class MapLibreConstants {
 
   /**
    * Animation time of a fling gesture
+   *
+   * @deprecated unused, a gesture glides on at the speed of the fingers
    */
+  @Deprecated
   public static final long ANIMATION_DURATION_FLING_BASE = ANIMATION_DURATION_SHORT;
 
   /**
-   * Velocity threshold for a fling gesture
+   * Velocity threshold for a fling gesture, in density-independent pixels a second
    */
-  public static final long VELOCITY_THRESHOLD_IGNORE_FLING = 1000;
+  public static final long VELOCITY_THRESHOLD_IGNORE_FLING = 100;
 
   /**
    * Vertical angle threshold for a horizontal disabled fling gesture
@@ -82,7 +85,10 @@ public class MapLibreConstants {
 
   /**
    * Maximum absolute zoom change for multi-pointer scale velocity animation
+   *
+   * @deprecated unused, a gesture glides on at the speed of the fingers
    */
+  @Deprecated
   public static final double MAX_ABSOLUTE_SCALE_VELOCITY_CHANGE = 2.5;
 
   /**
@@ -92,25 +98,34 @@ public class MapLibreConstants {
 
   /**
    * Scale velocity animation duration multiplier.
+   *
+   * @deprecated unused, a gesture glides on at the speed of the fingers
    */
+  @Deprecated
   public static final double SCALE_VELOCITY_ANIMATION_DURATION_MULTIPLIER = 150;
 
   /**
    * Minimum angular velocity for rotation animation
    *
-   * @deprecated unused, see {@link #ROTATE_VELOCITY_RATIO_THRESHOLD}
+   * @deprecated unused, a gesture glides on at the speed of the fingers
    */
   @Deprecated
   public static final float MINIMUM_ANGULAR_VELOCITY = 1.5f;
 
   /**
    * Last scale span delta to XY velocity ratio required to execute scale velocity animation.
+   *
+   * @deprecated unused, a gesture glides on at the speed of the fingers
    */
+  @Deprecated
   public static final double SCALE_VELOCITY_RATIO_THRESHOLD = 4 * 1e-3;
 
   /**
    * Last rotation delta to XY velocity ratio required to execute rotation velocity animation.
+   *
+   * @deprecated unused, a gesture glides on at the speed of the fingers
    */
+  @Deprecated
   public static final double ROTATE_VELOCITY_RATIO_THRESHOLD = 2.2 * 1e-4;
 
   /**
@@ -120,7 +135,10 @@ public class MapLibreConstants {
 
   /**
    * Maximum angular velocity for rotation animation
+   *
+   * @deprecated unused, a gesture glides on at the speed of the fingers
    */
+  @Deprecated
   public static final float MAXIMUM_ANGULAR_VELOCITY = 30f;
 
   /**
