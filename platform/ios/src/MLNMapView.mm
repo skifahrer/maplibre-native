@@ -2341,8 +2341,8 @@ public:
              pan.state == UIGestureRecognizerStateCancelled) {
     CGPoint velocity = [pan velocityInView:pan.view];
     if (self.decelerationRate == MLNMapViewDecelerationRateImmediate ||
-        sqrtf(velocity.x * velocity.x + velocity.y * velocity.y) < 100) {
-      // Not enough velocity to overcome friction
+        hypot(velocity.x, velocity.y) < mln::GestureGlide::restSpeed) {
+      // The finger had come to rest
       velocity = CGPointZero;
     }
 
@@ -2363,6 +2363,18 @@ public:
       drift = [self _shouldChangeFromCamera:oldCamera toCamera:toCamera] &&
               self.mbglMap.flingHoldingTerrainPoint(*_panHeldGround, {_panFinger.x, _panFinger.y},
                                                     {velocity.x, velocity.y});
+    } else if (drift && hypot(velocity.x, velocity.y) < mln::GestureGlide::flickSpeed) {
+      const double speed = hypot(velocity.x, velocity.y);
+      const auto settle = mln::GestureGlide::settle(speed);
+      const double share = settle.distance() / speed;
+      CGPoint offset = CGPointMake(velocity.x * share, velocity.y * share);
+      MLNMapCamera *toCamera = [self cameraByPanningWithTranslation:offset panGesture:pan];
+      drift = [self _shouldChangeFromCamera:oldCamera toCamera:toCamera];
+      if (drift) {
+        mln::AnimationOptions animation(MLNDurationFromTimeInterval(settle.duration()));
+        animation.easing.emplace(mln::GestureGlide::settleEasing());
+        self.mbglMap.moveBy({offset.x, offset.y}, animation);
+      }
     } else if (drift) {
       CGPoint offset = CGPointMake(velocity.x * self.decelerationRate / 4,
                                    velocity.y * self.decelerationRate / 4);

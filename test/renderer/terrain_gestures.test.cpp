@@ -687,10 +687,19 @@ TEST(TerrainGestures, FlingGlidesAQuarterSecondsWorth) {
     for (const double speed : {600.0, 1500.0}) {
         GestureTest flat(Relief::Flat, looking(0, 12.5));
         const double perPixel = flat.eyeHeight() / flat.frontend.getSize().height;
-        const double onePixel = flat.flingHolding(flat.centre(), {0, 1}) / GestureGlide::pan(1).distance();
+        const double onePixel = flat.flingHolding(flat.centre(), {0, 1}) / GestureGlide::settle(1).distance();
         EXPECT_GT(onePixel, perPixel / 2);
         GestureTest flung(Relief::Flat, looking(0, 12.5));
         EXPECT_NEAR(flung.flingHolding(flung.centre(), {0, speed}) / onePixel / speed, 0.24, 0.01);
+    }
+}
+
+// 343 bug: after a slow drag the map stopped dead; it settles over a few points, as straight on.
+TEST(TerrainGestures, ASlowDragSettles) {
+    for (const double pitch : {0.0, 45.0}) {
+        GestureTest flick(Relief::Flat, looking(pitch, 12.5)), slow(Relief::Flat, looking(pitch, 12.5));
+        const double perPixel = flick.flingHolding(flick.centre(), {1000, 0}) / GestureGlide::pan(1000).distance();
+        EXPECT_NEAR(slow.flingHolding(slow.centre(), {90, 0}) / perPixel, 3.6, 0.2) << "pitch " << pitch;
     }
 }
 

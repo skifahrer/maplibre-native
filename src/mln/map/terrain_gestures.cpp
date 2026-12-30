@@ -171,7 +171,7 @@ bool Map::Impl::flingHoldingTerrainPoint(const TerrainPoint& held,
     if (!(speedIn > 0)) {
         return false;
     }
-    const auto glide = GestureGlide::pan(std::min(speedIn, flingMaxSpeed));
+    const auto glide = GestureGlide::afterPan(std::min(speedIn, flingMaxSpeed));
     const double pixels = glide.distance();
     const ScreenCoordinate along{velocity.x / speedIn, velocity.y / speedIn};
 
@@ -211,7 +211,7 @@ bool Map::Impl::flingHoldingTerrainPoint(const TerrainPoint& held,
     const LatLng target = fromWorld(world(centre) - heading * (metres / metresPerWorld(centre.latitude())));
 
     AnimationOptions animation(std::chrono::duration_cast<Duration>(std::chrono::duration<double>(glide.duration())));
-    animation.easing.emplace(GestureGlide::panEasing());
+    animation.easing.emplace(GestureGlide::afterPanEasing(speedIn));
     noteCameraSet(true);
     transform.easeTo(CameraOptions().withCenter(target), animation);
     return true;

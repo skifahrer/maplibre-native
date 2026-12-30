@@ -11,6 +11,9 @@ import android.os.Looper;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.animation.DecelerateInterpolator;
+import android.view.animation.Interpolator;
+import android.view.animation.LinearInterpolator;
+import android.view.animation.PathInterpolator;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -33,12 +36,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-import static org.maplibre.android.constants.MapLibreConstants.MAXIMUM_ANGULAR_VELOCITY;
-import static org.maplibre.android.constants.MapLibreConstants.MAX_ABSOLUTE_SCALE_VELOCITY_CHANGE;
 import static org.maplibre.android.constants.MapLibreConstants.QUICK_ZOOM_MAX_ZOOM_CHANGE;
-import static org.maplibre.android.constants.MapLibreConstants.ROTATE_VELOCITY_RATIO_THRESHOLD;
-import static org.maplibre.android.constants.MapLibreConstants.SCALE_VELOCITY_ANIMATION_DURATION_MULTIPLIER;
-import static org.maplibre.android.constants.MapLibreConstants.SCALE_VELOCITY_RATIO_THRESHOLD;
 import static org.maplibre.android.constants.MapLibreConstants.ZOOM_RATE;
 import static org.maplibre.android.maps.MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE;
 import static org.maplibre.android.utils.MathUtils.normalize;
@@ -48,6 +46,16 @@ import static org.maplibre.android.utils.MathUtils.normalize;
  */
 final class MapGestureDetector {
   private static final String TAG = "MapGestureDetector";
+
+  // Doublings and degrees a second below which the fingers meant to stop
+  private static final double MINIMUM_ZOOM_GLIDE_SPEED = 0.3;
+  private static final double MINIMUM_TURN_GLIDE_SPEED = 15;
+  // The last finger of a pinch slips as it lifts, which is no flick
+  private static final double MINIMUM_FLING_SPEED_AFTER_TWO_FINGERS = 1000;
+  private static final long TAP_ZOOM_DURATION = 700;
+  // GestureGlide's restSpeed and just under its flickSpeed, in dp a second: between, a drag settles
+  private static final double MINIMUM_SETTLE_SPEED = 12;
+  private static final double MAXIMUM_SETTLE_SPEED = 99;
 
   private final Transform transform;
   private final Projection projection;
@@ -101,6 +109,32 @@ final class MapGestureDetector {
 
   private boolean doubleTapRegistered;
 
+  private final GestureSpeed zoomSpeed = new GestureSpeed();
+  private final GestureSpeed turnSpeed = new GestureSpeed();
+
+  /**
+   * Where the ground a pan holds is on the screen, null until the pan has moved.
+   */
+  @Nullable
+  private PointF panFinger;
+
+  /**
+   * Where the pivot of a two-finger gesture is on the screen, null without such a gesture.
+   */
+  @Nullable
+  private PointF pivotPixel;
+  private int pivotFingers;
+  // False without terrain and over the sky, where a gesture goes round the pixel instead
+  private boolean pivotOnGround;
+
+  private int runningGlides;
+  private boolean touchedByMoreFingers;
+  private boolean flung;
+  @NonNull
+  private PointF panVelocity = new PointF();
+  private long touchTime;
+  private long panStepTime;
+
   MapGestureDetector(@Nullable Context context, Transform transform, Projection projection, UiSettings uiSettings,
                      AnnotationManager annotationManager, CameraChangeDispatcher cameraChangeDispatcher) {
     this.annotationManager = annotationManager;
@@ -127,16 +161,11 @@ final class MapGestureDetector {
           org.maplibre.android.gestures.R.dimen.mapbox_defaultScaleSpanSinceStartThreshold));
       MoveGestureListener moveGestureListener = new MoveGestureListener();
       ScaleGestureListener scaleGestureListener = new ScaleGestureListener(
-        context.getResources().getDimension(R.dimen.maplibre_density_constant),
         context.getResources().getDimension(R.dimen.maplibre_minimum_scale_speed),
-        context.getResources().getDimension(R.dimen.maplibre_minimum_angled_scale_speed),
-        context.getResources().getDimension(R.dimen.maplibre_minimum_scale_velocity)
+        context.getResources().getDimension(R.dimen.maplibre_minimum_angled_scale_speed)
       );
       RotateGestureListener rotateGestureListener = new RotateGestureListener(
         context.getResources().getDimension(R.dimen.maplibre_minimum_scale_span_when_rotating),
-        context.getResources().getDimension(R.dimen.maplibre_density_constant),
-        context.getResources().getDimension(R.dimen.maplibre_angular_velocity_multiplier),
-        context.getResources().getDimension(R.dimen.maplibre_minimum_angular_velocity),
         context.getResources().getDimension(
           org.maplibre.android.gestures.R.dimen.mapbox_defaultScaleSpanSinceStartThreshold));
       ShoveGestureListener shoveGestureListener = new ShoveGestureListener();
@@ -222,9 +251,15 @@ final class MapGestureDetector {
 
     if (motionEvent.getActionMasked() == MotionEvent.ACTION_DOWN) {
       cancelAnimators();
+      touchedByMoreFingers = false;
+      flung = false;
+      panVelocity.set(0, 0);
       transform.setGestureInProgress(true);
+    } else if (motionEvent.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
+      touchedByMoreFingers = true;
     }
 
+    touchTime = motionEvent.getEventTime();
     boolean result = gesturesManager.onTouchEvent(motionEvent);
 
     switch (motionEvent.getActionMasked()) {
@@ -234,6 +269,8 @@ final class MapGestureDetector {
 
       case MotionEvent.ACTION_UP:
         doubleTapFinished();
+        settleAfterSlowDrag();
+        releaseGround();
         transform.setGestureInProgress(false);
 
         if (!scheduledAnimators.isEmpty()) {
@@ -248,10 +285,12 @@ final class MapGestureDetector {
 
       case MotionEvent.ACTION_CANCEL:
         scheduledAnimators.clear();
+        releaseGround();
         transform.setGestureInProgress(false);
         doubleTapFinished();
         break;
     }
+    releaseGesturePivotOnceGesturesEnd();
 
     return result;
   }
@@ -262,8 +301,138 @@ final class MapGestureDetector {
 
     cancelAnimator(scaleAnimator);
     cancelAnimator(rotateAnimator);
+    releaseGesturePivotOnceGesturesEnd();
 
     dispatchCameraIdle();
+  }
+
+  private void panBy(@NonNull PointF finger, float distanceX, float distanceY) {
+    if (panFinger == null) {
+      holdGround(new PointF(finger.x + distanceX, finger.y + distanceY));
+    }
+    panFinger.offset(-distanceX, -distanceY);
+    panStepTime = touchTime;
+    if (!transform.panHoldingGround(panFinger)) {
+      transform.moveBy(-distanceX, -distanceY, 0 /*no duration*/);
+    }
+  }
+
+  /**
+   * Stops the map softly where the finger was too slow to fling it.
+   */
+  private void settleAfterSlowDrag() {
+    double speed = Math.hypot(panVelocity.x, panVelocity.y) / uiSettings.getPixelRatio();
+    boolean rested = touchTime - panStepTime > GestureSpeed.REST_MS;
+    if (panFinger == null || flung || rested || speed < MINIMUM_SETTLE_SPEED || !scheduledAnimators.isEmpty()
+      || touchedByMoreFingers || !uiSettings.isFlingVelocityAnimationEnabled()) {
+      return;
+    }
+    double share = Math.min(1, MAXIMUM_SETTLE_SPEED / speed);
+    transform.fling(panFinger, panVelocity.x * share, panVelocity.y * share);
+  }
+
+  private void holdGround(@NonNull PointF finger) {
+    panFinger = finger;
+    transform.holdGround(finger);
+  }
+
+  private void releaseGround() {
+    if (panFinger != null) {
+      panFinger = null;
+      transform.releaseGround();
+    }
+  }
+
+  /**
+   * Picks what a two-finger gesture goes round as it begins, and keeps it under the fingers.
+   */
+  @NonNull
+  private PointF followGesturePivot(@NonNull PointF pixel, int fingers) {
+    boolean picks = pivotPixel == null || fingers != pivotFingers;
+    pivotPixel = new PointF(pixel.x, pixel.y);
+    if (picks) {
+      pivotFingers = fingers;
+      pivotOnGround = transform.pickGesturePivot(pivotPixel);
+      // The gesture moves the ground from under the pan, which holds it anew afterwards
+      releaseGround();
+    }
+    return pivotPixel;
+  }
+
+  private void releaseGesturePivotOnceGesturesEnd() {
+    if (pivotPixel != null && runningGlides == 0 && scheduledAnimators.isEmpty()
+      && !gesturesManager.getStandardScaleGestureDetector().isInProgress()
+      && !gesturesManager.getRotateGestureDetector().isInProgress()
+      && !gesturesManager.getShoveGestureDetector().isInProgress()) {
+      pivotPixel = null;
+      pivotOnGround = false;
+      transform.releaseGesturePivot();
+    }
+  }
+
+  /**
+   * A zoom (in doublings) or a turn (in degrees) that goes on at the fingers' speed and fades.
+   */
+  private Animator createGlide(final boolean turns, final double speed, @NonNull final PointF pixel) {
+    final float seconds = (float) transform.getGlideDuration(turns);
+    ValueAnimator animator = ValueAnimator.ofFloat(0f, seconds);
+    animator.setDuration((long) (seconds * 1000));
+    animator.setInterpolator(new LinearInterpolator());
+
+    AnimatorListenerAdapter glide = new GlideListener(turns, speed, pixel);
+    animator.addListener(glide);
+    animator.addUpdateListener((ValueAnimator.AnimatorUpdateListener) glide);
+    return animator;
+  }
+
+  private final class GlideListener extends AnimatorListenerAdapter implements ValueAnimator.AnimatorUpdateListener {
+    private final boolean turns;
+    private final double speed;
+    private final PointF pixel;
+    private double startBearing;
+    private double travelled;
+
+    GlideListener(boolean turns, double speed, @NonNull PointF pixel) {
+      this.turns = turns;
+      this.speed = speed;
+      this.pixel = pixel;
+    }
+
+    @Override
+    public void onAnimationStart(Animator animation) {
+      runningGlides++;
+      transform.cancelTransitions();
+      cameraChangeDispatcher.onCameraMoveStarted(REASON_API_GESTURE);
+      // Still the gesture for the map, so the ground is kept clear of as under the fingers
+      transform.setGestureInProgress(true);
+      startBearing = transform.getRawBearing();
+    }
+
+    @Override
+    public void onAnimationUpdate(@NonNull ValueAnimator animation) {
+      double reached = transform.getGlideTravelled(turns, speed, (float) animation.getAnimatedValue());
+      if (turns) {
+        transform.turnAroundGesturePivot(startBearing + reached, pixel);
+      } else {
+        transform.zoomAroundGesturePivot(reached - travelled, pixel);
+      }
+      travelled = reached;
+    }
+
+    @Override
+    public void onAnimationCancel(Animator animation) {
+      transform.cancelTransitions();
+    }
+
+    @Override
+    public void onAnimationEnd(Animator animation) {
+      runningGlides--;
+      if (runningGlides == 0) {
+        transform.setGestureInProgress(false);
+        releaseGesturePivotOnceGesturesEnd();
+        dispatchCameraIdle();
+      }
+    }
   }
 
   private void cancelAnimator(@Nullable Animator animator) {
@@ -423,45 +592,42 @@ final class MapGestureDetector {
         return false;
       }
 
+      if (!scheduledAnimators.isEmpty()) {
+        // the zoom or the turn glides on instead
+        return false;
+      }
+
       float screenDensity = uiSettings.getPixelRatio();
 
       // calculate velocity vector for xy dimensions, independent from screen size
       double velocityXY = Math.hypot(velocityX / screenDensity, velocityY / screenDensity);
-      if (velocityXY < uiSettings.getFlingThreshold()) {
+      if (velocityXY < uiSettings.getFlingThreshold()
+        || (touchedByMoreFingers && velocityXY < MINIMUM_FLING_SPEED_AFTER_TWO_FINGERS)) {
         // ignore short flings, these can occur when other gestures just have finished executing
         return false;
       }
 
-      // tilt results in a bigger translation, limiting input for #5281
-      double tilt = transform.getTilt();
-      double tiltFactor = 1.5 + ((tilt != 0) ? (tilt / 10) : 0);
-
-      // calculate animation time based on displacement
-      long animationTime = (long) (velocityXY / 7 / tiltFactor + uiSettings.getFlingAnimationBaseTime());
-
-      // screenDensity and influcentcetilt come in here via animationTime
-      // factor 1000 because speed is in pixels/s
-      // and the factor 0.28 was determined by testing: panning the map and releasing
-      //  should result in fling animation starting at same speed as the move before
-      double offsetX = velocityX * animationTime * 0.28 / 1000;
-      double offsetY = velocityY * animationTime * 0.28 / 1000;
-
       if (!uiSettings.isHorizontalScrollGesturesEnabled()) {
         // determine if angle of fling is valid for performing a vertical fling
-        double angle = Math.abs(Math.toDegrees(Math.atan(offsetX / offsetY)));
+        double angle = Math.abs(Math.toDegrees(Math.atan(velocityX / velocityY)));
         if (angle > MapLibreConstants.ANGLE_THRESHOLD_IGNORE_VERTICAL_FLING) {
           return false;
         }
-        offsetX = 0.0;
+        velocityX = 0;
       }
 
       transform.cancelTransitions();
       notifyOnFlingListeners();
       cameraChangeDispatcher.onCameraMoveStarted(REASON_API_GESTURE);
 
-      // update transformation
-      transform.moveBy(offsetX, offsetY, animationTime);
-
+      if (panFinger == null) {
+        holdGround(new PointF(e2.getX(), e2.getY()));
+      }
+      if (!transform.fling(panFinger, velocityX, velocityY)) {
+        dispatchCameraIdle();
+        return false;
+      }
+      flung = true;
       return true;
     }
   }
@@ -508,8 +674,10 @@ final class MapGestureDetector {
           distanceX = 0;
         }
 
-        // Scroll the map
-        transform.moveBy(-distanceX, -distanceY, 0 /*no duration*/);
+        // A pivot on the ground follows the fingers by itself
+        if (!pivotOnGround) {
+          panBy(detector.getFocalPoint(), distanceX, distanceY);
+        }
 
         notifyOnMoveListeners(detector);
       }
@@ -518,6 +686,7 @@ final class MapGestureDetector {
 
     @Override
     public void onMoveEnd(@NonNull MoveGestureDetector detector, float velocityX, float velocityY) {
+      panVelocity.set(uiSettings.isHorizontalScrollGesturesEnabled() ? velocityX : 0, velocityY);
       dispatchCameraIdle();
       notifyOnMoveEndListeners(detector);
     }
@@ -527,19 +696,13 @@ final class MapGestureDetector {
 
     private final float minimumGestureSpeed;
     private final float minimumAngledGestureSpeed;
-    private final float minimumVelocity;
-    private final double scaleVelocityRatioThreshold;
     private boolean quickZoom;
-    private float spanSinceLast;
     private double screenHeight;
     private double startZoom;
 
-    ScaleGestureListener(double densityMultiplier, float minimumGestureSpeed, float minimumAngledGestureSpeed,
-                         float minimumVelocity) {
+    ScaleGestureListener(float minimumGestureSpeed, float minimumAngledGestureSpeed) {
       this.minimumGestureSpeed = minimumGestureSpeed;
       this.minimumAngledGestureSpeed = minimumAngledGestureSpeed;
-      this.minimumVelocity = minimumVelocity;
-      this.scaleVelocityRatioThreshold = SCALE_VELOCITY_RATIO_THRESHOLD * densityMultiplier;
     }
 
     @Override
@@ -593,10 +756,12 @@ final class MapGestureDetector {
 
       screenHeight = Resources.getSystem().getDisplayMetrics().heightPixels;
       startZoom = transform.getRawZoom();
+      zoomSpeed.reset();
+      if (!quickZoom) {
+        followGesturePivot(getScaleFocalPoint(detector), detector.getPointersCount());
+      }
 
       notifyOnScaleBeginListeners(detector);
-
-      spanSinceLast = Math.abs(detector.getCurrentSpan() - detector.getPreviousSpan());
 
       return true;
     }
@@ -618,16 +783,16 @@ final class MapGestureDetector {
         double targetZoom = (zoomedOut ? startZoom - normalizedDeltaChange : startZoom + normalizedDeltaChange);
         targetZoom *= uiSettings.getZoomRate();
 
+        zoomSpeed.add(detector.getCurrentEvent().getEventTime(), targetZoom - transform.getRawZoom());
         transform.setZoom(targetZoom, focalPoint);
       } else {
         double zoomBy =
           (Math.log(detector.getScaleFactor()) / Math.log(Math.PI / 2)) * ZOOM_RATE * uiSettings.getZoomRate();
-        transform.zoomBy(zoomBy, focalPoint);
+        zoomSpeed.add(detector.getCurrentEvent().getEventTime(), zoomBy);
+        transform.zoomAroundGesturePivot(zoomBy, followGesturePivot(focalPoint, detector.getPointersCount()));
       }
 
       notifyOnScaleListeners(detector);
-
-      spanSinceLast = Math.abs(detector.getCurrentSpan() - detector.getPreviousSpan());
 
       return true;
     }
@@ -644,23 +809,16 @@ final class MapGestureDetector {
 
       notifyOnScaleEndListeners(detector);
 
-      float velocityXY = Math.abs(velocityX) + Math.abs(velocityY);
-
-      if (!uiSettings.isScaleVelocityAnimationEnabled()
-        || velocityXY < minimumVelocity
-        || spanSinceLast / velocityXY < scaleVelocityRatioThreshold) {
+      double speed = zoomSpeed.perSecond(detector.getCurrentEvent().getEventTime());
+      if (!uiSettings.isScaleVelocityAnimationEnabled() || Math.abs(speed) < MINIMUM_ZOOM_GLIDE_SPEED) {
         // notifying listeners that camera is idle only if there is no follow-up animation
         dispatchCameraIdle();
         return;
       }
 
-      double zoomAddition = calculateScale(velocityXY, detector.isScalingOut());
-      double currentZoom = transform.getRawZoom();
-      PointF focalPoint = getScaleFocalPoint(detector);
-      // (log(x + 1 / e^2) + 2) * 150, x=0 to 2.5 (MapboxConstants#MAX_ABSOLUTE_SCALE_VELOCITY_CHANGE)
-      long animationTime = (long) ((Math.log((Math.abs(zoomAddition)) + 1 / Math.pow(Math.E, 2)) + 2)
-        * SCALE_VELOCITY_ANIMATION_DURATION_MULTIPLIER);
-      scaleAnimator = createScaleAnimator(currentZoom, zoomAddition, focalPoint, animationTime);
+      // Once a finger lifts the focal point jumps to the other
+      PointF focalPoint = quickZoom || pivotPixel == null ? getScaleFocalPoint(detector) : pivotPixel;
+      scaleAnimator = createGlide(false, speed, focalPoint);
       scheduleAnimator(scaleAnimator);
     }
 
@@ -677,30 +835,14 @@ final class MapGestureDetector {
         return detector.getFocalPoint();
       }
     }
-
-    private double calculateScale(double velocityXY, boolean isScalingOut) {
-      double zoomAddition = velocityXY * MAX_ABSOLUTE_SCALE_VELOCITY_CHANGE * 1e-4;
-      zoomAddition = MathUtils.clamp(zoomAddition, 0, MAX_ABSOLUTE_SCALE_VELOCITY_CHANGE);
-      if (isScalingOut) {
-        zoomAddition = -zoomAddition;
-      }
-      return zoomAddition;
-    }
   }
 
   private final class RotateGestureListener extends RotateGestureDetector.SimpleOnRotateGestureListener {
     private final float minimumScaleSpanWhenRotating;
-    private final float angularVelocityMultiplier;
-    private final float minimumAngularVelocity;
-    private final double rotateVelocityRatioThreshold;
     private final float defaultSpanSinceStartThreshold;
 
-    RotateGestureListener(float minimumScaleSpanWhenRotating, double densityMultiplier, float angularVelocityMultiplier,
-                          float minimumAngularVelocity, float defaultSpanSinceStartThreshold) {
+    RotateGestureListener(float minimumScaleSpanWhenRotating, float defaultSpanSinceStartThreshold) {
       this.minimumScaleSpanWhenRotating = minimumScaleSpanWhenRotating;
-      this.angularVelocityMultiplier = angularVelocityMultiplier;
-      this.minimumAngularVelocity = minimumAngularVelocity;
-      this.rotateVelocityRatioThreshold = ROTATE_VELOCITY_RATIO_THRESHOLD * densityMultiplier;
       this.defaultSpanSinceStartThreshold = defaultSpanSinceStartThreshold;
     }
 
@@ -739,6 +881,9 @@ final class MapGestureDetector {
       // With terrain, turn round the ground being looked at, not a sea-level point behind it.
       transform.anchorCenterOnTerrain();
 
+      turnSpeed.reset();
+      followGesturePivot(getRotateFocalPoint(detector), detector.getPointersCount());
+
       notifyOnRotateBeginListeners(detector);
 
       return true;
@@ -754,8 +899,9 @@ final class MapGestureDetector {
       double bearing = transform.getRawBearing() + rotationDegreesSinceLast;
 
       // Rotate the map
-      PointF focalPoint = getRotateFocalPoint(detector);
-      transform.setBearing(bearing, focalPoint.x, focalPoint.y);
+      turnSpeed.add(detector.getCurrentEvent().getEventTime(), rotationDegreesSinceLast);
+      transform.turnAroundGesturePivot(
+        bearing, followGesturePivot(getRotateFocalPoint(detector), detector.getPointersCount()));
 
       notifyOnRotateListeners(detector);
 
@@ -772,26 +918,14 @@ final class MapGestureDetector {
 
       notifyOnRotateEndListeners(detector);
 
-      angularVelocity = angularVelocity * angularVelocityMultiplier;
-      angularVelocity = MathUtils.clamp(angularVelocity, -MAXIMUM_ANGULAR_VELOCITY, MAXIMUM_ANGULAR_VELOCITY);
-
-      float velocityXY = Math.abs(velocityX) + Math.abs(velocityY);
-      float delta = Math.abs(detector.getDeltaSinceLast());
-      double ratio = delta / velocityXY;
-
-      if (!uiSettings.isRotateVelocityAnimationEnabled()
-        || Math.abs(angularVelocity) < minimumAngularVelocity
-        || (gesturesManager.getStandardScaleGestureDetector().isInProgress() && ratio < rotateVelocityRatioThreshold)) {
+      double speed = turnSpeed.perSecond(detector.getCurrentEvent().getEventTime());
+      if (!uiSettings.isRotateVelocityAnimationEnabled() || Math.abs(speed) < MINIMUM_TURN_GLIDE_SPEED) {
         // notifying listeners that camera is idle only if there is no follow-up animation
         dispatchCameraIdle();
         return;
       }
 
-      long animationTime = (long) ((Math.log((Math.abs(angularVelocity)) + 1 / Math.pow(Math.E, 2)) + 2)
-        * SCALE_VELOCITY_ANIMATION_DURATION_MULTIPLIER);
-
-      PointF focalPoint = getRotateFocalPoint(detector);
-      rotateAnimator = createRotateAnimator(angularVelocity, animationTime, focalPoint);
+      rotateAnimator = createGlide(true, speed, pivotPixel == null ? getRotateFocalPoint(detector) : pivotPixel);
       scheduleAnimator(rotateAnimator);
     }
 
@@ -805,44 +939,6 @@ final class MapGestureDetector {
         return detector.getFocalPoint();
       }
     }
-
-    private Animator createRotateAnimator(float angularVelocity, long animationTime,
-                                          @NonNull final PointF animationFocalPoint) {
-      ValueAnimator animator = ValueAnimator.ofFloat(angularVelocity, 0f);
-      animator.setDuration(animationTime);
-      animator.setInterpolator(new DecelerateInterpolator());
-      animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-        @Override
-        public void onAnimationUpdate(@NonNull ValueAnimator animation) {
-          transform.setBearing(
-            transform.getRawBearing() + (float) animation.getAnimatedValue(),
-            animationFocalPoint.x, animationFocalPoint.y,
-            0L
-          );
-        }
-      });
-
-      animator.addListener(new AnimatorListenerAdapter() {
-
-        @Override
-        public void onAnimationStart(Animator animation) {
-          transform.cancelTransitions();
-          cameraChangeDispatcher.onCameraMoveStarted(REASON_API_GESTURE);
-        }
-
-        @Override
-        public void onAnimationCancel(Animator animation) {
-          transform.cancelTransitions();
-        }
-
-        @Override
-        public void onAnimationEnd(Animator animation) {
-          dispatchCameraIdle();
-        }
-      });
-
-      return animator;
-    }
   }
 
   private final class ShoveGestureListener extends ShoveGestureDetector.SimpleOnShoveGestureListener {
@@ -855,6 +951,9 @@ final class MapGestureDetector {
       cancelTransitionsIfRequired();
       // With terrain, tilt round the ground being looked at, not a sea-level point behind it.
       transform.anchorCenterOnTerrain();
+
+      followGesturePivot(
+        constantFocalPoint != null ? constantFocalPoint : detector.getFocalPoint(), detector.getPointersCount());
 
       // disabling move gesture during shove
       gesturesManager.getMoveGestureDetector().setEnabled(false);
@@ -877,7 +976,11 @@ final class MapGestureDetector {
       pitch = MathUtils.clamp(pitch, transform.getMinPitch(), transform.getMaxPitch());
 
       // Tilt the map
-      transform.setTilt(pitch);
+      if (pivotPixel == null) {
+        transform.setTilt(pitch);
+      } else {
+        transform.pitchAroundGesturePivot(pitch, pivotPixel);
+      }
 
       notifyOnShoveListeners(detector);
 
@@ -922,10 +1025,11 @@ final class MapGestureDetector {
   }
 
   private Animator createScaleAnimator(double currentZoom, double zoomAddition,
-                                       @NonNull final PointF animationFocalPoint, long animationTime) {
+                                       @NonNull final PointF animationFocalPoint, long animationTime,
+                                       @NonNull Interpolator interpolator) {
     ValueAnimator animator = ValueAnimator.ofFloat((float) currentZoom, (float) (currentZoom + zoomAddition));
     animator.setDuration(animationTime);
-    animator.setInterpolator(new DecelerateInterpolator());
+    animator.setInterpolator(interpolator);
     animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
 
       @Override
@@ -986,7 +1090,8 @@ final class MapGestureDetector {
       currentZoom,
       zoomIn ? 1 : -1,
       zoomFocalPoint,
-      MapLibreConstants.ANIMATION_DURATION);
+      runImmediately ? MapLibreConstants.ANIMATION_DURATION : TAP_ZOOM_DURATION,
+      runImmediately ? new DecelerateInterpolator() : new PathInterpolator(0.25f, 0.46f, 0.45f, 0.94f));
     if (runImmediately) {
       scaleAnimator.start();
     } else {
