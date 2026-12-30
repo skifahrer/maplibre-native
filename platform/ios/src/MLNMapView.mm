@@ -2439,7 +2439,7 @@ public:
       _previousPinchScale = pinch.scale;
       if (pinch.numberOfTouches > 1 && pinch.scale > 0 && !isnan(pinch.velocity)) {
         _pinchSpeed = pinch.velocity / pinch.scale / M_LN2 * self.zoomRate;
-        _pinchMovedAt = CACurrentMediaTime();
+        _pinchMovedAt = [self gestureTime];
       }
     } else if ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera]) {
       self.mbglMap.jumpTo(mln::CameraOptions().withZoom(newZoom).withAnchor(
@@ -2590,7 +2590,7 @@ public:
                                                      newDegrees);
         if (rotate.numberOfTouches > 1 && !isnan(rotate.velocity)) {
           _rotateSpeed = -MLNDegreesFromRadians(rotate.velocity);
-          _rotateMovedAt = CACurrentMediaTime();
+          _rotateMovedAt = [self gestureTime];
         }
       } else if (_gesturePivotPicked) {
         turned = self.mbglMap.setBearingKeepingEye(newDegrees);
@@ -3042,7 +3042,7 @@ public:
   if (_isGliding) {
     return YES;
   }
-  const CFTimeInterval now = CACurrentMediaTime();
+  const CFTimeInterval now = [self gestureTime];
   const double zoomSpeed = now - _pinchMovedAt < MLNGlideFingersRest ? _pinchSpeed : 0;
   const double turnSpeed = now - _rotateMovedAt < MLNGlideFingersRest ? _rotateSpeed : 0;
   const BOOL zooms = fabs(zoomSpeed) > MLNGlideMinimumZoomSpeed;
@@ -3062,17 +3062,21 @@ public:
   return YES;
 }
 
+- (CFTimeInterval)gestureTime {
+  return _gestureClock ? _gestureClock() : CACurrentMediaTime();
+}
+
 - (void)stepGestureGlide {
   if (!_isGliding) {
     return;
   }
-  const double seconds = CACurrentMediaTime() - _glideStart;
+  const double seconds = [self gestureTime] - _glideStart;
   const mln::ScreenCoordinate pivot{_gesturePivotPoint.x, _gesturePivotPoint.y};
   MLNMapCamera *oldCamera = self.camera;
   BOOL moves = NO;
 
   [self followGesturePivotsGround];
-  if (_zoomGlide && seconds < _zoomGlide->duration()) {
+  if (_zoomGlide) {
     const double travelled = _zoomGlide->travelled(seconds);
     const double step = travelled - _glideTravelled;
     MLNMapCamera *toCamera = [self cameraByZoomingToZoomLevel:self.zoomLevel + step
@@ -3080,14 +3084,21 @@ public:
     moves = [self _shouldChangeFromCamera:oldCamera toCamera:toCamera] &&
             self.mbglMap.zoomAroundTerrainPoint(*_gesturePivot, pivot, exp2(step));
     _glideTravelled = travelled;
+    // dropped only once its last step is made, or late frames would stop the map short
+    if (_zoomGlide && seconds >= _zoomGlide->duration()) {
+      _zoomGlide.reset();
+    }
   }
-  if (_isGliding && _turnGlide && seconds < _turnGlide->duration()) {
+  if (_isGliding && _turnGlide) {
     const double bearing = _glideBearing + _turnGlide->travelled(seconds);
     MLNMapCamera *toCamera = [self cameraByRotatingToDirection:bearing
                                              aroundAnchorPoint:_gesturePivotPoint];
     moves = ([self _shouldChangeFromCamera:oldCamera toCamera:toCamera] &&
              self.mbglMap.turnAroundTerrainPoint(*_gesturePivot, pivot, bearing)) ||
             moves;
+    if (_turnGlide && seconds >= _turnGlide->duration()) {
+      _turnGlide.reset();
+    }
   }
   if (!_isGliding) {
     return;
