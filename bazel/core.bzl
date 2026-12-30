@@ -719,6 +719,7 @@ MLN_CORE_HEADERS = [
     "include/mln/map/bound_options.hpp",
     "include/mln/map/camera.hpp",
     "include/mln/map/change.hpp",
+    "include/mln/map/finger_speed.hpp",
     "include/mln/map/gesture_glide.hpp",
     "include/mln/map/map.hpp",
     "include/mln/map/map_observer.hpp",

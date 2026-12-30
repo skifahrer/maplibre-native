@@ -131,6 +131,7 @@ void Map::Impl::onUpdate() {
     // Ahead of the still-mode return below: a camera the app sets before the next still render
     // has to know that the terrain went (see settleCenterAwaitingSeaLevel).
     noteTerrainRemoval();
+    noteTerrainExaggeration();
 
     // Don't load/render anything in still mode until explicitly requested.
     if (mode != MapMode::Continuous && !stillImageRequest) {
@@ -728,6 +729,22 @@ void Map::Impl::noteTerrainRemoval() {
     hadTerrain = hasTerrain;
 }
 
+std::shared_ptr<const TerrainElevationIndex> Map::Impl::asHighAsTheStyle(
+    std::shared_ptr<const TerrainElevationIndex> index) const {
+    const auto* terrain = style->impl->getTerrain();
+    if (!index || !terrain || terrain->getExaggeration() == index->getExaggeration()) {
+        return index;
+    }
+    return std::make_shared<const TerrainElevationIndex>(
+        index->getTiles(), terrain->getExaggeration(), index->getPlane(), index->getMeshTiles());
+}
+
+void Map::Impl::noteTerrainExaggeration() {
+    if (auto grown = asHighAsTheStyle(terrainElevationIndex); grown != terrainElevationIndex) {
+        onTerrainElevationIndexChanged(std::move(grown));
+    }
+}
+
 void Map::Impl::settleCenterAwaitingSeaLevel() {
     // A return still waiting, for a transition or for a still render, would move the camera the
     // app is about to set instead of the one it replaces. The transition would give way to that
@@ -741,7 +758,8 @@ void Map::Impl::settleCenterAwaitingSeaLevel() {
 
 void Map::Impl::onTerrainElevationIndexChanged(std::shared_ptr<const TerrainElevationIndex> index) {
     const double lowestBefore = lowestDrawnGround();
-    terrainElevationIndex = std::move(index);
+    // One drawn before the last change would take the camera back for a frame
+    terrainElevationIndex = asHighAsTheStyle(std::move(index));
     // The far plane reaches down to the new lowest ground in the next frame
     if (lowestDrawnGround() != lowestBefore) {
         onUpdate();

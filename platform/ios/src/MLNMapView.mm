@@ -68,6 +68,7 @@
 #import "MLNCompactCalloutView.h"
 #import "MLNCompassButton_Private.h"
 #import "MLNFaux3DUserLocationAnnotationView.h"
+#import "MLNFingerSpeedGestures.h"
 #import "MLNLocationManager_Private.h"
 #import "MLNLoggingConfiguration_Private.h"
 #import "MLNMapAccessibilityElement.h"
@@ -896,10 +897,12 @@ public:
   if (isM1Simulator) {
     _pan = [[MBGLPanGesture alloc] initWithTarget:self action:@selector(handlePanGesture:)];
   } else {
-    _pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePanGesture:)];
+    _pan = [[MLNMeasuredPanGestureRecognizer alloc] initWithTarget:self
+                                                       action:@selector(handlePanGesture:)];
   }
 #else
-  _pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePanGesture:)];
+  _pan = [[MLNMeasuredPanGestureRecognizer alloc] initWithTarget:self
+                                                       action:@selector(handlePanGesture:)];
 #endif
   _pan.delegate = self;
   _pan.maximumNumberOfTouches = 1;
@@ -911,11 +914,11 @@ public:
   if (isM1Simulator) {
     _pinch = [[MBGLPinchGesture alloc] initWithTarget:self action:@selector(handlePinchGesture:)];
   } else {
-    _pinch = [[UIPinchGestureRecognizer alloc] initWithTarget:self
+    _pinch = [[MLNMeasuredPinchGestureRecognizer alloc] initWithTarget:self
                                                        action:@selector(handlePinchGesture:)];
   }
 #else
-  _pinch = [[UIPinchGestureRecognizer alloc] initWithTarget:self
+  _pinch = [[MLNMeasuredPinchGestureRecognizer alloc] initWithTarget:self
                                                      action:@selector(handlePinchGesture:)];
 #endif
   _pinch.delegate = self;
