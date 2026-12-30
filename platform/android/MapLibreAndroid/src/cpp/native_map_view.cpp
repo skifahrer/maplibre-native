@@ -1358,6 +1358,46 @@ jni::jint NativeMapView::getTerrainLoadMode(JNIEnv&) {
     return jni::jint(static_cast<int>(map->getTerrainLoadMode()));
 }
 
+void NativeMapView::setDrawDistance(JNIEnv&, jni::jdouble metres) {
+    map->setDrawDistance(metres);
+}
+
+jni::jdouble NativeMapView::getDrawDistance(JNIEnv&) {
+    return jni::jdouble(map->getDrawDistance());
+}
+
+namespace {
+// Android's ARGB is straight, the engine's colours are premultiplied
+mln::Color premultiplied(jni::jint argb) {
+    const auto bits = static_cast<uint32_t>(argb);
+    const float alpha = ((bits >> 24) & 0xFF) / 255.0f;
+    const auto channel = [&](int shift) {
+        return ((bits >> shift) & 0xFF) / 255.0f * alpha;
+    };
+    return {channel(16), channel(8), channel(0), alpha};
+}
+} // namespace
+
+void NativeMapView::setFog(JNIEnv&, jni::jint color, jni::jdouble start, jni::jdouble end) {
+    map->setFog(premultiplied(color), start, end);
+}
+
+jni::jdouble NativeMapView::getFogStart(JNIEnv&) {
+    return jni::jdouble(map->getFogStart());
+}
+
+jni::jdouble NativeMapView::getFogEnd(JNIEnv&) {
+    return jni::jdouble(map->getFogEnd());
+}
+
+void NativeMapView::setSkyColor(JNIEnv&, jni::jint color) {
+    map->setSkyColor(premultiplied(color));
+}
+
+void NativeMapView::setPastModelColor(JNIEnv&, jni::jint color) {
+    map->setPastModelColor(premultiplied(color));
+}
+
 void NativeMapView::anchorCenterOnTerrain(JNIEnv&) {
     map->anchorCenterOnTerrain();
 }
@@ -1777,6 +1817,13 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::getTileLodScale, "nativeGetTileLodScale"),
         METHOD(&NativeMapView::setTerrainLoadMode, "nativeSetTerrainLoadMode"),
         METHOD(&NativeMapView::getTerrainLoadMode, "nativeGetTerrainLoadMode"),
+        METHOD(&NativeMapView::setDrawDistance, "nativeSetDrawDistance"),
+        METHOD(&NativeMapView::getDrawDistance, "nativeGetDrawDistance"),
+        METHOD(&NativeMapView::setFog, "nativeSetFog"),
+        METHOD(&NativeMapView::getFogStart, "nativeGetFogStart"),
+        METHOD(&NativeMapView::getFogEnd, "nativeGetFogEnd"),
+        METHOD(&NativeMapView::setSkyColor, "nativeSetSkyColor"),
+        METHOD(&NativeMapView::setPastModelColor, "nativeSetPastModelColor"),
         METHOD(&NativeMapView::anchorCenterOnTerrain, "nativeAnchorCenterOnTerrain"),
         METHOD(&NativeMapView::holdGround, "nativeHoldGround"),
         METHOD(&NativeMapView::panHoldingGround, "nativePanHoldingGround"),

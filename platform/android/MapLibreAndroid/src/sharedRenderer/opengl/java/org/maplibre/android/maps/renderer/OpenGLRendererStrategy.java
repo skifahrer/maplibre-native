@@ -31,7 +31,7 @@ final class OpenGLRendererStrategy {
                                                           Runnable initCallback) {
     MapLibreGLSurfaceView surfaceView = new MapLibreGLSurfaceView(context);
     surfaceView.setZOrderMediaOverlay(renderSurfaceOnTop);
-    return new GLSurfaceViewMapRenderer(context, surfaceView, localFontFamily) {
+    return new GLSurfaceViewMapRenderer(context, surfaceView, localFontFamily, renderSurfaceOnTop) {
       @Override
       public void onSurfaceCreated(Surface surface) {
         initCallback.run();

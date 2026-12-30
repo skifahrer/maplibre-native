@@ -682,15 +682,16 @@ TEST(TerrainGestures, ATiltedFlingKeepsTheFingersSpeed) {
     }
 }
 
-// 340 bug: a flick stopped after a few points in 3D; it glides a quarter second's worth of its speed.
-TEST(TerrainGestures, FlingGlidesAQuarterSecondsWorth) {
+// 340 bug: a flick stopped after a few points in 3D; it glides 0.3 s' worth of its speed.
+// 352 It was 0.24 s, two thirds of what Google Earth does.
+TEST(TerrainGestures, FlingGlidesThreeTenthsOfASecondsWorth) {
     for (const double speed : {600.0, 1500.0}) {
         GestureTest flat(Relief::Flat, looking(0, 12.5));
         const double perPixel = flat.eyeHeight() / flat.frontend.getSize().height;
         const double onePixel = flat.flingHolding(flat.centre(), {0, 1}) / GestureGlide::settle(1).distance();
         EXPECT_GT(onePixel, perPixel / 2);
         GestureTest flung(Relief::Flat, looking(0, 12.5));
-        EXPECT_NEAR(flung.flingHolding(flung.centre(), {0, speed}) / onePixel / speed, 0.24, 0.01);
+        EXPECT_NEAR(flung.flingHolding(flung.centre(), {0, speed}) / onePixel / speed, 0.3, 0.01);
     }
 }
 

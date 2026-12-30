@@ -36,6 +36,7 @@ MLN_IOS_PRIVATE_HEADERS = [
     "src/MLNUserLocation_Private.h",
     "src/MLNCompactCalloutView.h",
     "src/MLNMapView+Impl.h",
+    "src/MLNFingerSpeedGestures.h",
     "src/MLNMapView+Metal.h",
     "src/MLNMapView+OpenGL.h",
 ]
@@ -58,6 +59,7 @@ MLN_IOS_PUBLIC_OBJC_SOURCE = [
 MLN_IOS_PUBLIC_OBJCPP_SOURCE = [
     "src/MLNAnnotationView.mm",
     "src/MLNCompassButton.mm",
+    "src/MLNFingerSpeedGestures.mm",
     "src/MLNFaux3DUserLocationAnnotationView.mm",
     "src/MLNMapAccessibilityElement.mm",
     "src/MLNMapProjection.mm",

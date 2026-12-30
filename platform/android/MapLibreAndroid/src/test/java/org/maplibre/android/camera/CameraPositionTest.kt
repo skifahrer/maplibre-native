@@ -23,6 +23,16 @@ class CameraPositionTest : BaseTest() {
         Assert.assertNotNull("cameraPosition should not be null", cameraPosition)
     }
 
+    // 350 an ordered camera was cut to 60 degrees however far its map may tilt
+    @Test
+    fun testTiltPastTheHorizon() {
+        fun tilt(asked: Double) = CameraPosition.Builder().tilt(asked).build().tilt
+        Assert.assertEquals(75.0, tilt(75.0), DELTA)
+        Assert.assertEquals(120.0, tilt(120.0), DELTA)
+        Assert.assertEquals(120.0, tilt(121.0), DELTA)
+        Assert.assertEquals(0.0, tilt(-1.0), DELTA)
+    }
+
     @Test
     fun testDefaultTypedArrayBuilder() {
         val typedArray: TypedArray? = null

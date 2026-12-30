@@ -305,6 +305,10 @@ public:
     /// The renderer's terrain heights, copied for this side (onTerrainElevationIndexChanged); null
     /// without terrain. Map's terrain projection reads it so it never waits on the renderer.
     std::shared_ptr<const TerrainElevationIndex> terrainElevationIndex;
+    /// 352: `index`, its heights multiplied as the style now asks for.
+    std::shared_ptr<const TerrainElevationIndex> asHighAsTheStyle(std::shared_ptr<const TerrainElevationIndex>) const;
+    /// 352: new relief and the camera riding on it go into one frame, not the camera a frame late.
+    void noteTerrainExaggeration();
     /// The lowest ground the terrain mesh draws, where it is below sea level, else 0: where the far
     /// plane reaches down to (TransformState::setLowestGround).
     double lowestDrawnGround() const;

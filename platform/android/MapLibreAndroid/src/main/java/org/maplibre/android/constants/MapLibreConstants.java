@@ -168,15 +168,15 @@ public class MapLibreConstants {
 
   /**
    * The highest pitch a map is allowed to be set to via
-   * {@code setMaxPitchPreference}, matching maplibre-gl-js's maximum
-   * settable pitch. The default maximum stays {@link #MAXIMUM_PITCH}.
+   * {@code setMaxPitchPreference}: 30 degrees above the horizon.
+   * The default maximum stays {@link #MAXIMUM_PITCH}.
    */
-  public static final float MAXIMUM_PITCH_LIMIT = 85.0f;
+  public static final float MAXIMUM_PITCH_LIMIT = 120.0f;
 
   /**
-   * The currently supported maximum tilt value.
+   * The highest tilt a camera can ask for; the map gives it no more than its own maximum pitch.
    */
-  public static final double MAXIMUM_TILT = 60;
+  public static final double MAXIMUM_TILT = MAXIMUM_PITCH_LIMIT;
 
   /**
    * The currently supported minimum tilt value.

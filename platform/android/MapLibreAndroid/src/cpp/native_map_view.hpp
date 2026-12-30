@@ -348,6 +348,20 @@ public:
 
     jni::jint getTerrainLoadMode(JNIEnv&);
 
+    void setDrawDistance(JNIEnv&, jni::jdouble);
+
+    jni::jdouble getDrawDistance(JNIEnv&);
+
+    void setFog(JNIEnv&, jni::jint, jni::jdouble, jni::jdouble);
+
+    jni::jdouble getFogStart(JNIEnv&);
+
+    jni::jdouble getFogEnd(JNIEnv&);
+
+    void setSkyColor(JNIEnv&, jni::jint);
+
+    void setPastModelColor(JNIEnv&, jni::jint);
+
     void anchorCenterOnTerrain(JNIEnv&);
 
     void holdGround(JNIEnv&, jni::jdouble, jni::jdouble);
