@@ -37,6 +37,17 @@ TEST(GestureGlide, TheEasingFollowsTheCurve) {
     }
 }
 
+// 352 bug: a flick went two thirds as far as Google Earth's, 140 px at 600 px/s and 400 at 1500
+TEST(GestureGlide, AFlickGoesAsFarAsGoogleEarths) {
+    // the first frames after the lift are not in what was measured
+    const auto measured = [](double speed) {
+        const auto pan = GestureGlide::pan(speed);
+        return pan.distance() - pan.travelled(0.03);
+    };
+    EXPECT_NEAR(measured(600), 145, 25);
+    EXPECT_NEAR(measured(1500), 380, 40);
+}
+
 // 343 bug: after a slow drag the map stopped dead as the finger lifted
 TEST(GestureGlide, ASlowDragSettlesInATenthOfASecond) {
     const auto settle = GestureGlide::afterPan(90);
