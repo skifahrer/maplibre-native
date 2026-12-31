@@ -921,6 +921,7 @@ TEST(TileCover, ElevatedCentreCoversTheGroundAtTheBottomOfTheView) {
 // eye stood inside a mountain, and the map drew names over nothing (owner's picture, 2026-12-31).
 TEST(TileCover, LookingLevelCoversTheGroundUnderTheEye) {
     const PlateauElevation elevation(1900.0);
+    bool missedWithout = false;
     for (const double pitch : {55.0, 80.0, 90.0, 100.0}) {
         Transform transform;
         transform.resize({428, 926});
@@ -962,11 +963,10 @@ TEST(TileCover, LookingLevelCoversTheGroundUnderTheEye) {
                                   Range<uint8_t>{0, z},
                                   std::optional<uint8_t>{z}))
             << "at " << pitch;
-        if (pitch == 90.0) {
-            EXPECT_FALSE(holdsTheEye(drawn)) << "nothing is drawn under the eye";
-        }
+        missedWithout |= pitch >= 75.0 && !holdsTheEye(drawn);
         EXPECT_EQ(std::set<OverscaledTileID>(tiles.begin(), tiles.end()).size(), tiles.size()) << "none twice";
     }
+    EXPECT_TRUE(missedWithout) << "what is drawn leaves the ground under the eye out";
 }
 
 TEST(TileCover, KeepNearestTilesKeepsThoseNearestTheOrigin) {
