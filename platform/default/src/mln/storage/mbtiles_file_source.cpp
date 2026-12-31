@@ -271,10 +271,9 @@ private:
             fn();
         } catch (const mapbox::sqlite::Exception &e) {
             respondWithError(req, e);
-        } catch (const std::invalid_argument &e) {
-            respondWithError(req, e);
-        } catch (const std::out_of_range &e) {
-            respondWithError(req, e);
+        } catch (...) {
+            // Built without RTTI, Apple's standard library throws what no type here matches.
+            respondWithError(req, std::runtime_error("The MBTiles metadata cannot be read"));
         }
     }
 
