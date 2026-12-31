@@ -55,7 +55,8 @@ double TileZoomFunction::operator()(double requestedCenterZoom,
                                     double distanceToTile2D,
                                     double distanceToTileZ,
                                     double distanceToCenter3D) const {
-    const double thisTilePitch = std::atan(distanceToTile2D / distanceToTileZ);
+    // 358 atan2: looking level the eye is as high as the centre, and under it the quotient is 0 / 0
+    const double thisTilePitch = std::atan2(distanceToTile2D, distanceToTileZ);
     const double distanceToTile3D = std::hypot(distanceToTile2D, distanceToTileZ);
     double desired = requestedCenterZoom;
     desired += std::log2(distanceToCenter3D / distanceToTile3D /

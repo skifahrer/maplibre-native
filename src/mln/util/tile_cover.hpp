@@ -90,6 +90,9 @@ struct TileCoverParameters {
     /// Optional; when null the cover is computed against the flat ground plane, as
     /// it was before terrain support.
     const TileElevationProvider* elevationProvider = nullptr;
+    /// With `elevationProvider`, a view tipped nearly level also covers the tile under the eye, as the
+    /// height there keeps the camera out of a mountain. For the DEM alone: nothing is drawn there.
+    bool groundUnderTheEye = false;
     /// Normalized web-mercator point the default (non-adaptive) level of detail measures its
     /// distance from, in place of the map centre: tiles within `tileLodMinRadius` of it get the
     /// finest zoom, and the zoom drops with distance from it. Unset (the default) measures from
@@ -175,6 +178,7 @@ private:
                            std::array<double, 2>,
                            bool,
                            const TileElevationProvider*,
+                           bool,
                            std::optional<std::array<double, 2>>,
                            std::optional<std::array<double, 3>>,
                            std::optional<double>>;

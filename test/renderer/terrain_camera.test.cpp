@@ -1302,6 +1302,38 @@ TEST(TerrainCamera, ReliefGrowingUnderAGestureLiftsTheCentreWithItsGround) {
     map.setGestureInProgress(false);
 }
 
+// 358 NakedEarth's 3D button: the ground rose under the running lean while the center kept the
+// height it left, so the map dived into the slope and jumped back out as the lean ended.
+TEST(TerrainCamera, ReliefGrowingUnderALeanLiftsTheCentreWithItsGround) {
+    TerrainTransitionTest test;
+    ASSERT_TRUE(test.settleOnPlateau());
+    const auto frames = [&] {
+        for (int i = 0; i < 6; ++i) {
+            test.renderFrame();
+        }
+    };
+    const auto grow = [&](float exaggeration) {
+        test.map.getStyle().getTerrain()->setExaggeration(exaggeration);
+        test.renderFrame();
+    };
+    grow(0.0f);
+    test.map.jumpTo(CameraOptions().withPitch(0.0));
+    frames();
+    ASSERT_NEAR(test.altitude(), 0.0, 1.0) << "flat relief, the centre at sea level";
+
+    // Far longer than the test looks, so that every height below is met while the lean runs
+    test.map.easeTo(CameraOptions().withPitch(55.0), AnimationOptions(Seconds(600)));
+    test.renderFrame();
+    for (const float exaggeration : {0.0625f, 0.25f, 0.5f, 1.0f, 0.5f, 0.0625f}) {
+        grow(exaggeration);
+        EXPECT_NEAR(test.altitude(), plateauMeters * exaggeration, 5.0)
+            << "the leaning centre rides its ground at " << exaggeration;
+        frames();
+        EXPECT_NEAR(test.altitude(), plateauMeters * exaggeration, 5.0) << "and stays on it at " << exaggeration;
+    }
+    test.map.cancelTransitions();
+}
+
 // A gesture that ends over a slope: the end anchors the center at the height of the ground under
 // the old center, which puts it on ground that is higher or lower than that. Correcting the
 // center's height in place then moves the camera by the difference, the jump the hold was meant

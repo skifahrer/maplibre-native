@@ -178,6 +178,9 @@ public:
     /// 148: relief that grows or shrinks under a gesture takes the held centre with its ground, or
     /// a tilt turns round a point the ground has left. False while no DEM covers the centre.
     bool keepHeldCenterOnItsGround(double before, double after);
+    /// 358: the same under an animation, which else eased on from the height it left and met the
+    /// risen ground with its eye. False while no DEM covers the centre.
+    bool keepEasedCenterOnItsGround(double before, double after);
     /// How many more ground reports after an anchor may move the center along the line of sight
     /// instead of moving the camera. The anchor takes the height of the ground under the old
     /// center, so on a slope the center lands on a plane above or below the ground it then looks
