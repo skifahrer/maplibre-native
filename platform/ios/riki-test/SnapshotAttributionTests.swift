@@ -8,15 +8,15 @@ final class SnapshotAttributionTests: XCTestCase {
     private static var parses = 0
     private static var original: IMP?
 
-    // 129 Riki Maps build 1125 hung 0.55 s parsing attribution HTML for a snapshot that drew none
+    /// 129 Riki Maps build 1125 hung 0.55 s parsing attribution HTML for a snapshot that drew none
     func testASnapshotWithoutAttributionParsesNone() throws {
         Self.parses = 0
         _ = try snapshot(showingAttribution: false)
         XCTAssertEqual(Self.parses, 0)
     }
 
-    // 129 one that draws it still parses each source's attribution
-    // 356 the web engine behind the parser stood still for 60 s, so the count stands in for it
+    /// 129 one that draws it still parses each source's attribution
+    /// 356 the web engine behind the parser stood still for 60 s, so the count stands in for it
     func testASnapshotWithAttributionParsesIt() throws {
         Self.parses = 0
         _ = try snapshot(showingAttribution: true)
@@ -41,10 +41,13 @@ final class SnapshotAttributionTests: XCTestCase {
 
     override func tearDown() {
         if let original = Self.original, let info = NSClassFromString("MLNAttributionInfo"),
-           let method = class_getClassMethod(info, Self.selector) {
+           let method = class_getClassMethod(info, Self.selector)
+        {
             method_setImplementation(method, original)
         }
-        if let folder { try? FileManager.default.removeItem(at: folder) }
+        if let folder {
+            try? FileManager.default.removeItem(at: folder)
+        }
         super.tearDown()
     }
 
