@@ -711,7 +711,7 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
         // 358 and the one under the eye once it looks nearly level: tipped down to the ground's own
         // height it stood inside a mountain, whose height was never known to lift it out of.
         const auto eye = transform.getFreeCameraOptions().getLocation();
-        if (eye && transform.getPitch() >= kEyeGroundPitch) {
+        if (eye && state.groundUnderTheEye && transform.getPitch() >= kEyeGroundPitch) {
             standing.push_back(eye->location);
         }
     }
@@ -845,6 +845,7 @@ std::vector<OverscaledTileID> TileCoverCache::cover(const TileCoverParameters& s
                   state.tileLimitOrigin,
                   state.coarserPastTheLimit,
                   state.elevationProvider,
+                  state.groundUnderTheEye,
                   state.tileLodOrigin,
                   state.heldEye,
                   state.requestedCenterZoom};

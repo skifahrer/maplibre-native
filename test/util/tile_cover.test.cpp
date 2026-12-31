@@ -943,12 +943,27 @@ TEST(TileCover, LookingLevelCoversTheGroundUnderTheEye) {
                 return std::floor(under.x / span) == id.canonical.x && std::floor(under.y / span) == id.canonical.y;
             });
         };
-        const auto tiles = util::tileCover({.transformState = state, .elevationProvider = &elevation},
-                                           z,
-                                           Range<uint8_t>{0, z},
-                                           std::optional<uint8_t>{z});
+        // one frame's cache, so what is drawn never takes the heights' cover
+        util::TileCoverCache frame;
+        const auto cover = [&](bool heights) {
+            return frame.cover({.transformState = state, .elevationProvider = &elevation, .groundUnderTheEye = heights},
+                               z,
+                               Range<uint8_t>{0, z},
+                               std::optional<uint8_t>{z});
+        };
+        const auto tiles = cover(true);
         if (pitch >= 75.0) {
             EXPECT_TRUE(holdsTheEye(tiles)) << "at " << pitch;
+        }
+        const auto drawn = cover(false);
+        EXPECT_EQ(drawn,
+                  util::tileCover({.transformState = state, .elevationProvider = &elevation},
+                                  z,
+                                  Range<uint8_t>{0, z},
+                                  std::optional<uint8_t>{z}))
+            << "at " << pitch;
+        if (pitch == 90.0) {
+            EXPECT_FALSE(holdsTheEye(drawn)) << "nothing is drawn under the eye";
         }
         EXPECT_EQ(std::set<OverscaledTileID>(tiles.begin(), tiles.end()).size(), tiles.size()) << "none twice";
     }
