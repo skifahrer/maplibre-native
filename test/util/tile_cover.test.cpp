@@ -969,6 +969,58 @@ TEST(TileCover, LookingLevelCoversTheGroundUnderTheEye) {
     EXPECT_TRUE(missedWithout) << "what is drawn leaves the ground under the eye out";
 }
 
+// 358 At exactly 90 degrees one tile of the whole world stood for the mountains: only their names
+// were left over the sky.
+TEST(TileCover, LookingLevelCoversTheGroundAheadInDetail) {
+    const PlateauElevation elevation(1900.0);
+    for (const double pitch : {84.0, 88.0, 89.0, 89.89, 89.95, 90.0, 90.05, 91.0, 95.0}) {
+        for (const size_t limit : {size_t{0}, size_t{400}}) {
+            Transform transform;
+            transform.resize({428, 926});
+            transform.setMaxPitch(120.0);
+            // the eye a kilometre over the plateau
+            transform.jumpTo(CameraOptions()
+                                 .withCenter(LatLng{49.20964, 19.73356})
+                                 .withZoom(13.5)
+                                 .withBearing(38.0)
+                                 .withPitch(pitch)
+                                 .withCenterAltitude(1900.0));
+            const TransformState start = transform.getState();
+            const double eyeAltitude = start.getFreeCameraOptions().getLocation()->altitude;
+            transform.jumpTo(
+                CameraOptions().withCenterAltitude(start.getCenterAltitude() + 1900.0 + 1000.0 - eyeAltitude));
+            const TransformState& state = transform.getState();
+            const auto eye = state.getFreeCameraOptions().getLocation();
+            ASSERT_TRUE(eye);
+            ASSERT_NEAR(eye->altitude, 2900.0, 5.0);
+
+            constexpr uint8_t z = 13;
+            util::TileCoverParameters params{.transformState = state,
+                                             .tileLodMode = TileLodMode::Adaptive,
+                                             .detailFromTheEye = true,
+                                             .elevationProvider = &elevation};
+            params.tileLimit = limit;
+            const auto origin = Projection::project(eye->location, 0);
+            params.tileLimitOrigin = {{origin.x, origin.y}};
+            params.coarserPastTheLimit = true;
+            const auto tiles = util::tileCover(params, z, Range<uint8_t>{0, z}, std::optional<uint8_t>{z});
+
+            // the ground 5 km ahead, which every one of these views shows
+            const double metres = 5000.0 / (util::EARTH_RADIUS_M * util::deg2rad(1.0));
+            const LatLng ahead(eye->location.latitude() + metres * std::cos(util::deg2rad(38.0)),
+                               eye->location.longitude() + metres * std::sin(util::deg2rad(38.0)) /
+                                                               std::cos(util::deg2rad(eye->location.latitude())));
+            const auto at = TileCoordinate::fromLatLng(z, ahead).p;
+            const auto found = std::ranges::find_if(tiles, [&](const OverscaledTileID& id) {
+                const double span = std::exp2(z - id.canonical.z);
+                return std::floor(at.x / span) == id.canonical.x && std::floor(at.y / span) == id.canonical.y;
+            });
+            ASSERT_NE(found, tiles.end()) << "at " << pitch << " limit " << limit;
+            EXPECT_GE(found->canonical.z, 11) << "at " << pitch << " limit " << limit;
+        }
+    }
+}
+
 TEST(TileCover, KeepNearestTilesKeepsThoseNearestTheOrigin) {
     // z3 row 4: columns 0..7 run west to east; the origin sits on column 2.
     std::vector<OverscaledTileID> tiles;
