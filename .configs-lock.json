@@ -1,19 +1,22 @@
 {
-  "configs": "e4b3b2f82a3d8697c905017bf360b190f407daa0",
+  "configs": "d2cb8cc62e9e9f674125188cbe403d907ff60b7a",
   "files": {
     ".claude/skills/cloud-session/SKILL.md": "43c8546f16e8e919c987c60e007aceb2706dfd3ddec97060a769b307907c7c1d",
-    "CLAUDE.md": "72225b7db71b4d6ff7ab6f8d3048a39a5a0c8ea35e72027237c07aee0698804b",
-    "tools/ready/WORKFLOW.md": "207b7cfab680fc1e22e4d611e2e35c8cf1a22e1a033a2e8dcf178a1364382875",
-    "tools/ready/branch.py": "02953fb54c7fbdd6ed861f7563e84fd2d37cd644d8eb7f71047bfffe6ee87aba",
+    "CLAUDE.md": "dd10c99c56cd0ba5cb0878aaeee46833fa277c0673b8cf81b4ebff6edeca214a",
+    "tools/ready/WORKFLOW.md": "4639f98e5f31162d8b77d032f0597e054bc7982c5c37a5a336679d646bb25228",
+    "tools/ready/belongs.py": "9f93a7e07b06cd9b2508170dc2ead277f62af915f6b3bfb8526e5ecc456c10fe",
+    "tools/ready/branch.py": "a5f826052c7c94831638f26096370d8a2ccbbba44104bf01cac197d0e1ad9caa",
     "tools/ready/build.py": "b08b5808677744e3ab1a1cebf431f77adf66bdc798f88f627962d8d43ba08762",
-    "tools/ready/core.py": "9cbc7dbe5e9bcfce1ff362c1fa580b141517c006cd6f1e0967374ddaa754d98a",
+    "tools/ready/core.py": "5cd6c189cfb4c0a65e94de51f4921da51af2b333d81abbecf7d71405400bc8a1",
     "tools/ready/lint.py": "457a4698b8fa2ac08204ce30edf3ba5ba1b7b852d3baa4731decadad7074823b",
     "tools/ready/others.py": "f2990749ac24e915e2517811890125282ba5aa3c0bcc1ba274269ac7877857c0",
     "tools/ready/pipeline.py": "7d3077882bc21ebbdd2d76648380cd0466bdead581b16e1cba48ed4eeefbd710",
-    "tools/ready/ready.py": "f89362d651c5446fdf0727a91e06550e027e6de978befb7552203aff2030400e",
+    "tools/ready/ready.py": "df551b9bf5944badd9f25d1b31679855e9d45096d79877e8ce0a0755eb238954",
+    "tools/ready/repository.py": "d1140d8246027418b59c14519f6107829af29011e351d4e380659944cfe157cb",
     "tools/ready/runs.py": "6bf3b13b7f22e8ce34542b10c02db53f3d7dd76418bf9c70d9f1719a5e629b05",
     "tools/ready/states.py": "950dd20b69ff67f323ac1d18e61987ff3b21e1fb5f0bbec5094b727e79378e26",
-    "tools/ready/test/test_ready.py": "521711c6e4f8fd33dc57aa66a778a5af737361e1e5f6c3f0c80093f8a18af183",
-    "tools/ready/unit.py": "e44843ec50adf98ae71e816aeaf7dfb23ee88309a7f2989361f18806052ec90c"
+    "tools/ready/test/test_ready.py": "cb0af84b17730195d1a7bb2728bbfd9ca70e7604138db6f149003db2655c5fdf",
+    "tools/ready/unit.py": "e44843ec50adf98ae71e816aeaf7dfb23ee88309a7f2989361f18806052ec90c",
+    "tools/ready/versions.py": "c7851508afa01e214c43a274479654d538871c7779d32832afb52932348b4af8"
   }
 }

@@ -45,6 +45,13 @@ booking. Each repo's own rules follow.
   (`chore/sync-configs`) brings the change and merges itself once its ready passes.
   The sync workflow does not run (no Actions, above): once the configs PR is merged, run it by
   hand for the repos you reach, `tools/sync.py <repo> --apply --ready` in configs.
+- Riki Maps and NakedEarth Maps, iPhone and Android, are kept alike: a fault fixed in one is looked
+  for in the others, the second PR booked at once and named in the first, or the first says why the
+  other app can't have it; it is fixed once all are merged. They run one MapLibre release, one
+  `app-core` and the same map settings: whoever moves one in one app moves it in the others.
+- **app-core first**: a fix or new work goes into `app-core` whenever it can live there: any rule,
+  format, parse, calculation or decision Foundation can do; the apps call it. In NakedEarth's repos
+  ready fails code that belongs there (`WORKFLOW.md`).
 - Watch the open PRs (`ready.py --others`): on starting, before ready, when blocked, half-hourly.
 - A plan's steps are `<ABC>-<NNN><C|M>`, its code unique across the thirteen repos (`WORKFLOW.md`).
 
