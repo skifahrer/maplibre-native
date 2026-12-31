@@ -17,7 +17,7 @@ public:
           shortFade(shortFade_) {}
 
     /// In pixels a second; the constants are what Google Earth's glides measured on an iPhone 13.
-    static constexpr GestureGlide pan(double speed) { return {speed, 0.65, 0.34, 0.06}; }
+    static constexpr GestureGlide pan(double speed) { return {speed, 0.85, 0.34, 0.06}; }
     /// The soft stop of a drag too slow to be a flick, over in a tenth of a second.
     static constexpr GestureGlide settle(double speed) { return {speed, 1.0, 0.04, 0.06}; }
     /// What a pan does as the finger lifts at `speed`.
@@ -44,7 +44,7 @@ public:
     constexpr double duration() const { return 5 * longFade; }
 
     /// The pan's curve as an easing of its whole way over its whole time, within a hundredth.
-    static constexpr util::UnitBezier panEasing() { return {0.13, 0.95, 0.52, 1}; }
+    static constexpr util::UnitBezier panEasing() { return {0.15, 0.86, 0.42, 1}; }
     static constexpr util::UnitBezier settleEasing() { return {0.16, 0.78, 0.34, 1}; }
     static constexpr util::UnitBezier afterPanEasing(double speed) {
         return speed < flickSpeed ? settleEasing() : panEasing();

@@ -2,6 +2,10 @@ in vec2 v_uv;
 in float v_elevation;
 in float v_none;
 in vec4 v_wall;
+in highp float v_depth;
+in highp vec2 v_fog_range;
+in vec4 v_fog_color;
+in vec4 v_past_model_color;
 
 uniform sampler2D u_map;
 
@@ -16,6 +20,15 @@ void main() {
     fragColor = texture(u_map, vec2(v_uv.x, 1.0 - v_uv.y));
     if (wall) {
         fragColor = vec4(v_wall.rgb / max(v_wall.a, 0.001), 1.0);
+    } else if (v_wall.a >= 1.0) {
+        // 334: over an opaque background the map's alpha only marks what to cover without height
+        fragColor = vec4(v_none >= 0.999 ? mix(v_wall.rgb, fragColor.rgb, fragColor.a) : fragColor.rgb, 1.0);
+    }
+    if (v_past_model_color.a > 0.0 && v_none > 0.001) {
+        fragColor = vec4(v_past_model_color.rgb / v_past_model_color.a, 1.0);
+    } else if (v_fog_color.a > 0.0) {
+        float haze = smoothstep(v_fog_range.x, max(v_fog_range.y, v_fog_range.x + 1.0), v_depth);
+        fragColor = mix(fragColor, vec4(v_fog_color.rgb / v_fog_color.a, 1.0), haze * v_fog_color.a);
     }
 
 #if defined(OVERDRAW_INSPECTOR)

@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.PointF;
 import android.graphics.RectF;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.IntRange;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -306,6 +307,20 @@ interface NativeMap {
   void setDebugAboveGroundLog(boolean enabled);
 
   int getTerrainLoadMode();
+
+  void setDrawDistance(double meters);
+
+  double getDrawDistance();
+
+  void setFog(@ColorInt int color, double startMeters, double endMeters);
+
+  double getFogStart();
+
+  double getFogEnd();
+
+  void setSkyColor(@ColorInt int color);
+
+  void setPastModelColor(@ColorInt int color);
 
   void anchorCenterOnTerrain();
 

@@ -8,6 +8,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.IntRange;
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
@@ -88,7 +89,8 @@ final class NativeMapView implements NativeMap {
   // Listener invoked to return a bitmap of the map
   private MapLibreMap.SnapshotReadyCallback snapshotReadyCallback;
 
-  static {
+  // JNI registration initializes this class; load during construction to avoid a lock cycle.
+  {
     LibraryLoader.load();
   }
 
@@ -907,6 +909,62 @@ final class NativeMapView implements NativeMap {
       return;
     }
     nativeSetTerrainLoadMode(mode);
+  }
+
+  @Override
+  public void setDrawDistance(double meters) {
+    if (checkState("setDrawDistance")) {
+      return;
+    }
+    nativeSetDrawDistance(meters);
+  }
+
+  @Override
+  public double getDrawDistance() {
+    if (checkState("getDrawDistance")) {
+      return 0;
+    }
+    return nativeGetDrawDistance();
+  }
+
+  @Override
+  public void setFog(@ColorInt int color, double startMeters, double endMeters) {
+    if (checkState("setFog")) {
+      return;
+    }
+    nativeSetFog(color, startMeters, endMeters);
+  }
+
+  @Override
+  public double getFogStart() {
+    if (checkState("getFogStart")) {
+      return 0;
+    }
+    return nativeGetFogStart();
+  }
+
+  @Override
+  public double getFogEnd() {
+    if (checkState("getFogEnd")) {
+      return 0;
+    }
+    return nativeGetFogEnd();
+  }
+
+  @Override
+  public void setSkyColor(@ColorInt int color) {
+    if (checkState("setSkyColor")) {
+      return;
+    }
+    nativeSetSkyColor(color);
+  }
+
+  @Override
+  public void setPastModelColor(@ColorInt int color) {
+    if (checkState("setPastModelColor")) {
+      return;
+    }
+    nativeSetPastModelColor(color);
   }
 
   @Override
@@ -2170,6 +2228,27 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native int nativeGetTerrainLoadMode();
+
+  @Keep
+  private native void nativeSetDrawDistance(double meters);
+
+  @Keep
+  private native double nativeGetDrawDistance();
+
+  @Keep
+  private native void nativeSetFog(int color, double startMeters, double endMeters);
+
+  @Keep
+  private native double nativeGetFogStart();
+
+  @Keep
+  private native double nativeGetFogEnd();
+
+  @Keep
+  private native void nativeSetSkyColor(int color);
+
+  @Keep
+  private native void nativeSetPastModelColor(int color);
 
   @Keep
   private native void nativeAnchorCenterOnTerrain();

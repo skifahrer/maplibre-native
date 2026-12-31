@@ -68,6 +68,7 @@
 #import "MLNCompactCalloutView.h"
 #import "MLNCompassButton_Private.h"
 #import "MLNFaux3DUserLocationAnnotationView.h"
+#import "MLNFingerSpeedGestures.h"
 #import "MLNLocationManager_Private.h"
 #import "MLNLoggingConfiguration_Private.h"
 #import "MLNMapAccessibilityElement.h"
@@ -556,6 +557,7 @@ public:
 
   BOOL _createdFromIB;
   BOOL _fastPFOREnabled;
+  BOOL _featureInfoEnabled;
 }
 
 // MARK: - Setup & Teardown -
@@ -563,6 +565,7 @@ public:
 - (void)initDefaults {
   _createdFromIB = NO;
   _fastPFOREnabled = NO;
+  _featureInfoEnabled = NO;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -648,6 +651,10 @@ public:
   [super awakeFromNib];
   MLNMapOptions *options = [[MLNMapOptions alloc] init];
   options.fastPFOREnabled = _fastPFOREnabled;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  options.featureInfoEnabled = _featureInfoEnabled;
+#pragma clang diagnostic pop
   [self commonInitWithOptions:options];
   self.styleURL = nil;
 
@@ -817,6 +824,14 @@ public:
   _mbglMap = std::make_unique<mln::Map>(*_rendererFrontend, *_mbglView, mapOptions, resourceOptions,
                                         clientOptions, actionJournalOptions);
 
+  // The deprecated featureInfoEnabled option sets the initial value of captureRenderedFeatureInfo.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  if (mlnMapoptions.featureInfoEnabled) {
+    _mbglMap->setCaptureRenderedFeatureInfo(true);
+  }
+#pragma clang diagnostic pop
+
   // start paused if launch into the background
   if (background) {
     self.dormant = YES;
@@ -896,10 +911,12 @@ public:
   if (isM1Simulator) {
     _pan = [[MBGLPanGesture alloc] initWithTarget:self action:@selector(handlePanGesture:)];
   } else {
-    _pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePanGesture:)];
+    _pan = [[MLNMeasuredPanGestureRecognizer alloc] initWithTarget:self
+                                                            action:@selector(handlePanGesture:)];
   }
 #else
-  _pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePanGesture:)];
+  _pan = [[MLNMeasuredPanGestureRecognizer alloc] initWithTarget:self
+                                                          action:@selector(handlePanGesture:)];
 #endif
   _pan.delegate = self;
   _pan.maximumNumberOfTouches = 1;
@@ -911,12 +928,14 @@ public:
   if (isM1Simulator) {
     _pinch = [[MBGLPinchGesture alloc] initWithTarget:self action:@selector(handlePinchGesture:)];
   } else {
-    _pinch = [[UIPinchGestureRecognizer alloc] initWithTarget:self
-                                                       action:@selector(handlePinchGesture:)];
+    _pinch =
+        [[MLNMeasuredPinchGestureRecognizer alloc] initWithTarget:self
+                                                           action:@selector(handlePinchGesture:)];
   }
 #else
-  _pinch = [[UIPinchGestureRecognizer alloc] initWithTarget:self
-                                                     action:@selector(handlePinchGesture:)];
+  _pinch =
+      [[MLNMeasuredPinchGestureRecognizer alloc] initWithTarget:self
+                                                         action:@selector(handlePinchGesture:)];
 #endif
   _pinch.delegate = self;
   [self addGestureRecognizer:_pinch];
@@ -3976,7 +3995,7 @@ static void *windowScreenContext = &windowScreenContext;
   }
   return !!self.userLocationAnnotationView + self.accessibilityAnnotationCount +
          self.visiblePlaceFeatures.count + self.visibleRoadFeatures.count +
-         2 /* compass, attributionButton */;
+         !self.compassView.hidden + !self.attributionButton.hidden;
 }
 
 - (NSInteger)accessibilityAnnotationCount {
@@ -3999,13 +4018,13 @@ static void *windowScreenContext = &windowScreenContext;
 
   // Compass
   NSInteger compassIndex = 0;
-  if (index == compassIndex) {
+  if (!self.compassView.hidden && index == compassIndex) {
     return self.compassView;
   }
 
   // User location annotation
   NSRange userLocationAnnotationRange =
-      NSMakeRange(compassIndex + 1, !!self.userLocationAnnotationView);
+      NSMakeRange(compassIndex + !self.compassView.hidden, !!self.userLocationAnnotationView);
   if (NSLocationInRange(index, userLocationAnnotationRange)) {
     return self.userLocationAnnotationView;
   }
@@ -4081,7 +4100,7 @@ static void *windowScreenContext = &windowScreenContext;
 
   // Attribution button
   NSInteger attributionButtonIndex = NSMaxRange(visibleRoadFeatureRange);
-  if (index == attributionButtonIndex) {
+  if (!self.attributionButton.hidden && index == attributionButtonIndex) {
     return self.attributionButton;
   }
 
@@ -4257,13 +4276,13 @@ static void *windowScreenContext = &windowScreenContext;
 
   // Compass
   NSUInteger compassIndex = 0;
-  if (element == self.compassView) {
+  if (!self.compassView.hidden && element == self.compassView) {
     return compassIndex;
   }
 
   // User location annotation
   NSRange userLocationAnnotationRange =
-      NSMakeRange(compassIndex + 1, !!self.userLocationAnnotationView);
+      NSMakeRange(compassIndex + !self.compassView.hidden, !!self.userLocationAnnotationView);
   if (element == self.userLocationAnnotationView) {
     return userLocationAnnotationRange.location;
   }
@@ -4370,7 +4389,7 @@ static void *windowScreenContext = &windowScreenContext;
 
   // Attribution button
   NSUInteger attributionButtonIndex = NSMaxRange(visibleRoadFeatureRange);
-  if (element == self.attributionButton) {
+  if (!self.attributionButton.hidden && element == self.attributionButton) {
     return attributionButtonIndex;
   }
 
@@ -5067,7 +5086,7 @@ static void *windowScreenContext = &windowScreenContext;
   }
 
   if ([self.camera isEqualToMapCamera:camera] &&
-      UIEdgeInsetsEqualToEdgeInsets(_contentInset, edgePadding)) {
+      UIEdgeInsetsEqualToEdgeInsets(self.cameraEdgeInsets, edgePadding)) {
     if (pendingCompletion) {
       [self animateWithDelay:duration animations:pendingCompletion];
     }
@@ -5676,21 +5695,17 @@ static void *windowScreenContext = &windowScreenContext;
     (NSArray<MLNAnnotationView *> *)annotationViews {
   if (annotationViews.count == 0) return;
 
-  MLNAnnotationContainerView *newAnnotationContainerView;
-  if (self.annotationContainerView) {
-    // reload any previously added views
-    newAnnotationContainerView = [MLNAnnotationContainerView
-        annotationContainerViewWithAnnotationContainerView:self.annotationContainerView];
-    [self.annotationContainerView removeFromSuperview];
-  } else {
-    newAnnotationContainerView = [[MLNAnnotationContainerView alloc] initWithFrame:self.bounds];
+  MLNAnnotationContainerView *annotationContainerView = self.annotationContainerView;
+  if (!annotationContainerView) {
+    annotationContainerView = [[MLNAnnotationContainerView alloc] initWithFrame:self.bounds];
+    annotationContainerView.autoresizingMask =
+        UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    annotationContainerView.contentMode = UIViewContentModeCenter;
+    [_mbglView->getView() insertSubview:annotationContainerView atIndex:0];
+    self.annotationContainerView = annotationContainerView;
   }
-  newAnnotationContainerView.autoresizingMask =
-      UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-  newAnnotationContainerView.contentMode = UIViewContentModeCenter;
-  [newAnnotationContainerView addSubviews:annotationViews];
-  [_mbglView->getView() insertSubview:newAnnotationContainerView atIndex:0];
-  self.annotationContainerView = newAnnotationContainerView;
+
+  [annotationContainerView addSubviews:annotationViews];
 
   [self updatePresentsWithTransaction];
 }
@@ -5850,7 +5865,7 @@ static void *windowScreenContext = &windowScreenContext;
     if (annotationContext.viewReuseIdentifier) {
       NSMutableArray *annotationViewReuseQueue =
           [self annotationViewReuseQueueForIdentifier:annotationContext.viewReuseIdentifier];
-      if (![annotationViewReuseQueue containsObject:annotationView]) {
+      if ([annotationViewReuseQueue containsObject:annotationView]) {
         [annotationViewReuseQueue removeObject:annotationView];
       }
     }
@@ -5883,6 +5898,25 @@ static void *windowScreenContext = &windowScreenContext;
     if (_mbglMap) {
       self.mbglMap.removeAnnotation(annotationTag);
     }
+  }
+
+  BOOL hasAnnotationViewContexts = NO;
+  for (const auto &annotationContextPair : _annotationContextsByAnnotationTag) {
+    if (annotationContextPair.second.viewReuseIdentifier) {
+      hasAnnotationViewContexts = YES;
+      break;
+    }
+  }
+
+  if (!hasAnnotationViewContexts) {
+    for (NSArray<MLNAnnotationView *>
+             *annotationViewReuseQueue in _annotationViewReuseQueueByIdentifier.allValues) {
+      for (MLNAnnotationView *annotationView in annotationViewReuseQueue) {
+        [annotationView removeFromSuperview];
+        [self.annotationContainerView.annotationViews removeObject:annotationView];
+      }
+    }
+    [_annotationViewReuseQueueByIdentifier removeAllObjects];
   }
 
   [self updatePresentsWithTransaction];
@@ -8703,6 +8737,13 @@ static void *windowScreenContext = &windowScreenContext;
 }
 - (void)setFastPFOREnabled:(BOOL)fastPFOREnabled {
   _fastPFOREnabled = fastPFOREnabled;
+}
+
+- (BOOL)featureInfoEnabled {
+  return _featureInfoEnabled;
+}
+- (void)setFeatureInfoEnabled:(BOOL)featureInfoEnabled {
+  _featureInfoEnabled = featureInfoEnabled;
 }
 
 @end

@@ -188,6 +188,8 @@ private:
     Duration transitionDuration;
     std::function<bool(const TimePoint)> transitionFrameFn;
     std::function<void()> transitionFinishFn;
+    /// While a transition's frame runs, `transitionFrameFn` is moved out of the way.
+    bool runningTransitionFrame = false;
 };
 
 } // namespace mln

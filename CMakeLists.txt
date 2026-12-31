@@ -296,6 +296,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/map/bound_options.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/camera.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/change.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/map/finger_speed.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/gesture_glide.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_observer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_options.hpp
@@ -343,6 +344,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/get_json_type.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/light.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/sky.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/position.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/property_value.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/conversion/rotation.hpp
@@ -410,6 +412,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/raster_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/layers/symbol_layer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/light.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/style/sky.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/position.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/property_expression.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/style/property_value.hpp
@@ -746,6 +749,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/json.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/layer.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/light.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/sky.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/position.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/property_value.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/conversion/hillshade_conversions.cpp
@@ -865,6 +869,9 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/style/light_impl.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/light_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/light_observer.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/sky.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/sky_impl.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/style/sky_observer.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/observer.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/paint_property.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/style/parser.cpp

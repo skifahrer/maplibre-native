@@ -810,7 +810,7 @@ struct TerrainTransitionTest {
     // fixed time: with slow frames (software GL) a 1.5 s ease ended within its first frame, and a
     // test that acts mid-transition never got the frame it acts on.
     template <typename Fn>
-    bool easeWest(Fn whileRunning) {
+    bool easeWest(Fn whileRunning, std::function<void(double)> eachFrame = nullptr) {
         const auto frameStart = Clock::now();
         renderFrame();
         const auto frameTime = std::chrono::duration_cast<Milliseconds>(Clock::now() - frameStart);
@@ -822,6 +822,7 @@ struct TerrainTransitionTest {
         animation.transitionFinishFn = [&] {
             finished = true;
         };
+        animation.transitionFrameFn = std::move(eachFrame);
         map.easeTo(CameraOptions().withCenter(westTarget), animation);
 
         const auto deadline = Clock::now() + duration * 4 + Seconds(20);
@@ -851,6 +852,28 @@ TEST(TerrainCamera, ClampWaitsForTransitionToEnd) {
 
     const auto camera = test.map.getCameraOptions({});
     EXPECT_NEAR(camera.center->latitude(), test.westTarget.latitude(), 1e-6);
+    EXPECT_NEAR(camera.center->longitude(), test.westTarget.longitude(), 1e-6);
+    EXPECT_NEAR(*camera.centerAltitude, westPlateauMeters, 5.0);
+}
+
+// 350: an app that set the haze as it was told of each frame lost the soft end of every glide
+TEST(TerrainCamera, ALookSetWithinATransitionsFrameDoesNotEndIt) {
+    TerrainTransitionTest test;
+    ASSERT_TRUE(test.settleOnPlateau());
+
+    double last = 0.0;
+    int frames = 0;
+    ASSERT_TRUE(test.easeWest([](bool) {},
+                              [&](double t) {
+                                  last = t;
+                                  ++frames;
+                                  test.map.setDrawDistance(5.0e6 + frames);
+                                  test.map.setFog(Color::blue(), 1.0e6 + frames, 4.0e6 + frames);
+                              }));
+
+    EXPECT_GT(frames, 3);
+    EXPECT_GT(last, 0.7) << "it ran on to its end";
+    const auto camera = test.map.getCameraOptions({});
     EXPECT_NEAR(camera.center->longitude(), test.westTarget.longitude(), 1e-6);
     EXPECT_NEAR(*camera.centerAltitude, westPlateauMeters, 5.0);
 }
@@ -1264,6 +1287,9 @@ TEST(TerrainCamera, ReliefGrowingUnderAGestureLiftsTheCentreWithItsGround) {
     map.setGestureInProgress(true);
     for (const float exaggeration : {0.25f, 0.5f, 1.0f}) {
         map.getStyle().getTerrain()->setExaggeration(exaggeration);
+        // 352 bug: the camera followed a frame after the ground, which jumped in the one between.
+        EXPECT_NEAR(*map.getCameraOptions().centerAltitude, rampMeters(plateau.latitude()) * exaggeration, 10.0)
+            << "the frame that draws the ground at " << exaggeration << " sees it from the new height";
         settle();
         EXPECT_NEAR(*map.getCameraOptions().centerAltitude, rampMeters(plateau.latitude()) * exaggeration, 10.0)
             << "the held centre rides its ground at " << exaggeration;

@@ -13,6 +13,7 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.utils.ConfigUtils
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.verify
 import org.junit.Assert
@@ -23,6 +24,7 @@ import org.maplibre.android.BaseTest
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 class StyleTest : BaseTest() {
@@ -337,6 +339,28 @@ class StyleTest : BaseTest() {
     }
 
     @Test
+    fun testAddStretchableImage() {
+        val builder = Style.Builder().withImage(
+            "id",
+            Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888),
+            true,
+            listOf(ImageStretches(1f, 3f)),
+            listOf(ImageStretches(2f, 3f)),
+            ImageContent(1f, 1f, 3f, 2f)
+        )
+        maplibreMap.setStyle(builder)
+        maplibreMap.notifyStyleLoaded()
+
+        val added = slot<Array<Image>>()
+        verify(exactly = 1) { nativeMapView.addImages(capture(added)) }
+        val image = added.captured.single()
+        Assert.assertTrue(ReflectionHelpers.getField(image, "sdf"))
+        Assert.assertArrayEquals(floatArrayOf(1f, 3f), ReflectionHelpers.getField(image, "stretchX"), 0f)
+        Assert.assertArrayEquals(floatArrayOf(2f, 3f), ReflectionHelpers.getField(image, "stretchY"), 0f)
+        Assert.assertArrayEquals(floatArrayOf(1f, 1f, 3f, 2f), ReflectionHelpers.getField(image, "content"), 0f)
+    }
+
+    @Test
     fun testAddDrawable() {
         val drawable = ShapeDrawable()
         drawable.intrinsicHeight = 10
@@ -479,4 +503,49 @@ class StyleTest : BaseTest() {
             )
         }
     }
+
+    @Test
+    fun testRemoveLayerByIdUsesCachedLayerReference() {
+        // Repro for maplibre-native#3101: getLayer → removeLayer(id) must call
+        // native removeLayer(Layer) so ownership returns to the same peer.
+        val layer = mockk<SymbolLayer>(relaxed = true)
+        every { layer.id } returns "water"
+        every { nativeMapView.getLayer("water") } returns layer
+        every { nativeMapView.removeLayer(layer) } returns true
+
+        val builder = Style.Builder().fromUri(Style.getPredefinedStyle("Streets"))
+        maplibreMap.setStyle(builder)
+        maplibreMap.notifyStyleLoaded()
+
+        val fetched = maplibreMap.style!!.getLayer("water")
+        Assert.assertSame(layer, fetched)
+        // Second lookup should hit the Style cache, not native again
+        Assert.assertSame(layer, maplibreMap.style!!.getLayer("water"))
+        verify(exactly = 1) { nativeMapView.getLayer("water") }
+
+        Assert.assertTrue(maplibreMap.style!!.removeLayer("water"))
+        verify(exactly = 1) { nativeMapView.removeLayer(layer) }
+        verify(exactly = 0) { nativeMapView.removeLayer("water") }
+
+        // Reference remains usable for re-add
+        maplibreMap.style!!.addLayer(layer)
+        verify(exactly = 1) { nativeMapView.addLayer(layer) }
+        Assert.assertSame(layer, maplibreMap.style!!.getLayer("water"))
+    }
+
+    @Test
+    fun testRemoveLayerByIdUsesCachedAddedLayer() {
+        val layer = mockk<SymbolLayer>(relaxed = true)
+        every { layer.id } returns "my-layer"
+        every { nativeMapView.removeLayer(layer) } returns true
+
+        maplibreMap.setStyle(Style.Builder().fromJson("{}"))
+        maplibreMap.notifyStyleLoaded()
+        maplibreMap.style!!.addLayer(layer)
+
+        Assert.assertTrue(maplibreMap.style!!.removeLayer("my-layer"))
+        verify(exactly = 1) { nativeMapView.removeLayer(layer) }
+        verify(exactly = 0) { nativeMapView.removeLayer("my-layer") }
+    }
+
 }

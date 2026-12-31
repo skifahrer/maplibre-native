@@ -94,12 +94,12 @@ public:
                const mln::ScreenLineString& queryGeometry,
                const TransformState& state) const;
 
-    void insert(std::shared_ptr<Feature> feature, std::shared_ptr<mapbox::geometry::polygon<int64_t>> envelope);
+    void insert(std::shared_ptr<Feature> feature, std::shared_ptr<mapbox::geometry::multi_polygon<int64_t>> envelope);
 
 protected:
     struct FeatureRecord {
         std::shared_ptr<Feature> feature;
-        std::shared_ptr<mapbox::geometry::polygon<int64_t>> envelope;
+        std::shared_ptr<mapbox::geometry::multi_polygon<int64_t>> envelope;
     };
 
     std::vector<FeatureRecord> features;
@@ -127,7 +127,7 @@ public:
                double scale,
                const RenderedQueryOptions& options,
                const GlobalStateMap* globalState,
-               const UnwrappedTileID&,
+               const OverscaledTileID&,
                const std::unordered_map<std::string, const RenderLayer*>&,
                float additionalQueryPadding,
                const SourceFeatureState& sourceFeatureState) const;
@@ -153,7 +153,7 @@ private:
                     const RefIndexedSubfeature&,
                     const RenderedQueryOptions& options,
                     const GlobalStateMap* globalState,
-                    const CanonicalTileID&,
+                    const OverscaledTileID&,
                     const std::unordered_map<std::string, const RenderLayer*>&,
                     const GeometryCoordinates& queryGeometry,
                     const TransformState& transformState,

@@ -96,3 +96,18 @@ TEST(DrapeBudget, ADrapeSeenEdgeOnIsHalved) {
     EXPECT_DOUBLE_EQ(drapeEdgeShare(0.0), 0.5);
     EXPECT_DOUBLE_EQ(drapeEdgeShare(-1.0), 0.5);
 }
+
+// 351 the Android emulator builds every tile anew each frame, so a budget lost all past the eighth
+TEST(DrapeBudget, NoTileWaitsWhereEveryFrameBuildsThemAnew) {
+    EXPECT_EQ(newTileBuildBudget(TerrainLoadMode::Balanced, false), 32);
+    EXPECT_EQ(newTileBuildBudget(TerrainLoadMode::Performance, false), 8);
+    EXPECT_EQ(newTileBuildBudget(TerrainLoadMode::CloseUp, false), 8);
+    const int all = newTileBuildBudget(TerrainLoadMode::Quality, false);
+    EXPECT_GT(all, 1 << 20) << "no budget let few tiles through";
+    for (const auto mode : {TerrainLoadMode::Quality,
+                            TerrainLoadMode::Balanced,
+                            TerrainLoadMode::Performance,
+                            TerrainLoadMode::CloseUp}) {
+        EXPECT_EQ(newTileBuildBudget(mode, true), all);
+    }
+}
