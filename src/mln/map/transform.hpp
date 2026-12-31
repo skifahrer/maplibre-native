@@ -123,6 +123,11 @@ public:
     /// where it is, as gl-js's Camera._updateElevation does when the ground under the target
     /// becomes known. Inert without such a transition, or when its camera set the center altitude.
     void retargetTransitionCenterAltitude(double altitudeMeters);
+    /// Moves a running ease or flight onto ground whose height changed: `standing` is this frame's
+    /// center altitude on it, `target` the one it ends at. Inert like retargetTransitionCenterAltitude.
+    bool moveTransitionCenterAltitude(double standing, double target);
+    /// The center altitude a running ease or flight ends at; empty like getTransitionTargetCenter.
+    std::optional<double> getTransitionTargetCenterAltitude() const;
     /// Raises the center altitude of the frame in flight to `altitudeMeters`, keeping the running
     /// transition: the next frame's ease writes its own altitude, so the caller lifts again after
     /// each frame. Inert outside a transition, or when the center is already that high.

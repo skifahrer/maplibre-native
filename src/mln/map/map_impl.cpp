@@ -768,9 +768,33 @@ void Map::Impl::onTerrainElevationIndexChanged(std::shared_ptr<const TerrainElev
     if (exaggeration == heldExaggeration) {
         return;
     }
-    if (!transform.isGestureInProgress() || keepHeldCenterOnItsGround(heldExaggeration, exaggeration)) {
+    const bool kept = transform.isGestureInProgress() ? keepHeldCenterOnItsGround(heldExaggeration, exaggeration)
+                                                      : keepEasedCenterOnItsGround(heldExaggeration, exaggeration);
+    if (kept) {
         heldExaggeration = exaggeration;
     }
+}
+
+bool Map::Impl::keepEasedCenterOnItsGround(double before, double after) {
+    const auto headedFor = transform.getTransitionTargetCenter();
+    const auto target = transform.getTransitionTargetCenterAltitude();
+    if (!centerClampedToGround || transitionIsFling || !headedFor || !target) {
+        return true;
+    }
+    if (before > 0.0) {
+        const double growth = after / before;
+        transform.moveTransitionCenterAltitude(transform.getState().getCenterAltitude() * growth, *target * growth);
+        return true;
+    }
+    if (!terrainElevationIndex) {
+        return true;
+    }
+    const auto ground = terrainElevationIndex->getElevation(transform.getState().getLatLng());
+    if (!ground) {
+        return false; // no DEM under the centre yet: try again with the next index
+    }
+    transform.moveTransitionCenterAltitude(*ground, terrainElevationIndex->getElevation(*headedFor).value_or(*ground));
+    return true;
 }
 
 bool Map::Impl::keepHeldCenterOnItsGround(double before, double after) {
