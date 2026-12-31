@@ -59,8 +59,8 @@ final class RenderingStatsTimesTests: TerrainMapTestCase {
         }
         let times = frames.map(\.gpu).filter { $0 > 0 }
         XCTAssertGreaterThan(times.count, 20, "too few frames with a GPU time")
-        // 275 CI's simulator repeats a GPU time over two or three frames, never over ten.
-        XCTAssertLessThanOrEqual(Self.longestRun(times), 10, "the GPU time stayed one value over many frames")
+        // 356 CI's slow simulator rightly repeats one over 22 of 90; a stuck one lasts the whole run
+        XCTAssertLessThanOrEqual(Self.longestRun(times), times.count / 2, "the GPU time stayed one value")
         XCTAssertGreaterThanOrEqual(Set(times).count, 5, "the GPU time took too few values")
     }
 

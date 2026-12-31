@@ -696,6 +696,19 @@ TEST(Source, RasterDEMInlineZoomOverridesTileJSON) {
     test.run();
 }
 
+TEST(Source, RasterDEMEncoding) {
+    const std::string url = "url";
+    EXPECT_EQ(Tileset::RasterEncoding::Mapbox, RasterDEMSource("source", url, 512).getEncoding());
+
+    const SourceOptions terrarium{.rasterEncoding = Tileset::RasterEncoding::Terrarium};
+    EXPECT_EQ(Tileset::RasterEncoding::Terrarium, RasterDEMSource("source", url, 512, terrarium).getEncoding());
+
+    Tileset tileset({"tiles"});
+    EXPECT_EQ(Tileset::RasterEncoding::Mapbox, RasterDEMSource("source", tileset, 512).getEncoding());
+    tileset.rasterEncoding = Tileset::RasterEncoding::Terrarium;
+    EXPECT_EQ(Tileset::RasterEncoding::Terrarium, RasterDEMSource("source", tileset, 512).getEncoding());
+}
+
 TEST(Source, RasterInlineZoomOverridesTileJSON) {
     SourceTest test;
 
@@ -1020,6 +1033,33 @@ TEST(Source, RenderTileSetSourceUpdate) {
     renderSource->update(uninitialized.baseImpl, layers, true, true, test.tileParameters());
 }
 
+TEST(Source, EmptyTileset) {
+    SourceTest test;
+    VectorSource source("source", Tileset{});
+    source.loadDescription(*test.fileSource);
+    auto renderSource = RenderSource::create(source.baseImpl, test.threadPool);
+
+    LineLayer layer("id", "source");
+    Immutable<LayerProperties> layerProperties = makeMutable<LineLayerProperties>(
+        staticImmutableCast<LineLayer::Impl>(layer.baseImpl));
+    std::vector<Immutable<LayerProperties>> layers{layerProperties};
+
+    ASSERT_NO_THROW(renderSource->update(source.baseImpl, layers, true, true, test.tileParameters()));
+    EXPECT_TRUE(renderSource->isLoaded());
+
+    source.setTiles({"tiles"});
+    renderSource->update(source.baseImpl, layers, true, false, test.tileParameters());
+    EXPECT_FALSE(renderSource->isLoaded());
+
+    source.setTiles({});
+    ASSERT_NO_THROW(renderSource->update(source.baseImpl, layers, true, false, test.tileParameters()));
+    EXPECT_TRUE(renderSource->isLoaded());
+
+    source.setTiles({"tiles"});
+    renderSource->update(source.baseImpl, layers, true, false, test.tileParameters());
+    EXPECT_FALSE(renderSource->isLoaded());
+}
+
 TEST(Source, VectorSourceSetTiles) {
     SourceTest test;
     test.styleObserver.sourceChanged = [&](Source& source) {
@@ -1095,6 +1135,27 @@ TEST(Source, GeoJSONSourceTilesAfterDataReset) {
     static_cast<RenderSource&>(renderSource)
         .update(source.baseImpl, layers, true, true, test.tileParameters(MapMode::Static));
     EXPECT_TRUE(renderSource.isLoaded()); // Tiles are reset in static mode.
+}
+
+TEST(Source, GeoJSONSourceOverrideSynchronousUpdateOff) {
+    SourceTest test;
+    GeoJSONOptions options;
+    options.synchronousUpdate = true;
+    GeoJSONSource source("source", makeMutable<GeoJSONOptions>(options));
+    source.setGeoJSON(mapbox::geojson::parse(
+        R"({"geometry": {"type": "Point", "coordinates": [1.1, 1.1]}, "type": "Feature", "properties": {}})"));
+
+    source.setOverrideSynchronousUpdate(false);
+    EXPECT_FALSE(source.isUpdateSynchronous());
+
+    RenderGeoJSONSource renderSource{staticImmutableCast<GeoJSONSource::Impl>(source.baseImpl), test.threadPool};
+    CircleLayer layer("id", "source");
+    std::vector<Immutable<LayerProperties>> layers{
+        makeMutable<CircleLayerProperties>(staticImmutableCast<CircleLayer::Impl>(layer.baseImpl))};
+    TileParameters parameters = test.tileParameters();
+    parameters.isUpdateSynchronous = source.baseImpl->isUpdateSynchronous();
+    static_cast<RenderSource&>(renderSource).update(source.baseImpl, layers, true, true, parameters);
+    EXPECT_FALSE(renderSource.isLoaded()); // The tiles load in the background.
 }
 
 TEST(Source, SetMaxParentOverscaleFactor) {

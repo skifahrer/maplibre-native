@@ -416,9 +416,9 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
     const ImageDifference imageDiff = diffImages(imageImpls, updateParameters->images);
     imageImpls = updateParameters->images;
 
-    // Only trigger tile reparse for changed images. Changed images only need a
-    // relayout when they have a different size.
-    bool hasImageDiff = !imageDiff.removed.empty();
+    // Adding or removing an image changes layout for tiles that already requested it.
+    // Updating an existing image only needs a relayout when its size changes.
+    bool hasImageDiff = !imageDiff.added.empty() || !imageDiff.removed.empty();
 
     // Remove removed images from sprite atlas.
     for (const auto& entry : imageDiff.removed) {
@@ -769,7 +769,17 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         }
     }
 
-    if (isMapModeContinuous) {
+    if (isMapModeContinuous && layersNeedPlacement.empty()) {
+        // Discard deferred placement and query data when no symbol buckets remain.
+        renderTreeParameters->placementChanged = placementController.reset();
+        crossTileSymbolIndex.reset();
+        // Source fades still need their placement bookkeeping to advance.
+        for (const auto& entry : renderSources) {
+            entry.second->updateFadingTiles();
+        }
+        renderTreeParameters->symbolFadeChange = 1.0f;
+        renderTreeParameters->needsRepaint = hasTransitions(updateParameters->timePoint);
+    } else if (isMapModeContinuous) {
         MLN_TRACE_ZONE(placement);
 
         std::optional<Duration> placementUpdatePeriodOverride;
@@ -912,6 +922,13 @@ void RenderOrchestrator::queryRenderedSymbols(std::unordered_map<std::string, st
                                                                           queryData.featureSortOrder);
 
         for (auto layer : bucketSymbols) {
+            for (Feature& feature : layer.second) {
+                const RenderSource* renderSource = getRenderSource(feature.source);
+                const auto featureID = featureIDtoString(feature.id);
+                if (renderSource && featureID) {
+                    renderSource->getFeatureState(feature.state, feature.sourceLayer, *featureID);
+                }
+            }
             auto& resultFeatures = resultsByLayer[layer.first];
             std::ranges::move(layer.second, std::inserter(resultFeatures, resultFeatures.end()));
         }
@@ -981,9 +998,9 @@ std::vector<Feature> RenderOrchestrator::queryRenderedFeatures(
         return result;
     }
 
-    // Combine all results based on the style layer renderItems.
-    for (const auto& pair : filteredLayers) {
-        auto it = resultsByLayer.find(pair.second->baseImpl->id);
+    // Topmost layer first.
+    for (auto layerIt = orderedLayers.rbegin(); layerIt != orderedLayers.rend(); ++layerIt) {
+        auto it = resultsByLayer.find(layerIt->get().getID());
         if (it != resultsByLayer.end()) {
             std::move(it->second.begin(), it->second.end(), std::back_inserter(result));
         }

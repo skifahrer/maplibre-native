@@ -6,7 +6,10 @@
 #include <mln/util/image.hpp>
 #include <mln/util/io.hpp>
 #include <mln/util/run_loop.hpp>
+#include <mln/style/layers/circle_layer.hpp>
 #include <mln/style/layers/symbol_layer.hpp>
+#include <mln/style/layers/location_indicator_layer.hpp>
+#include <mln/style/layers/circle_layer.hpp>
 #include <mln/style/style.hpp>
 #include <mln/style/image.hpp>
 #include <mln/style/source.hpp>
@@ -14,6 +17,8 @@
 #include <mln/style/conversion/filter.hpp>
 #include <mln/style/conversion/json.hpp>
 #include <mln/style/expression/dsl.hpp>
+#include <mln/style/conversion/json.hpp>
+#include <mln/layermanager/layer_manager.hpp>
 #include <mln/renderer/renderer.hpp>
 #include <mln/gfx/headless_frontend.hpp>
 
@@ -207,6 +212,96 @@ TEST(Query, QueryRenderedFeaturesLineOffsetEndpoint) {
     }
 }
 
+TEST(Query, QueryRenderedFeaturesCompositePaintZoom) {
+    struct TestCase {
+        const char* property;
+        double inside;
+        double outside;
+    };
+    const TestCase cases[] = {
+        {"line-width", 8, 14},
+        {"line-gap-width", 14, 20},
+        {"circle-radius", 15, 26},
+        {"circle-stroke-width", 24, 32},
+    };
+
+    // Exercise fractional zoom both below and above the default GeoJSON maxzoom (18).
+    for (const double zoom : {16.5, 20.5}) {
+        for (const auto& testCase : cases) {
+            SCOPED_TRACE(testCase.property);
+            SCOPED_TRACE(zoom);
+            QueryTest test;
+            const std::string property = testCase.property;
+            const bool circle = property.starts_with("circle-");
+            const std::string geometry = circle ? R"({"type":"Point","coordinates":[1.003,1]})"
+                                                : R"({"type":"LineString","coordinates":[[0.993,1],[1.013,1]]})";
+            const std::string paint = property == "circle-stroke-width"    ? R"("circle-radius":6,)"
+                                      : circle || property == "line-width" ? ""
+                                                                           : R"("line-width":6,)";
+            const std::string lowerZoom = std::to_string(static_cast<int>(zoom));
+            const std::string upperZoom = std::to_string(static_cast<int>(zoom) + 1);
+            test.map.getStyle().loadJSON(
+                R"({"version":8,"sources":{"source":{"type":"geojson","data":{
+                    "type":"Feature","properties":{"small":4,"large":40},"geometry":)" +
+                geometry + R"(}}},"layers":[{"id":"layer","type":")" + (circle ? "circle" : "line") +
+                R"(","source":"source","paint":{)" + paint + "\"" + testCase.property +
+                R"(":["interpolate",["linear"],["zoom"],)" + lowerZoom + R"(,["get","small"],)" + upperZoom +
+                R"(,["get","large"]]}}]})");
+            test.map.jumpTo(CameraOptions().withCenter(LatLng{1, 1.003}).withZoom(zoom));
+            const auto rendered = test.frontend.render(test.map);
+            const auto center = test.map.pixelForLatLng({1, 1.003});
+            const ScreenCoordinate inside{center.x, center.y + testCase.inside};
+            const ScreenCoordinate outside{center.x, center.y + testCase.outside};
+
+            // At the camera zoom the composite value is 22; at canonical tile zoom it is 4.
+            // Check actual painted pixels as well as query results, away from antialiased edges.
+            const auto alphaAt = [&](const ScreenCoordinate& point) {
+                return rendered.image.data[4 * (static_cast<uint32_t>(point.y) * rendered.image.size.width +
+                                                static_cast<uint32_t>(point.x)) +
+                                           3];
+            };
+            EXPECT_GT(alphaAt(inside), 0);
+            EXPECT_EQ(alphaAt(outside), 0);
+            EXPECT_EQ(test.frontend.getRenderer()->queryRenderedFeatures(inside, {{{"layer"}}, {}}).size(), 1u);
+            EXPECT_TRUE(test.frontend.getRenderer()->queryRenderedFeatures(outside, {{{"layer"}}, {}}).empty());
+        }
+    }
+}
+
+TEST(Query, QueryRenderedFeaturesFilterUsesOverscaledZoom) {
+    for (const double cameraZoom : {16.5, 20.5}) {
+        SCOPED_TRACE(cameraZoom);
+        QueryTest test;
+        // Keep the point away from tile boundaries so source queries return one copy.
+        test.map.getStyle().getSource("source1")->as<GeoJSONSource>()->setGeoJSON(
+            Geometry<double>{Point<double>{1.003, 1.003}});
+        test.map.getStyle().addLayer(std::make_unique<CircleLayer>("circle_layer", "source1"));
+        const auto tileZoom = std::to_string(static_cast<int>(cameraZoom));
+        const auto equalZoom = parseFilter(R"(["==", ["zoom"], )" + tileZoom + "]");
+        const auto lowerZoom = parseFilter(R"(["<", ["zoom"], )" + tileZoom + "]");
+        const auto higherZoom = parseFilter(R"([">", ["zoom"], )" + tileZoom + "]");
+
+        // Layer filters and query filters should agree on the integer bucket zoom.
+        // Cover both the collision-index symbol path and the geometry-index circle path.
+        for (const auto& layerID : {"layer1", "circle_layer"}) {
+            test.map.getStyle().getLayer(layerID)->setFilter(equalZoom);
+        }
+        test.map.jumpTo(CameraOptions().withCenter(LatLng{1.003, 1.003}).withZoom(cameraZoom));
+        test.frontend.render(test.map);
+        const auto point = test.map.pixelForLatLng({1.003, 1.003});
+        for (const auto& layerID : {"layer1", "circle_layer"}) {
+            SCOPED_TRACE(layerID);
+            auto* renderer = test.frontend.getRenderer();
+            EXPECT_EQ(renderer->queryRenderedFeatures(point, {{{layerID}}, {}}).size(), 1u);
+            EXPECT_EQ(renderer->queryRenderedFeatures(point, {{{layerID}}, {equalZoom}}).size(), 1u);
+            // Reject canonical zoom when overzoomed, and fractional camera zoom at either zoom.
+            EXPECT_TRUE(renderer->queryRenderedFeatures(point, {{{layerID}}, {lowerZoom}}).empty());
+            EXPECT_TRUE(renderer->queryRenderedFeatures(point, {{{layerID}}, {higherZoom}}).empty());
+        }
+        EXPECT_EQ(test.frontend.getRenderer()->querySourceFeatures("source1", {{}, {equalZoom}}).size(), 1u);
+    }
+}
+
 TEST(Query, QuerySourceFeatures) {
     QueryTest test;
 
@@ -394,4 +489,104 @@ TEST(Query, QueryFeatureExtensionsSuperclusterLeaves) {
     EXPECT_EQ(offsetLeaves3[0].properties["name"].get<std::string>(), "Cape Hatteras"s);
     EXPECT_EQ(offsetLeaves3[1].properties["name"].get<std::string>(), "Cape Sable"s);
     EXPECT_EQ(offsetLeaves3[2].properties["name"].get<std::string>(), "Cape Cod"s);
+}
+
+TEST(Query, QueryRenderedFeaturesLayerOrder) {
+    QueryTest test;
+    std::string features;
+    std::string layers;
+    for (int i = 0; i < 10; ++i) {
+        const std::string separator = i ? "," : "";
+        const std::string id = "layer-" + std::to_string(i);
+        features +=
+            separator + R"({"type":"Feature","properties":{"layer":")" + id +
+            R"("},"geometry":{"type":"Polygon","coordinates":[[[0.99,0.99],[1.01,0.99],[1.01,1.01],[0.99,1.01],[0.99,0.99]]]}})";
+        layers += separator + R"({"id":")" + id +
+                  R"(","type":"fill","source":"source","filter":["==",["get","layer"],")" + id + R"("]})";
+    }
+    test.map.getStyle().loadJSON(
+        R"({"version":8,"sources":{"source":{"type":"geojson","data":{"type":"FeatureCollection","features":[)" +
+        features + R"(]}}},"layers":[)" + layers + "]}");
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{1, 1}).withZoom(10));
+    test.frontend.render(test.map);
+    const auto point = test.map.pixelForLatLng({1, 1});
+
+    const auto layersOf = [&](const RenderedQueryOptions& options) {
+        std::vector<std::string> result;
+        for (const auto& feature : test.frontend.getRenderer()->queryRenderedFeatures(point, options)) {
+            result.push_back(feature.properties.at("layer").get<std::string>());
+        }
+        return result;
+    };
+    EXPECT_EQ(layersOf({}),
+              (std::vector<std::string>{"layer-9",
+                                        "layer-8",
+                                        "layer-7",
+                                        "layer-6",
+                                        "layer-5",
+                                        "layer-4",
+                                        "layer-3",
+                                        "layer-2",
+                                        "layer-1",
+                                        "layer-0"}));
+    EXPECT_EQ(layersOf({{{"layer-2", "layer-8", "layer-5"}}, {}}),
+              (std::vector<std::string>{"layer-8", "layer-5", "layer-2"}));
+}
+
+TEST(Query, QueryRenderedFeaturesState) {
+    QueryTest test;
+    test.map.getStyle().addLayer(std::make_unique<CircleLayer>("circle_layer", "source4"));
+    FeatureState state;
+    state["selected"] = true;
+    test.frontend.getRenderer()->setFeatureState("source4", {}, "feature1", state);
+    test.frontend.render(test.map);
+
+    const auto point = test.map.pixelForLatLng({0, 0});
+    for (const auto& layerID : {"layer4", "circle_layer"}) {
+        SCOPED_TRACE(layerID);
+        const auto features = test.frontend.getRenderer()->queryRenderedFeatures(point, {{{layerID}}, {}});
+        ASSERT_EQ(features.size(), 1u);
+        EXPECT_EQ(features[0].state, state);
+    }
+}
+
+TEST(Query, LocationIndicatorTopImageOnly) {
+    {
+        // The Darwin layer manager does not register this layer type.
+        JSDocument document;
+        document.Parse<0>("{}");
+        conversion::Error error;
+        if (!LayerManager::get()->createLayer("location-indicator",
+                                              "probe",
+                                              conversion::Convertible(static_cast<const JSValue*>(&document)),
+                                              error)) {
+            GTEST_SKIP() << "location-indicator layer is not registered on this platform "
+                            "(https://github.com/maplibre/maplibre-native/issues/1405)";
+        }
+    }
+
+    QueryTest test;
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{35.693055, 139.766707}).withZoom(16));
+    auto layer = std::make_unique<LocationIndicatorLayer>("location");
+    layer->setLocation({{35.693055, 139.766707, 0}});
+    layer->setTopImage({"test-icon"});
+    layer->setShadowImage({"test-icon"});
+    layer->setShadowImageSize(10.0f);
+    layer->setAccuracyRadius(100.0f);
+    layer->setAccuracyRadiusColor(Color::red());
+    test.map.getStyle().addLayer(std::move(layer));
+    test.frontend.render(test.map);
+
+    const auto center = test.map.pixelForLatLng({35.693055, 139.766707});
+    const RenderedQueryOptions options({{{"location"}}, {}});
+    const auto features = test.frontend.getRenderer()->queryRenderedFeatures(center, options);
+    ASSERT_EQ(features.size(), 1u);
+    EXPECT_EQ(features.front().sourceLayer, "location");
+    ASSERT_TRUE(features.front().geometry.is<mapbox::geometry::point<double>>());
+    const auto& point = features.front().geometry.get<mapbox::geometry::point<double>>();
+    EXPECT_DOUBLE_EQ(point.x, 139.766707);
+    EXPECT_DOUBLE_EQ(point.y, 35.693055);
+    // Shadow and accuracy-circle coverage outside the top image is not queryable.
+    EXPECT_TRUE(
+        test.frontend.getRenderer()->queryRenderedFeatures(ScreenCoordinate{center.x + 60, center.y}, options).empty());
 }

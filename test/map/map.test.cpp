@@ -25,10 +25,12 @@
 #include <mln/style/conversion/json.hpp>
 #include <mln/style/conversion/layer.hpp>
 #include <mln/style/expression/dsl.hpp>
+#include <mln/style/expression/formatted.hpp>
 #include <mln/style/image_impl.hpp>
 #include <mln/style/image.hpp>
 #include <mln/style/layers/background_layer.hpp>
 #include <mln/style/layers/background_layer.hpp>
+#include <mln/style/layers/circle_layer.hpp>
 #include <mln/style/layers/fill_layer.hpp>
 #include <mln/style/layers/line_layer.hpp>
 #include <mln/style/layers/location_indicator_layer.hpp>
@@ -40,6 +42,7 @@
 #include <mln/style/sources/vector_source.hpp>
 #include <mln/style/style_impl.hpp>
 #include <mln/style/style.hpp>
+#include <mln/tile/tile_id.hpp>
 #include <mln/util/async_task.hpp>
 #include <mln/util/client_options.hpp>
 #include <mln/util/color.hpp>
@@ -51,6 +54,8 @@
 #include <mln/util/timer.hpp>
 
 #include <atomic>
+#include <utility>
+#include <tuple>
 
 using namespace mln;
 using namespace mln::style;
@@ -1233,6 +1238,38 @@ TEST(Map, ImageSourceBeyondMercatorLatitudes) {
     test.frontend.renderFrame();
 }
 
+// https://github.com/maplibre/maplibre-native/issues/4936
+TEST(Map, NoHangOnImageSourceWithHiddenLayer) {
+    MapTest<> test;
+    test.map.getStyle().loadJSON(util::read_file("test/fixtures/api/empty.json"));
+
+    auto source = std::make_unique<ImageSource>("image",
+                                                std::array<LatLng, 4>{{{10, -10}, {10, 10}, {-10, 10}, {-10, -10}}});
+    source->setImage(PremultipliedImage({4, 4}));
+    test.map.getStyle().addSource(std::move(source));
+    auto layer = std::make_unique<RasterLayer>("image", "image");
+    layer->setVisibility(VisibilityType::None);
+    test.map.getStyle().addLayer(std::move(layer));
+
+    // The test passes if the following call does not hang.
+    test.frontend.render(test.map);
+}
+
+TEST(Map, NoHangOnImageSourceOffScreen) {
+    MapTest<> test;
+    test.map.getStyle().loadJSON(util::read_file("test/fixtures/api/empty.json"));
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{-40, -100}).withZoom(10));
+
+    auto source = std::make_unique<ImageSource>("image",
+                                                std::array<LatLng, 4>{{{10, -10}, {10, 10}, {-10, 10}, {-10, -10}}});
+    source->setImage(PremultipliedImage({4, 4}));
+    test.map.getStyle().addSource(std::move(source));
+    test.map.getStyle().addLayer(std::make_unique<RasterLayer>("image", "image"));
+
+    // The test passes if the following call does not hang.
+    test.frontend.render(test.map);
+}
+
 // https://github.com/mapbox/mapbox-gl-native/issues/15342
 // Tests the fix for constant repaint caused by `RenderSource::hasFadingTiles()`
 // returning `true` all the time.
@@ -1425,6 +1462,35 @@ TEST(Map, NoHangOnMissingImage) {
     test.frontend.render(test.map);
 }
 
+TEST(Map, EmptyImageNameIsNoImage) {
+    MapTest<> test;
+    std::vector<std::string> missing;
+    test.observer.onStyleImageMissingCallback = [&](const std::string& id) {
+        missing.push_back(id);
+    };
+    test.fileSource->glyphsResponse = [](const Resource&) {
+        Response response;
+        response.noContent = true;
+        return response;
+    };
+
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "polygon": {"type": "geojson", "data": {"type": "Feature", "properties": {"image": ""},
+          "geometry": {"type": "Polygon", "coordinates": [[[-10, -10], [10, -10], [10, 10], [-10, 10], [-10, -10]]]}}}
+      },
+      "layers": [
+        {"id": "fill", "type": "fill", "source": "polygon", "paint": {"fill-pattern": ["get", "image"]}},
+        {"id": "symbol", "type": "symbol", "source": "polygon", "layout": {"icon-image": ["get", "image"]}},
+        {"id": "text", "type": "symbol", "source": "polygon", "layout": {"text-field": [["a"], [["image", ""]]]}}
+      ]
+    })STYLE");
+    test.frontend.render(test.map);
+
+    EXPECT_THAT(missing, testing::IsEmpty());
+}
+
 TEST(Map, PrefetchDeltaOverride) {
     MapTest<> test{1, MapMode::Continuous};
 
@@ -1611,6 +1677,161 @@ TEST(Map, TEST_REQUIRES_SERVER(ExpiredSpriteSheet)) {
                   [&] { test.map.getStyle().loadURL(prefix + "style.json"); });
 
     test.runLoop.run();
+}
+
+static void checkIdleAfterGeoJSONUpdate(bool addLayerOnCancellation) {
+    class DeferredGeoJSONData final : public GeoJSONData {
+    public:
+        explicit DeferredGeoJSONData(std::shared_ptr<GeoJSONData> data_)
+            : data(std::move(data_)) {}
+
+        void getTile(const CanonicalTileID& id, const std::function<void(TileFeatures)>& callback, bool) override {
+            requests.emplace_back([this, id, callback] { data->getTile(id, callback, true); });
+        }
+
+        Features getChildren(std::uint32_t) override { return {}; }
+        Features getLeaves(std::uint32_t, std::uint32_t, std::uint32_t) override { return {}; }
+        std::uint8_t getClusterExpansionZoom(std::uint32_t) override { return 0; }
+
+        bool hasRequests() const { return !requests.empty(); }
+        void deliver() {
+            for (auto& request : std::exchange(requests, {})) {
+                request();
+            }
+        }
+
+    private:
+        std::shared_ptr<GeoJSONData> data;
+        std::vector<std::function<void()>> requests;
+    };
+
+    MapTest<> test{1, MapMode::Continuous};
+    test.map.getStyle().loadJSON(R"({
+      "version": 8,
+      "sources": {
+        "points": {"type": "geojson", "data": {"type": "Point", "coordinates": [0, 0]}}
+      },
+      "layers": [{"id": "points", "type": "circle", "source": "points"}]
+    })");
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{0, 0}).withZoom(0));
+
+    bool reachedEvent = false;
+    auto stopAtEvent = [&] {
+        reachedEvent = true;
+        test.runLoop.stop();
+    };
+    auto runUntilStopped = [&] {
+        reachedEvent = false;
+        bool timedOut = false;
+        util::Timer watchdog;
+        watchdog.start(Seconds(5), Duration::zero(), [&] {
+            timedOut = true;
+            test.runLoop.stop();
+        });
+        while (!reachedEvent && !timedOut) {
+            test.runLoop.run();
+        }
+        return reachedEvent;
+    };
+    auto query = [&](const LatLng& point) {
+        return test.frontend.getRenderer()->queryRenderedFeatures(test.frontend.pixelForLatLng(point));
+    };
+
+    test.observer.didBecomeIdleCallback = [&] {
+        stopAtEvent();
+    };
+    ASSERT_TRUE(runUntilStopped());
+    ASSERT_EQ(query(LatLng{0, 0}).size(), 1u);
+    auto* source = test.map.getStyle().getSource("points")->as<GeoJSONSource>();
+    ASSERT_NE(source, nullptr);
+
+    auto defer = [&](const char* geojson) {
+        return std::make_shared<DeferredGeoJSONData>(
+            GeoJSONData::create(mapbox::geojson::parse(geojson), Scheduler::GetSequenced()));
+    };
+    auto waitForDeferredFrame = [&](const std::shared_ptr<DeferredGeoJSONData>& deferred) {
+        bool wentIdle = false;
+        test.observer.didBecomeIdleCallback = [&] {
+            wentIdle = true;
+        };
+        test.observer.didFinishRenderingFrameCallback = [&](const auto&) {
+            if (deferred->hasRequests()) stopAtEvent();
+        };
+        source->setGeoJSONData(deferred);
+        const bool reachedFrame = runUntilStopped();
+        test.observer.didFinishRenderingFrameCallback = {};
+        test.observer.didBecomeIdleCallback = {};
+        EXPECT_FALSE(wentIdle);
+        return reachedFrame;
+    };
+
+    auto updated = defer(R"({"type": "Point", "coordinates": [30, 0]})");
+    ASSERT_TRUE(waitForDeferredFrame(updated));
+    EXPECT_TRUE(query(LatLng{0, 30}).empty());
+
+    test.observer.didBecomeIdleCallback = [&] {
+        EXPECT_TRUE(query(LatLng{0, 0}).empty());
+        EXPECT_EQ(query(LatLng{0, 30}).size(), 1u);
+        stopAtEvent();
+    };
+    updated->deliver();
+    ASSERT_TRUE(runUntilStopped()) << "The map did not become idle after the update finished";
+
+    auto abandoned = defer(R"({"type": "Point", "coordinates": [-30, 0]})");
+    // Queue a layout change in the same frame as the data request.
+    static_cast<CircleLayer*>(test.map.getStyle().getLayer("points"))->setCircleSortKey(1.0f);
+    ASSERT_TRUE(waitForDeferredFrame(abandoned));
+    // Change the retained tile's layers in the frame that clears the source data.
+    if (addLayerOnCancellation) {
+        test.map.getStyle().addLayer(std::make_unique<CircleLayer>("second", "points"));
+    }
+    const auto expectedLayerCount = addLayerOnCancellation ? 2u : 1u;
+    test.observer.didBecomeIdleCallback = [&] {
+        EXPECT_EQ(query(LatLng{0, 30}).size(), expectedLayerCount);
+        EXPECT_TRUE(query(LatLng{0, -30}).empty());
+        stopAtEvent();
+    };
+    source->setGeoJSONData(nullptr);
+    ASSERT_TRUE(runUntilStopped()) << "The map did not become idle after abandoning an update";
+    unsigned restartedParses = 0;
+    test.observer.onTileActionCallback = [&](TileOperation operation, const OverscaledTileID&, const std::string&) {
+        if (operation == TileOperation::StartParse) ++restartedParses;
+    };
+    abandoned->deliver();
+    test.map.triggerRepaint();
+    ASSERT_TRUE(runUntilStopped());
+    EXPECT_EQ(restartedParses, 0u);
+    test.observer.onTileActionCallback = {};
+
+    auto resumed = defer(R"({"type": "Point", "coordinates": [45, 0]})");
+    ASSERT_TRUE(waitForDeferredFrame(resumed));
+    test.observer.didBecomeIdleCallback = [&] {
+        EXPECT_TRUE(query(LatLng{0, 30}).empty());
+        EXPECT_EQ(query(LatLng{0, 45}).size(), expectedLayerCount);
+        stopAtEvent();
+    };
+    resumed->deliver();
+    ASSERT_TRUE(runUntilStopped());
+
+    auto removed = defer(R"({"type": "Point", "coordinates": [-30, 0]})");
+    ASSERT_TRUE(waitForDeferredFrame(removed));
+    test.observer.didBecomeIdleCallback = [&] {
+        EXPECT_TRUE(query(LatLng{0, 45}).empty());
+        stopAtEvent();
+    };
+    if (addLayerOnCancellation) test.map.getStyle().removeLayer("second");
+    test.map.getStyle().removeLayer("points");
+    test.map.getStyle().removeSource("points");
+    ASSERT_TRUE(runUntilStopped()) << "The map did not become idle after removing the source";
+    removed->deliver();
+}
+
+TEST(Map, IdleWaitsForUpdatedGeoJSONTile) {
+    checkIdleAfterGeoJSONUpdate(false);
+}
+
+TEST(Map, IdleAfterGeoJSONCancellationWithSameFrameLayerChange) {
+    checkIdleAfterGeoJSONUpdate(true);
 }
 
 TEST(Map, SourceMinimumUpdateIntervalOverride) {
@@ -1931,6 +2152,37 @@ TEST(Map, ResourceError) {
     }
 }
 
+TEST(Map, StillImageAfterTileError) {
+    MapTest<> test;
+    test.fileSource->tileResponse = [&](const Resource&) {
+        Response response;
+        response.error = std::make_unique<Response::Error>(Response::Error::Reason::Server, "Tile failed");
+        return response;
+    };
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "mapbox": {"type": "vector", "tiles": ["http://example.com/{z}-{x}-{y}.vector.pbf"]}
+      },
+      "layers": [{"id": "water", "type": "fill", "source": "mapbox", "source-layer": "water"}]
+    })STYLE");
+    EXPECT_THROW(test.frontend.render(test.map), std::runtime_error);
+
+    // The errored tile stays complete, even when a new layer relays it out, so the next still image finishes, as it
+    // does over an errored raster tile.
+    test.map.getStyle().addLayer(std::make_unique<LineLayer>("line", "mapbox"));
+    std::optional<std::exception_ptr> result;
+    util::Timer timeout;
+    timeout.start(std::chrono::seconds(5), Duration::zero(), [&] { test.runLoop.stop(); });
+    test.map.renderStill([&](const std::exception_ptr& error) {
+        result = error;
+        test.runLoop.stop();
+    });
+    test.runLoop.run();
+    ASSERT_TRUE(result) << "The still image did not finish";
+    EXPECT_EQ(nullptr, *result);
+}
+
 TEST(Map, StencilOverflow) {
     MapTest<> test;
 
@@ -2186,6 +2438,36 @@ TEST(Map, ObserveTileLifecycle) {
     }
 }
 
+TEST(Map, EmptyPlacementDoesNotRequestRepaint) {
+    MapTest<> test{1, MapMode::Continuous};
+    std::optional<MapObserver::RenderFrameStatus> status;
+    test.observer.didFinishRenderingFrameCallback = [&](auto value) {
+        status = value;
+    };
+    test.map.getStyle().loadJSON(R"({
+        "version": 8, "sources": {}, "transition": {"duration": 0},
+        "layers": [{"id": "background", "type": "background", "paint": {"background-color": "white"}}]
+    })");
+    test.runLoop.runOnce();
+
+    // Reuse the same update timestamp to stay within the placement interval.
+    for (int frame = 0; frame < 2; ++frame) {
+        status.reset();
+        test.frontend.renderFrame();
+        ASSERT_TRUE(status);
+        EXPECT_FALSE(status->needsRepaint);
+    }
+
+    auto& background = *static_cast<BackgroundLayer*>(test.map.getStyle().getLayer("background"));
+    test.map.getStyle().setTransitionOptions({Milliseconds(300)});
+    background.setBackgroundColor(Color::red());
+    test.runLoop.runOnce();
+    status.reset();
+    test.frontend.renderFrame();
+    ASSERT_TRUE(status);
+    EXPECT_TRUE(status->needsRepaint);
+}
+
 TEST(BackgroundLayer, ImmediateStyleReplacementRetainsColor) {
     MapTest<> test;
     for (int iteration = 0; iteration < 2; ++iteration) {
@@ -2409,6 +2691,158 @@ TEST(Map, FeatureStateChangesRenderedStyle) {
     }
 }
 
+static void loadSelectableHalvesStyle(MapTest<>& test) {
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {
+        "fs": {
+          "type": "geojson",
+          "data": {
+            "type": "FeatureCollection",
+            "features": [{
+              "type": "Feature",
+              "id": 1,
+              "properties": {},
+              "geometry": {
+                "type": "Polygon",
+                "coordinates": [[[-180, -85], [0, -85], [0, 85], [-180, 85], [-180, -85]]]
+              }
+            }, {
+              "type": "Feature",
+              "id": 2,
+              "properties": {},
+              "geometry": {
+                "type": "Polygon",
+                "coordinates": [[[0, -85], [180, -85], [180, 85], [0, 85], [0, -85]]]
+              }
+            }]
+          }
+        }
+      },
+      "layers": [{
+        "id": "fill",
+        "type": "fill",
+        "source": "fs",
+        "paint": {
+          "fill-color": ["case", ["boolean", ["feature-state", "selected"], false], "#ff0000", "#0000ff"]
+        }
+      }]
+    })STYLE");
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{0, 0}).withZoom(0.0));
+}
+
+// Returns whether feature 1 (left half) and feature 2 (right half) render as selected.
+static std::pair<bool, bool> renderSelectedHalves(MapTest<>& test) {
+    const auto image = test.frontend.render(test.map).image;
+    const auto isSelected = [&](size_t x) {
+        const auto* pixel = image.data.get() + (image.size.height / 2) * image.stride() + x * image.channels;
+        return pixel[0] > 200 && pixel[2] < 40;
+    };
+    return {isSelected(image.size.width / 4), isSelected(image.size.width * 3 / 4)};
+}
+
+TEST(Map, FeatureStateRemovalAndChangeOfAnotherFeatureBeforeOneRender) {
+    MapTest<> test;
+    loadSelectableHalvesStyle(test);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(false, false));
+    auto* renderer = test.frontend.getRenderer();
+    FeatureState selected;
+    selected["selected"] = true;
+
+    renderer->setFeatureState("fs", {}, "1", selected);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(true, false));
+
+    renderer->removeFeatureState("fs", {}, "1"s, {});
+    renderer->setFeatureState("fs", {}, "2", selected);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(false, true));
+}
+
+TEST(Map, FeatureStateKeyRemovalAndChangeOfSameKeyBeforeOneRender) {
+    MapTest<> test;
+    loadSelectableHalvesStyle(test);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(false, false));
+    auto* renderer = test.frontend.getRenderer();
+    FeatureState selected;
+    selected["selected"] = true;
+
+    renderer->setFeatureState("fs", {}, "1", selected);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(true, false));
+
+    renderer->removeFeatureState("fs", {}, "1"s, "selected"s);
+    renderer->setFeatureState("fs", {}, "1", selected);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(true, false));
+
+    renderer->setFeatureState("fs", {}, "1", selected);
+    renderer->removeFeatureState("fs", {}, "1"s, "selected"s);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(false, false));
+}
+
+TEST(Map, FeatureStateChangeAndRemovalOfSameFeatureBeforeOneRender) {
+    MapTest<> test;
+    loadSelectableHalvesStyle(test);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(false, false));
+    auto* renderer = test.frontend.getRenderer();
+    FeatureState selected;
+    selected["selected"] = true;
+    FeatureState hovered;
+    hovered["hovered"] = true;
+
+    renderer->setFeatureState("fs", {}, "1", selected);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(true, false));
+
+    renderer->setFeatureState("fs", {}, "1", hovered);
+    renderer->removeFeatureState("fs", {}, "1"s, {});
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(false, false));
+}
+
+TEST(Map, FeatureStateKeyRemovalsOfTwoFeaturesBeforeOneRender) {
+    MapTest<> test;
+    loadSelectableHalvesStyle(test);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(false, false));
+    auto* renderer = test.frontend.getRenderer();
+    FeatureState selected;
+    selected["selected"] = true;
+
+    renderer->setFeatureState("fs", {}, "1", selected);
+    renderer->setFeatureState("fs", {}, "2", selected);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(true, true));
+
+    renderer->removeFeatureState("fs", {}, "1"s, "selected"s);
+    renderer->removeFeatureState("fs", {}, "2"s, "selected"s);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(false, false));
+}
+
+TEST(Map, FeatureStateChangeSourceRemovalAndChangeBeforeOneRender) {
+    MapTest<> test;
+    loadSelectableHalvesStyle(test);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(false, false));
+    auto* renderer = test.frontend.getRenderer();
+    FeatureState selected;
+    selected["selected"] = true;
+
+    renderer->setFeatureState("fs", {}, "1", selected);
+    renderer->removeFeatureState("fs", {}, {}, {});
+    renderer->setFeatureState("fs", {}, "2", selected);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(false, true));
+}
+
+TEST(Map, FeatureStateSourceRemovalAndChangeBeforeOneRender) {
+    MapTest<> test;
+    loadSelectableHalvesStyle(test);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(false, false));
+    auto* renderer = test.frontend.getRenderer();
+    FeatureState selected;
+    selected["selected"] = true;
+
+    renderer->setFeatureState("fs", {}, "1", selected);
+    renderer->setFeatureState("fs", {}, "2", selected);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(true, true));
+
+    renderer->removeFeatureState("fs", {}, {}, {});
+    renderer->setFeatureState("fs", {}, "2", selected);
+    EXPECT_EQ(renderSelectedHalves(test), std::make_pair(false, true));
+}
+
 static std::size_t countGreenPixels(const PremultipliedImage& image) {
     std::size_t greenPixels = 0;
     for (std::size_t i = 0; i < image.bytes(); i += image.channels) {
@@ -2600,3 +3034,167 @@ TEST(Map, TileDrawsItsMissingTextOnceTheGlyphRangeLoads) {
     EXPECT_EQ(drawn("b"), 1u);
     EXPECT_EQ(drawn("a"), 1u);
 }
+
+class LateStyleImageTest : public testing::TestWithParam<std::tuple<bool, bool>> {};
+
+TEST_P(LateStyleImageTest, RendersImageAddedAfterLayout) {
+    const auto [synchronous, withText] = GetParam();
+    MapTest<> test;
+    test.frontend.setSize({512, 512});
+    test.map.setSize({512, 512});
+    test.fileSource->glyphsResponse = [](const Resource&) {
+        Response response;
+        response.data = std::make_shared<std::string>(util::read_file("test/fixtures/resources/glyphs.pbf"));
+        return response;
+    };
+    test.map.getStyle().loadJSON(R"({
+        "version": 8,
+        "glyphs": "https://example.com/{fontstack}/{range}.pbf",
+        "sources": {},
+        "layers": [{"id": "background", "type": "background", "paint": {"background-color": "white"}}]
+    })");
+
+    GeoJSONOptions options;
+    options.synchronousUpdate = synchronous;
+    auto source = std::make_unique<GeoJSONSource>("point", makeMutable<GeoJSONOptions>(options));
+    source->setGeoJSON(Geometry<double>{Point<double>{0.0, 0.0}});
+    test.map.getStyle().addSource(std::move(source));
+
+    auto layer = std::make_unique<SymbolLayer>("symbol", "point");
+    layer->setIconImage({"marker"s});
+    layer->setIconAnchor(SymbolAnchorType::Bottom);
+    layer->setIconAllowOverlap(true);
+    layer->setIconIgnorePlacement(true);
+    layer->setTextField(expression::Formatted(withText ? "New place" : ""));
+    layer->setTextFont(FontStack{"Open Sans Regular"});
+    layer->setTextAnchor(SymbolAnchorType::Top);
+    layer->setTextAllowOverlap(true);
+    layer->setTextIgnorePlacement(true);
+    test.map.getStyle().addLayer(std::move(layer));
+
+    // Complete tile layout with the image missing, then add it without changing the camera or layers.
+    const Size iconSize{32, 32};
+    const auto before = test.frontend.render(test.map).image;
+    const auto x = before.size.width / 2;
+    const auto y = before.size.height / 2 - iconSize.height / 2;
+    const auto* beforePixel = before.data.get() + y * before.stride() + x * before.channels;
+    ASSERT_EQ(beforePixel[0], 255);
+    ASSERT_EQ(beforePixel[1], 255);
+    ASSERT_EQ(beforePixel[2], 255);
+
+    PremultipliedImage icon(iconSize);
+    for (size_t i = 0; i < icon.bytes(); i += 4) {
+        icon.data[i] = 255;
+        icon.data[i + 1] = 0;
+        icon.data[i + 2] = 0;
+        icon.data[i + 3] = 255;
+    }
+    test.map.getStyle().addImage(std::make_unique<style::Image>("marker", std::move(icon), 1.0f));
+    const auto after = test.frontend.render(test.map).image;
+    const auto* afterPixel = after.data.get() + y * after.stride() + x * after.channels;
+    EXPECT_EQ(afterPixel[0], 255);
+    EXPECT_EQ(afterPixel[1], 0);
+    EXPECT_EQ(afterPixel[2], 0);
+    EXPECT_EQ(afterPixel[3], 255);
+}
+
+INSTANTIATE_TEST_SUITE_P(GeoJSON,
+                         LateStyleImageTest,
+                         testing::Combine(testing::Bool(), testing::Bool()),
+                         [](const testing::TestParamInfo<std::tuple<bool, bool>>& paramInfo) {
+                             const bool synchronous = std::get<0>(paramInfo.param);
+                             const bool withText = std::get<1>(paramInfo.param);
+                             return std::string(synchronous ? "Synchronous" : "Asynchronous") +
+                                    (withText ? "WithText" : "IconOnly");
+                         });
+
+class ColorRampGlobalStateTest : public testing::TestWithParam<std::string> {};
+
+TEST_P(ColorRampGlobalStateTest, RendersCurrentStateAfterUnrelatedStateChange) {
+    const auto& type = GetParam();
+    const std::string rampProperty = type == "line" ? "line-gradient" : type + "-color";
+    const auto ramp = [&](const std::string& color) {
+        const std::string input = type == "line"      ? R"(["line-progress"], 0, )"
+                                  : type == "heatmap" ? R"(["heatmap-density"], 0, )"
+                                                      : R"(["elevation"], -20000, )";
+        const std::string end = type == "color-relief" ? ", 20000, " : ", 1, ";
+        return R"(["interpolate", ["linear"], )" + input + color + end + color + "]";
+    };
+    const std::string stateColor = R"(["global-state", "color"])";
+
+    MapTest<> test;
+    test.fileSource->tileResponse = [](const Resource&) {
+        // Opaque black decodes to an elevation of -10000 m.
+        PremultipliedImage dem({256, 256});
+        for (size_t i = 3; i < dem.bytes(); i += 4) {
+            dem.data[i] = 255;
+        }
+        Response response;
+        response.data = std::make_shared<std::string>(encodePNG(dem));
+        return response;
+    };
+    test.map.getStyle().loadJSON(R"({
+        "version": 8,
+        "state": {"color": {"default": "red"}, "unrelated": {"default": 0}},
+        "sources": {
+            "line": {
+                "type": "geojson",
+                "lineMetrics": true,
+                "data": {"type": "LineString", "coordinates": [[-20, 0], [20, 0]]}
+            },
+            "heatmap": {"type": "geojson", "data": {"type": "Point", "coordinates": [0, 0]}},
+            "color-relief": {"type": "raster-dem", "tiles": ["https://example.com/{z}/{x}/{y}.png"]}
+        },
+        "layers": [{"id": "background", "type": "background", "paint": {"background-color": "white"}}]
+    })");
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{0.0, 0.0}).withZoom(2.0));
+    test.frontend.render(test.map);
+
+    const auto expectCenter = [&](const Color& expected) {
+        const auto image = test.frontend.render(test.map).image;
+        const auto* pixel = image.data.get() + (image.size.height / 2) * image.stride() +
+                            (image.size.width / 2) * image.channels;
+        EXPECT_NEAR(pixel[0], expected.r * 255, 2);
+        EXPECT_NEAR(pixel[1], expected.g * 255, 2);
+        EXPECT_NEAR(pixel[2], expected.b * 255, 2);
+    };
+    const auto setRamp = [&](const std::string& color) {
+        JSDocument document;
+        document.Parse<0>(ramp(color).c_str());
+        const JSValue& value = document;
+        ASSERT_FALSE(document.HasParseError());
+        EXPECT_FALSE(test.map.getStyle().getLayer("ramp")->setProperty(rampProperty, conversion::Convertible(&value)));
+    };
+
+    const std::string extraPaint = type == "line"      ? R"(, "line-width": 16)"
+                                   : type == "heatmap" ? R"(, "heatmap-radius": 64)"
+                                                       : "";
+    const std::string layerJSON = R"({"id": "ramp", "type": ")" + type + R"(", "source": ")" + type +
+                                  R"(", "paint": {")" + rampProperty + R"(": )" + ramp(stateColor) + extraPaint + "}}";
+    conversion::Error error;
+    auto layer = conversion::convertJSON<std::unique_ptr<Layer>>(layerJSON, error);
+    ASSERT_TRUE(layer) << error.message;
+
+    // The layer joins the render tree in the same update as a write to a key its ramp does not read.
+    test.map.getStyle().setGlobalStateProperty("unrelated", 1.0);
+    test.map.getStyle().addLayer(std::move(*layer));
+    expectCenter(Color::red());
+
+    // While the ramp reads no state, the layer skips evaluation for state changes.
+    setRamp(R"("lime")");
+    expectCenter(Color(0, 1, 0, 1));
+    test.map.getStyle().setGlobalStateProperty("color", "blue"s);
+    expectCenter(Color(0, 1, 0, 1));
+
+    // The ramp reads the state again in the same update as another unrelated write.
+    test.map.getStyle().setGlobalStateProperty("unrelated", 2.0);
+    setRamp(stateColor);
+    expectCenter(Color::blue());
+}
+
+INSTANTIATE_TEST_SUITE_P(Rendering,
+                         ColorRampGlobalStateTest,
+                         testing::Values("line", "heatmap", "color-relief"),
+                         [](const testing::TestParamInfo<std::string>& paramInfo) {
+                             return paramInfo.param == "color-relief" ? "colorRelief"s : paramInfo.param;
+                         });

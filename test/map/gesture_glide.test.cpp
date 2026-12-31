@@ -66,7 +66,7 @@ TEST(GestureGlide, ASlowDragSettlesInATenthOfASecond) {
 // 343 a flick keeps the glide it had, from its first speed on
 TEST(GestureGlide, AFlickDoesNotSettle) {
     for (const double speed : {GestureGlide::flickSpeed, 600.0}) {
-        EXPECT_EQ(GestureGlide::afterPan(speed).distance(), GestureGlide::pan(speed).distance());
+        EXPECT_DOUBLE_EQ(GestureGlide::afterPan(speed).distance(), GestureGlide::pan(speed).distance());
         EXPECT_EQ(GestureGlide::afterPanEasing(speed).solve(0.3, 1e-6), GestureGlide::panEasing().solve(0.3, 1e-6));
     }
     EXPECT_LT(GestureGlide::afterPan(GestureGlide::flickSpeed - 1).distance(), 4);
