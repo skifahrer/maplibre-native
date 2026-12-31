@@ -99,9 +99,11 @@ public:
             .spriteLoaded = p.spriteLoaded,
             .transitionOptions = p.transitionOptions,
             .light = p.light,
+            .terrain = p.terrain,
             .images = p.images,
             .sources = p.sources,
             .layers = p.layers,
+            .globalState = p.globalState,
             .annotationManager = p.annotationManager,
             .fileSource = p.fileSource,
             .prefetchZoomDelta = p.prefetchZoomDelta,
@@ -113,6 +115,7 @@ public:
             .tileLodPitchThreshold = p.tileLodPitchThreshold,
             .tileLodZoomShift = p.tileLodZoomShift,
             .tileLodMode = p.tileLodMode,
+            .transitionTargetCenter = p.transitionTargetCenter,
         });
         gfx::BackendScope scope{*getBackend()};
         getRenderer()->render(parameters);

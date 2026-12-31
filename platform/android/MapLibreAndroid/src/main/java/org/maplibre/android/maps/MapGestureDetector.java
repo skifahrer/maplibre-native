@@ -161,7 +161,6 @@ final class MapGestureDetector {
           org.maplibre.android.gestures.R.dimen.mapbox_defaultScaleSpanSinceStartThreshold));
       MoveGestureListener moveGestureListener = new MoveGestureListener();
       ScaleGestureListener scaleGestureListener = new ScaleGestureListener(
-        context.getResources().getDimension(R.dimen.maplibre_minimum_scale_speed),
         context.getResources().getDimension(R.dimen.maplibre_minimum_angled_scale_speed)
       );
       RotateGestureListener rotateGestureListener = new RotateGestureListener(
@@ -694,14 +693,12 @@ final class MapGestureDetector {
 
   private final class ScaleGestureListener extends StandardScaleGestureDetector.SimpleStandardOnScaleGestureListener {
 
-    private final float minimumGestureSpeed;
     private final float minimumAngledGestureSpeed;
     private boolean quickZoom;
     private double screenHeight;
     private double startZoom;
 
-    ScaleGestureListener(float minimumGestureSpeed, float minimumAngledGestureSpeed) {
-      this.minimumGestureSpeed = minimumGestureSpeed;
+    ScaleGestureListener(float minimumAngledGestureSpeed) {
       this.minimumAngledGestureSpeed = minimumAngledGestureSpeed;
     }
 
@@ -729,10 +726,7 @@ final class MapGestureDetector {
             return false;
           }
           double speed = Math.abs(currSpan - prevSpan) / (currTime - prevTime);
-          if (speed < minimumGestureSpeed) {
-            // do not scale if the minimal gesture speed is not met
-            return false;
-          } else if (!gesturesManager.getRotateGestureDetector().isInProgress()) {
+          if (!gesturesManager.getRotateGestureDetector().isInProgress()) {
             float rotationDeltaSinceLast = gesturesManager.getRotateGestureDetector().getDeltaSinceLast();
             if (Math.abs(rotationDeltaSinceLast) > 0.4 && speed < minimumAngledGestureSpeed) {
               // do not scale in case we're preferring to start rotation

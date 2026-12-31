@@ -116,9 +116,24 @@ layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idSymbolOpacityInstancedD
     OpacityInstance instance[];
 } opacityInstanceVector;
 
-#if !defined(HAS_UNIFORM_u_opacity)
+#if !defined(HAS_UNIFORM_u_opacity) || !defined(HAS_UNIFORM_u_fill_color) || !defined(HAS_UNIFORM_u_halo_color) || !defined(HAS_UNIFORM_u_halo_width) || !defined(HAS_UNIFORM_u_halo_blur)
+// Same order as in TextPaintProperties/IconPaintProperties
 struct DataInstance {
+#if !defined(HAS_UNIFORM_u_opacity)
     float opacity[2];
+#endif
+#if !defined(HAS_UNIFORM_u_fill_color)
+    float fill_color[4];
+#endif
+#if !defined(HAS_UNIFORM_u_halo_color)
+    float halo_color[4];
+#endif
+#if !defined(HAS_UNIFORM_u_halo_width)
+    float halo_width[2];
+#endif
+#if !defined(HAS_UNIFORM_u_halo_blur)
+    float halo_blur[2];
+#endif
 };
 
 layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idSymbolDataInstancedDrawableUBO) readonly buffer DataInstanceDrawableUBOVector {
@@ -376,6 +391,7 @@ layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idSymbolOpacityInstancedD
 } opacityInstanceVector;
 
 #if !defined(HAS_UNIFORM_u_opacity) || !defined(HAS_UNIFORM_u_fill_color) || !defined(HAS_UNIFORM_u_halo_color) || !defined(HAS_UNIFORM_u_halo_width) || !defined(HAS_UNIFORM_u_halo_blur)
+// Same order as in TextPaintProperties/IconPaintProperties
 struct DataInstance {
 #if !defined(HAS_UNIFORM_u_opacity)
     float opacity[2];
@@ -753,6 +769,7 @@ layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idSymbolOpacityInstancedD
 } opacityInstanceVector;
 
 #if !defined(HAS_UNIFORM_u_opacity) || !defined(HAS_UNIFORM_u_fill_color) || !defined(HAS_UNIFORM_u_halo_color) || !defined(HAS_UNIFORM_u_halo_width) || !defined(HAS_UNIFORM_u_halo_blur)
+// Same order as in TextPaintProperties/IconPaintProperties
 struct DataInstance {
 #if !defined(HAS_UNIFORM_u_opacity)
     float opacity[2];

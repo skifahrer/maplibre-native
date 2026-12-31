@@ -61,6 +61,30 @@ tab to go sooner.
 A pull request or push that changes only `.github/` or `*.md` files is not built: `terrain-ios`
 marks it green at once. To try a workflow change, run `terrain-ios` by hand on its branch.
 
+### Fixes taken before upstream merges them
+
+#353 took these open pull requests of upstream, one commit each. When one is merged upstream, git
+may ask to resolve it against ours: take upstream's, as the change is theirs.
+
+- Every platform: 4575, 4629, 4640, 4657, 4703, 4704, 4714, 4722, 4833, 4834, 4835, 4891, 4920,
+  4921, 4925, 4927, 4931, 4933, 4944, 4973, 4974, 4975, 4977, 4979, 5016, 5189, 5192, 5193,
+  5202, 5226, 5283, 5291, 5310, 5318, 4574
+- OpenGL and Vulkan: 4578, 4707, 4866, 4951, 5184, 5286
+- Android: 4763, 4882, 5122, 5313
+- iOS and Metal: 4535, 4537, 4982, 5209, 5245, 5282
+
+Left out, so nobody weighs them again:
+
+| Upstream's open | Why |
+|---|---|
+| 4342, 4580, 4674, 4706, 4708, 4754, 4800, 4929, 4976 | Ours fixes the same another way |
+| 5206 | Drape mips, which #164 took out |
+| 4468, 4626, 4966 | They change the camera's moves, which are ours |
+| 5125, 5126, 5128, 5285 | They rewrite the tile cover, which is ours |
+| 4378 | It changes depth and stencil of 3D layers, which is ours |
+| 5181 | It changes our 3D building shader and leaves out the building pictures it moves by a pixel |
+| 5161 | It changes when paint is redrawn, which our drapes count on |
+
 ## Releases
 
 Each push to `master` that changes the framework runs `terrain-ios` and publishes

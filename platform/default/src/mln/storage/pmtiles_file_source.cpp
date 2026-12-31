@@ -1,6 +1,8 @@
 #include <cstdlib>
+#include <algorithm>
 #include <sstream>
 #include <map>
+#include <tuple>
 
 #include <mln/platform/settings.hpp>
 #include <mln/storage/file_source_manager.hpp>
@@ -69,6 +71,8 @@ public:
     // Generate a tilejson resource from .pmtiles file
     void request_tilejson(AsyncRequest* req, const Resource& resource, const ActorRef<FileSourceRequest>& ref) {
         auto url = extract_url(resource.url);
+
+        dropCachesIfLocalFileChanged(url);
 
         getMetadata(url, req, [=, this](std::unique_ptr<Response::Error> error) {
             Response response;
@@ -204,6 +208,9 @@ public:
         });
     }
 
+    // Drops the requests made on behalf of `req` once its requester lets it go.
+    void cancel(AsyncRequest* req) { tasks.erase(req); }
+
     void setResourceOptions(ResourceOptions options) {
         std::scoped_lock lock(resourceOptionsMutex);
         resourceOptions = std::move(options);
@@ -235,7 +242,36 @@ private:
     std::map<std::string, std::string> metadata_cache;
     std::map<std::string, std::map<std::string, std::vector<pmtiles::entryv3>>> directory_cache;
     std::map<std::string, std::vector<std::string>> directory_cache_control;
+    std::map<std::string, std::tuple<uint64_t, int64_t, int64_t>> local_file_stamps;
     std::map<AsyncRequest*, std::unique_ptr<AsyncRequest>> tasks;
+
+    // A local archive replaced at the same path (an app updating its offline data) would otherwise be read
+    // with the old file's header and directories, at the old offsets, until the process restarts. Checked
+    // when a source asks for its TileJSON, so a style reload picks up the new file and tile requests pay
+    // nothing.
+    void dropCachesIfLocalFileChanged(const std::string& url) {
+        if (!url.starts_with(mln::util::FILE_PROTOCOL)) {
+            return;
+        }
+
+        const auto path = util::percentDecode(url.substr(std::char_traits<char>::length(mln::util::FILE_PROTOCOL)));
+        struct stat info{};
+        if (stat(path.c_str(), &info) != 0) {
+            return;
+        }
+
+        const auto stamp = std::make_tuple(static_cast<uint64_t>(info.st_ino),
+                                           static_cast<int64_t>(info.st_size),
+                                           static_cast<int64_t>(info.st_mtime));
+        const auto known = local_file_stamps.find(url);
+        if (known != local_file_stamps.end() && known->second != stamp) {
+            header_cache.erase(url);
+            metadata_cache.erase(url);
+            directory_cache.erase(url);
+            directory_cache_control.erase(url);
+        }
+        local_file_stamps[url] = stamp;
+    }
 
     std::shared_ptr<FileSource> getFileSource() {
         if (!fileSource) {
@@ -487,12 +523,32 @@ private:
 
         std::string directory_cache_key = url + "|" + std::to_string(directoryOffset) + "|" +
                                           std::to_string(directoryLength);
-        directory_cache.at(url).emplace(directory_cache_key, pmtiles::deserialize_directory(directoryData));
-        directory_cache_control.at(url).emplace_back(directory_cache_key);
+        auto& cache = directory_cache.at(url);
+        auto& control = directory_cache_control.at(url);
 
-        if (directory_cache_control.at(url).size() > MAX_DIRECTORY_CACHE_ENTRIES) {
-            directory_cache.at(url).erase(directory_cache_control.at(url).front());
-            directory_cache_control.at(url).erase(directory_cache_control.at(url).begin());
+        // Concurrent requests for the same directory each fetch and store it. Keep
+        // a single LRU entry per key so eviction never drops a directory that is
+        // still listed, such as the one the caller is about to read.
+        if (cache.contains(directory_cache_key)) {
+            touchDirectory(control, directory_cache_key);
+            return;
+        }
+
+        cache.emplace(directory_cache_key, pmtiles::deserialize_directory(directoryData));
+        control.emplace_back(directory_cache_key);
+
+        if (control.size() > MAX_DIRECTORY_CACHE_ENTRIES) {
+            cache.erase(control.front());
+            control.erase(control.begin());
+        }
+    }
+
+    // Mark a resident directory as most recently used: move its key to the
+    // back of the LRU list.
+    static void touchDirectory(std::vector<std::string>& control, const std::string& directory_cache_key) {
+        auto it = std::ranges::find(control, directory_cache_key);
+        if (it != control.end()) {
+            std::ranges::rotate(it, it + 1, control.end());
         }
     }
 
@@ -505,17 +561,7 @@ private:
                                           std::to_string(directoryLength);
 
         if (directory_cache.contains(url) && directory_cache.at(url).contains(directory_cache_key)) {
-            if (directory_cache_control.at(url).back() != directory_cache_key) {
-                directory_cache_control.at(url).emplace_back(directory_cache_key);
-
-                for (auto it = directory_cache_control.at(url).begin(); it != directory_cache_control.at(url).end();
-                     ++it) {
-                    if (*it == directory_cache_key) {
-                        directory_cache_control.at(url).erase(it);
-                        break;
-                    }
-                }
-            }
+            touchDirectory(directory_cache_control.at(url), directory_cache_key);
 
             callback(std::unique_ptr<Response::Error>());
             return;
@@ -598,9 +644,22 @@ private:
                     return;
                 }
 
-                pmtiles::headerv3 header = header_cache.at(url);
-                std::vector<pmtiles::entryv3> directory = directory_cache.at(url).at(
-                    url + "|" + std::to_string(directoryOffset) + "|" + std::to_string(directoryLength));
+                // The caches can be dropped while this directory was being read (the local file changed).
+                const auto headerEntry = header_cache.find(url);
+                const auto directories = directory_cache.find(url);
+                const std::string directoryKey = url + "|" + std::to_string(directoryOffset) + "|" +
+                                                 std::to_string(directoryLength);
+                if (headerEntry == header_cache.end() || directories == directory_cache.end() ||
+                    !directories->second.contains(directoryKey)) {
+                    callback(std::make_pair(0, 0),
+                             std::make_unique<Response::Error>(
+                                 Response::Error::Reason::Other,
+                                 std::string("Error fetching PMTiles tile address: the archive changed")));
+                    return;
+                }
+
+                pmtiles::headerv3 header = headerEntry->second;
+                std::vector<pmtiles::entryv3> directory = directories->second.at(directoryKey);
 
                 pmtiles::entryv3 entry = pmtiles::find_tile(directory, tileID);
 
@@ -642,6 +701,8 @@ PMTilesFileSource::PMTilesFileSource(const ResourceOptions& resourceOptions, con
 
 std::unique_ptr<AsyncRequest> PMTilesFileSource::request(const Resource& resource, FileSource::Callback callback) {
     auto req = std::make_unique<FileSourceRequest>(std::move(callback));
+
+    req->onCancel([actorRef = thread->actor(), req = req.get()]() { actorRef.invoke(&Impl::cancel, req); });
 
     // assume if there is a tile request, that the pmtiles file has been validated
     if (resource.kind == Resource::Tile) {

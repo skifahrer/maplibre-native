@@ -14,6 +14,7 @@
 
 #include <mapbox/geometry/envelope.hpp>
 
+#include <algorithm>
 #include <cassert>
 #include <string>
 
@@ -155,7 +156,7 @@ void FeatureIndex::query(std::unordered_map<std::string, std::vector<Feature>>& 
                          const double scale,
                          const RenderedQueryOptions& queryOptions,
                          const GlobalStateMap* globalState,
-                         const UnwrappedTileID& tileID,
+                         const OverscaledTileID& tileID,
                          const std::unordered_map<std::string, const RenderLayer*>& layers,
                          const float additionalQueryPadding,
                          const SourceFeatureState& sourceFeatureState) const {
@@ -186,7 +187,7 @@ void FeatureIndex::query(std::unordered_map<std::string, std::vector<Feature>>& 
                    indexedFeature,
                    queryOptions,
                    globalState,
-                   tileID.canonical,
+                   tileID,
                    layers,
                    queryGeometry,
                    transformState,
@@ -239,7 +240,7 @@ std::unordered_map<std::string, std::vector<Feature>> FeatureIndex::lookupSymbol
                    symbolFeature,
                    queryOptions,
                    globalState,
-                   tileID.canonical,
+                   tileID,
                    layers,
                    GeometryCoordinates(),
                    {},
@@ -254,7 +255,7 @@ void FeatureIndex::addFeature(std::unordered_map<std::string, std::vector<Featur
                               const RefIndexedSubfeature& indexedFeature,
                               const RenderedQueryOptions& options,
                               const GlobalStateMap* globalState,
-                              const CanonicalTileID& tileID,
+                              const OverscaledTileID& tileID,
                               const std::unordered_map<std::string, const RenderLayer*>& layers,
                               const GeometryCoordinates& queryGeometry,
                               const TransformState& transformState,
@@ -290,19 +291,27 @@ void FeatureIndex::addFeature(std::unordered_map<std::string, std::vector<Featur
 
         bool needsCrossTileIndex = renderLayer->baseImpl->getTypeInfo()->crossTileIndex ==
                                    style::LayerTypeInfo::CrossTileIndex::Required;
-        if (!needsCrossTileIndex &&
-            !renderLayer->queryIntersectsFeature(
-                queryGeometry, *geometryTileFeature, tileID.z, transformState, pixelsToTileUnits, posMatrix, state)) {
+        // we use the float camera zoom here, not the integer tile ID zoom,
+        // because for the query we take into account the actual rendered
+        // size of the geometry (#2781)
+        if (!needsCrossTileIndex && !renderLayer->queryIntersectsFeature(queryGeometry,
+                                                                         *geometryTileFeature,
+                                                                         static_cast<float>(transformState.getZoom()),
+                                                                         transformState,
+                                                                         pixelsToTileUnits,
+                                                                         posMatrix,
+                                                                         state)) {
             continue;
         }
 
-        if (options.filter && !(*options.filter)(style::expression::EvaluationContext{static_cast<float>(tileID.z),
-                                                                                      geometryTileFeature.get()}
+        // Match layer filters and source queries, including overzoomed tiles.
+        if (options.filter && !(*options.filter)(style::expression::EvaluationContext{
+                                  static_cast<float>(tileID.overscaledZ), geometryTileFeature.get()}
                                                      .withGlobalState(globalState))) {
             continue;
         }
 
-        Feature feature = convertFeature(*geometryTileFeature, tileID);
+        Feature feature = convertFeature(*geometryTileFeature, tileID.canonical);
         feature.source = renderLayer->baseImpl->source;
         feature.sourceLayer = sourceLayer->getName();
         feature.state = state;
@@ -356,11 +365,12 @@ void DynamicFeatureIndex::query(std::unordered_map<std::string, std::vector<Feat
     }
 
     for (const auto& f : features) {
-        // hit testing
-        mln::GeometryBBox<int64_t> featureBox = DefaultWithinBBox;
-        for (const auto& p : f.envelope->front()) mln::updateBBox(featureBox, p);
-
-        const bool hit = mln::boxWithinBox(featureBox, queryBox) || mln::boxWithinBox(queryBox, featureBox);
+        const bool hit = std::any_of(f.envelope->begin(), f.envelope->end(), [&](const auto& polygon) {
+            if (polygon.empty()) return false;
+            mln::GeometryBBox<int64_t> featureBox = DefaultWithinBBox;
+            for (const auto& p : polygon.front()) mln::updateBBox(featureBox, p);
+            return mln::boxWithinBox(featureBox, queryBox) || mln::boxWithinBox(queryBox, featureBox);
+        });
         if (hit) {
             assert(f.feature);
             result[f.feature->sourceLayer].push_back(*f.feature);
@@ -369,7 +379,7 @@ void DynamicFeatureIndex::query(std::unordered_map<std::string, std::vector<Feat
 }
 
 void DynamicFeatureIndex::insert(std::shared_ptr<Feature> feature,
-                                 std::shared_ptr<mapbox::geometry::polygon<int64_t>> envelope) {
+                                 std::shared_ptr<mapbox::geometry::multi_polygon<int64_t>> envelope) {
     features.push_back({.feature = std::move(feature), .envelope = std::move(envelope)});
 }
 
