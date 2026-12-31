@@ -191,6 +191,9 @@ int32_t coveringZoomLevel(double zoom, style::SourceType type, uint16_t size) no
 
 namespace {
 
+// From here on the ground under the eye lies below the screen's lower edge and near the eye's height.
+constexpr double kEyeGroundPitch = 75.0 * M_PI / 180.0;
+
 // The view over terrain as it would be from the same eye looking down at 60 degrees: tipped level,
 // the centre rises to the eye's height kilometres away, and all the ground counts as seen edge-on.
 struct EyeView {
@@ -699,6 +702,37 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
         }
     }
 
+    // Over terrain, the tile under the map centre is covered even when it is out of view: a
+    // camera that sank below the ground looks past it, so its height never loaded and the
+    // centre could not be put back on the ground (Map::setCenterClampedToGround).
+    std::vector<LatLng> standing;
+    if (state.elevationProvider) {
+        standing.push_back(transform.getLatLng());
+        // 358 and the one under the eye once it looks nearly level: tipped down to the ground's own
+        // height it stood inside a mountain, whose height was never known to lift it out of.
+        const auto eye = transform.getFreeCameraOptions().getLocation();
+        if (eye && transform.getPitch() >= kEyeGroundPitch) {
+            standing.push_back(eye->location);
+        }
+    }
+    const auto tileUnder = [&](const LatLng& at) {
+        const auto spot = TileCoordinate::fromLatLng(z, at).p;
+        const auto n = static_cast<int64_t>(numTiles);
+        const auto x = static_cast<int64_t>(std::floor(spot.x));
+        const auto y = std::clamp<int64_t>(static_cast<int64_t>(std::floor(spot.y)), 0, n - 1);
+        const auto wrap = static_cast<int16_t>(x >= 0 ? x / n : (x - n + 1) / n);
+        return OverscaledTileID{z, wrap, z, static_cast<uint32_t>(x - wrap * n), static_cast<uint32_t>(y)};
+    };
+    const auto holds = [](const OverscaledTileID& tile, const OverscaledTileID& under) {
+        const auto& c = tile.canonical;
+        const int up = under.canonical.z - c.z;
+        return tile.wrap == under.wrap && up >= 0 && (under.canonical.x >> up) == c.x &&
+               (under.canonical.y >> up) == c.y;
+    };
+    const auto covers = [&](const std::vector<OverscaledTileID>& tiles, const OverscaledTileID& under) {
+        return std::ranges::any_of(tiles, [&](const OverscaledTileID& tile) { return holds(tile, under); });
+    };
+
     // A camera inside the ground has every tile above it: the terrain around the center is higher
     // than the eye, so the elevated boxes all lie behind the view and the cover comes back empty.
     // That is what a camera placed by sea-level altitude over high ground meets on entering
@@ -709,35 +743,26 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
     if (result.empty() && state.elevationProvider) {
         TileCoverParameters flat = state;
         flat.elevationProvider = nullptr;
-        return tileCover(flat, z, zoomRange, overscaledZ);
+        auto footprint = tileCover(flat, z, zoomRange, overscaledZ);
+        for (const auto& at : standing) {
+            if (const auto under = tileUnder(at); !covers(footprint, under)) {
+                footprint.push_back(under);
+            }
+        }
+        return footprint;
     }
 
-    bool centreAdded = false;
-    // Over terrain, the tile under the map centre is covered even when it is out of view: a
-    // camera that sank below the ground looks past it, so its height never loaded and the
-    // centre could not be put back on the ground (Map::setCenterClampedToGround).
-    if (state.elevationProvider) {
-        const auto centre = TileCoordinate::fromLatLng(z, transform.getLatLng()).p;
-        const auto cx = static_cast<int64_t>(std::floor(centre.x));
-        const auto cy = static_cast<int64_t>(std::floor(centre.y));
-        const auto n = static_cast<int64_t>(numTiles);
-        if (cy >= 0 && cy < n) {
-            const auto wrap = static_cast<int16_t>(cx >= 0 ? cx / n : (cx - n + 1) / n);
-            const auto x = static_cast<uint32_t>(cx - wrap * n);
-            const auto y = static_cast<uint32_t>(cy);
-            const bool covered = std::any_of(result.begin(), result.end(), [&](const ResultTile& tile) {
-                const auto& c = tile.id.canonical;
-                return tile.id.wrap == wrap && c.z <= z && (x >> (z - c.z)) == c.x && (y >> (z - c.z)) == c.y;
-            });
-            if (!covered) {
-                result.push_back({OverscaledTileID{z, wrap, z, x, y}, 0.0});
-                centreAdded = true;
-            }
+    bool standingAdded = false;
+    for (const auto& at : standing) {
+        const auto under = tileUnder(at);
+        if (std::ranges::none_of(result, [&](const ResultTile& tile) { return holds(tile.id, under); })) {
+            result.push_back({under, 0.0});
+            standingAdded = true;
         }
     }
 
     // Sort results by distance (a limited walk already found them in order)
-    if (!limited || centreAdded || tookTheRestWhole) {
+    if (!limited || standingAdded || tookTheRestWhole) {
         std::sort(result.begin(), result.end(), [](const ResultTile& a, const ResultTile& b) {
             return a.sqrDist < b.sqrDist;
         });

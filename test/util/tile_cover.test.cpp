@@ -917,6 +917,43 @@ TEST(TileCover, ElevatedCentreCoversTheGroundAtTheBottomOfTheView) {
     }
 }
 
+// 358 looking level, the ground under the eye was never asked for: its height stayed unknown, the
+// eye stood inside a mountain, and the map drew names over nothing (owner's picture, 2026-12-31).
+TEST(TileCover, LookingLevelCoversTheGroundUnderTheEye) {
+    const PlateauElevation elevation(1900.0);
+    for (const double pitch : {55.0, 80.0, 90.0, 100.0}) {
+        Transform transform;
+        transform.resize({428, 926});
+        transform.setMaxPitch(120.0);
+        transform.jumpTo(CameraOptions()
+                             .withCenter(LatLng{49.20964, 19.73356})
+                             .withZoom(13.5)
+                             .withBearing(38.0)
+                             .withPitch(pitch)
+                             .withCenterAltitude(1900.0));
+        const TransformState& state = transform.getState();
+        ASSERT_NEAR(util::rad2deg(state.getPitch()), pitch, 1e-6);
+        const auto eye = state.getFreeCameraOptions().getLocation();
+        ASSERT_TRUE(eye);
+        constexpr uint8_t z = 13;
+        const auto under = TileCoordinate::fromLatLng(z, eye->location).p;
+        const auto holdsTheEye = [&](const std::vector<OverscaledTileID>& tiles) {
+            return std::ranges::any_of(tiles, [&](const OverscaledTileID& id) {
+                const double span = std::exp2(z - id.canonical.z);
+                return std::floor(under.x / span) == id.canonical.x && std::floor(under.y / span) == id.canonical.y;
+            });
+        };
+        const auto tiles = util::tileCover({.transformState = state, .elevationProvider = &elevation},
+                                           z,
+                                           Range<uint8_t>{0, z},
+                                           std::optional<uint8_t>{z});
+        if (pitch >= 75.0) {
+            EXPECT_TRUE(holdsTheEye(tiles)) << "at " << pitch;
+        }
+        EXPECT_EQ(std::set<OverscaledTileID>(tiles.begin(), tiles.end()).size(), tiles.size()) << "none twice";
+    }
+}
+
 TEST(TileCover, KeepNearestTilesKeepsThoseNearestTheOrigin) {
     // z3 row 4: columns 0..7 run west to east; the origin sits on column 2.
     std::vector<OverscaledTileID> tiles;
