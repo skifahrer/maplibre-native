@@ -89,4 +89,33 @@ final class AsyncShaderCompileTests: XCTestCase, MLNMapViewDelegate {
         ]
         return try JSONSerialization.data(withJSONObject: style)
     }
+
+    // 361 the call itself hashed the source for 0.5 s on the main thread at the first 3D move
+    func testNoCompileIsStartedOnTheMainThread() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        let selector = NSSelectorFromString("newLibraryWithSource:options:completionHandler:")
+        let method = try XCTUnwrap(class_getInstanceMethod(type(of: device), selector))
+        typealias Call = @convention(c) (AnyObject, Selector, AnyObject, AnyObject?, AnyObject) -> Void
+        let original = method_getImplementation(method)
+        let forward = unsafeBitCast(original, to: Call.self)
+        let lock = NSLock()
+        var calls = (main: 0, other: 0)
+        let counted: @convention(block) (AnyObject, AnyObject, AnyObject?, AnyObject) -> Void = { me, source, options, done in
+            lock.lock()
+            if Thread.isMainThread { calls.main += 1 } else { calls.other += 1 }
+            lock.unlock()
+            forward(me, selector, source, options, done)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(counted))
+        defer { method_setImplementation(method, original) }
+
+        try loadMap(async: true)
+        idle = expectation(description: "map settles")
+        mapView.perform(NSSelectorFromString("setNeedsRerender"))
+        wait(for: [idle!], timeout: 60)
+        lock.lock()
+        defer { lock.unlock() }
+        XCTAssertEqual(calls.main, 0)
+        XCTAssertGreaterThan(calls.other, 0)
+    }
 }
