@@ -317,19 +317,17 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         drapesProvisional = false;
         int provisionalCount = 0;
         for (const auto& id : demTileIDs) {
-            const bool isNew = texturePool.sideOf(id) == 0;
+            const auto before = texturePool.findTarget(id);
             texturePool.createRenderTarget(context, id, renderTreeParameters.backgroundColor, sides.at(id));
             const auto target = texturePool.getRenderTarget(id);
-            // 289 FTR-004C ground a zoom-out reveals shows its children's drapes until the camera rests
-            if (fromChildren && cameraMoving && isNew) {
-                if (const auto children = texturePool.childTargets(id);
-                    children && std::ranges::all_of(*children, [](const auto& child) { return child->hasContent(); })) {
-                    target->composeFrom(id.children(),
-                                        {(*children)[0]->getTexture(),
-                                         (*children)[1]->getTexture(),
-                                         (*children)[2]->getTexture(),
-                                         (*children)[3]->getTexture()});
-                }
+            if (!before) {
+                const auto over = texturePool.targetsOver(id);
+                // 289 FTR-004C ground a zoom-out reveals shows its children's drapes until the camera rests
+                const bool allChildren = over.size() == 4 && over.front()->getDrapeTileID()->isChildOf(id);
+                target->composeFrom(over, fromChildren && cameraMoving && allChildren);
+            } else if (before != target) {
+                // 367 a drape of another size starts from the picture it had
+                target->composeFrom({before}, false);
             }
             target->holdProvisional(cameraMoving);
             target->holdAhead(false);

@@ -25,20 +25,20 @@ using RasterVertexVector = gfx::VertexVector<RasterLayoutVertex>;
 using TriangleIndexVector = gfx::IndexVector<gfx::Triangles>;
 } // namespace
 
-bool DrapeCompose::prepare(PaintParameters& parameters, const Children& children, const Textures& textures) {
+bool DrapeCompose::prepare(PaintParameters& parameters, const Drapes& drapes) {
     auto& context = parameters.context;
     if (!shader) {
         shader = context.getGenericShader(parameters.shaders, "RasterShader");
     }
     if (!group) {
         // drawn into one target by hand, never among the groups the drapes collect
-        group = context.createTileLayerGroup(0, children.size(), "drape-compose", /*renderToTerrain=*/false);
+        group = context.createTileLayerGroup(0, drapes.size(), "drape-compose", /*renderToTerrain=*/false);
     }
     if (!shader || !group) {
         return false;
     }
 
-    // a child's drape shown as it is: no hue turn, no fade, no brightness, saturation or contrast
+    // a drape shown as it is: no hue turn, no fade, no brightness, saturation or contrast
     const RasterEvaluatedPropsUBO props = {.spin_weights = {{1.0f, 0.0f, 0.0f, 0.0f}},
                                            .tl_parent = {{0.0f, 0.0f}},
                                            .scale_parent = 1.0f,
@@ -73,7 +73,7 @@ bool DrapeCompose::prepare(PaintParameters& parameters, const Children& children
                                gfx::AttributeDataType::Short2);
     }
 
-    std::array<RasterDrawableUBO, 4> drawableUBOs{};
+    std::vector<RasterDrawableUBO> drawableUBOs(drapes.size());
     auto builder = context.createDrawableBuilder("drape-compose");
     builder->setShader(shader);
     builder->setRenderPass(RenderPass::Translucent);
@@ -82,23 +82,24 @@ bool DrapeCompose::prepare(PaintParameters& parameters, const Children& children
     // each child fills its quarter outright: what it baked is the parent's picture there
     builder->setColorMode(gfx::ColorMode::unblended());
     builder->setCullFaceMode(gfx::CullFaceMode::disabled());
-    for (std::size_t i = 0; i < children.size(); ++i) {
-        if (!textures[i]) {
+    for (std::size_t i = 0; i < drapes.size(); ++i) {
+        const auto& [tile, texture] = drapes[i];
+        if (!texture) {
             return false;
         }
-        textures[i]->setSamplerConfiguration({.filter = gfx::TextureFilterType::Linear,
-                                              .wrapU = gfx::TextureWrapType::Clamp,
-                                              .wrapV = gfx::TextureWrapType::Clamp});
+        texture->setSamplerConfiguration({.filter = gfx::TextureFilterType::Linear,
+                                          .wrapU = gfx::TextureWrapType::Clamp,
+                                          .wrapV = gfx::TextureWrapType::Clamp});
         builder->setVertexAttributes(attributes);
         builder->setRawVertices({}, vertices->elements(), gfx::AttributeDataType::Short2);
         builder->setSegments(gfx::Triangles(), indices, segments.data(), segments.size());
-        builder->setTexture(textures[i], idRasterImage0Texture);
-        builder->setTexture(textures[i], idRasterImage1Texture);
+        builder->setTexture(texture, idRasterImage0Texture);
+        builder->setTexture(texture, idRasterImage1Texture);
         builder->flush(context);
-        drawableUBOs[i] = {.matrix = util::cast<float>(LayerTweaker::getDrapeTileMatrix(children[i])),
+        drawableUBOs[i] = {.matrix = util::cast<float>(LayerTweaker::getDrapeTileMatrix(tile)),
                            .image_warp = {0.0f, 0.0f, 1.0f},
                            .pad1 = 0.0f};
-        const OverscaledTileID tileID(children[i].canonical.z, children[i].wrap, children[i].canonical);
+        const OverscaledTileID tileID(tile.canonical.z, tile.wrap, tile.canonical);
         for (auto& drawable : builder->clearDrawables()) {
             drawable->setTileID(tileID);
 #if MLN_UBO_CONSOLIDATION
@@ -113,10 +114,11 @@ bool DrapeCompose::prepare(PaintParameters& parameters, const Children& children
     auto& groupUniforms = group->mutableUniformBuffers();
     groupUniforms.set(idRasterEvaluatedPropsUBO, propsBuffer);
 #if MLN_UBO_CONSOLIDATION
-    if (!drawablesBuffer) {
-        drawablesBuffer = context.createUniformBuffer(drawableUBOs.data(), sizeof(drawableUBOs), false, true);
+    const std::size_t bytes = drawableUBOs.size() * sizeof(RasterDrawableUBO);
+    if (!drawablesBuffer || drawablesBuffer->getSize() < bytes) {
+        drawablesBuffer = context.createUniformBuffer(drawableUBOs.data(), bytes, false, true);
     } else {
-        drawablesBuffer->update(drawableUBOs.data(), sizeof(drawableUBOs));
+        drawablesBuffer->update(drawableUBOs.data(), bytes);
     }
     groupUniforms.set(idRasterDrawableUBO, drawablesBuffer);
 #endif

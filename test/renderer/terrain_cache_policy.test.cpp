@@ -354,3 +354,23 @@ TEST(TerrainCachePolicy, TheCameraRestsOnceItHoldsStill) {
     EXPECT_TRUE(motion.moving(here, start + 10s + 16ms, 300ms)) << "turning back moves it";
     EXPECT_FALSE(motion.moving(here, start + 10s + 16ms, 0ms)) << "no rest asked";
 }
+
+// 367 rocks (2) gone from under a finer photo (1): the picture with both stays
+TEST(TerrainCachePolicy, ADrapeKeepsALayerThatOnlyWaits) {
+    const std::vector<DrapeLayer> shown{{1, 10, true}, {2, 20, true}};
+    EXPECT_TRUE(drapeLosesALayer({{1, 10, true}, {2, 20, false}}, shown));
+    EXPECT_FALSE(drapeLosesALayer({{1, 10, true}, {2, 20, true}}, shown)) << "nothing is lost";
+    EXPECT_FALSE(drapeLosesALayer({{2, 20, true}, {1, 10, true}, {3, 30, false}}, shown)) << "nor by a new layer";
+    EXPECT_FALSE(drapeLosesALayer({{1, 10, false}, {2, 20, true}}, {{1, 10, false}, {2, 20, true}}))
+        << "one that was not there either is not lost";
+    EXPECT_FALSE(drapeLosesALayer({{1, 10, false}}, {}));
+}
+
+// 367 a layer switched off, out of its zooms or of another style must not hold the old picture
+TEST(TerrainCachePolicy, ADrapeKeepsNothingTheStyleNoLongerWants) {
+    const std::vector<DrapeLayer> shown{{1, 10, true}, {2, 20, true}};
+    EXPECT_FALSE(drapeLosesALayer({{1, 10, true}}, shown)) << "switched off";
+    EXPECT_FALSE(drapeLosesALayer({{1, 10, true}, {2, 0, false}}, shown)) << "not drawn at this zoom";
+    EXPECT_FALSE(drapeLosesALayer({{1, 11, true}, {2, 21, false}}, shown)) << "day to night";
+    EXPECT_FALSE(drapeLosesALayer({{1, 11, true}, {2, 20, false}}, shown)) << "one layer repainted";
+}

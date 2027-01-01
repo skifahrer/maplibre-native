@@ -93,19 +93,44 @@ uint32_t TexturePool::sideOf(const UnwrappedTileID& id) const {
     return back == kept.end() ? 0 : back->second.target->getTexture()->getSize().width;
 }
 
-std::optional<std::array<std::shared_ptr<RenderTarget>, 4>> TexturePool::childTargets(const UnwrappedTileID& id) const {
-    std::array<std::shared_ptr<RenderTarget>, 4> found;
-    const auto children = id.children();
-    for (std::size_t i = 0; i < children.size(); ++i) {
-        if (const auto drawn = renderTargets.find(children[i]); drawn != renderTargets.end() && drawn->second) {
-            found[i] = drawn->second;
-        } else if (const auto back = kept.find(children[i]); back != kept.end()) {
-            found[i] = back->second.target;
-        } else {
-            return std::nullopt;
+std::shared_ptr<RenderTarget> TexturePool::findTarget(const UnwrappedTileID& id) const {
+    if (const auto drawn = renderTargets.find(id); drawn != renderTargets.end() && drawn->second) {
+        return drawn->second;
+    }
+    const auto back = kept.find(id);
+    return back == kept.end() ? nullptr : back->second.target;
+}
+
+std::vector<std::shared_ptr<RenderTarget>> TexturePool::targetsOver(const UnwrappedTileID& id,
+                                                                    const bool paintedOnly) const {
+    const auto painted = [&](const UnwrappedTileID& tile) {
+        auto target = findTarget(tile);
+        return target && (!paintedOnly || target->hasContent()) ? target : nullptr;
+    };
+    // further up, a drape is too coarse to stand for this ground
+    constexpr int levelsUp = 3;
+    std::shared_ptr<RenderTarget> ancestor;
+    for (int up = 1; up <= levelsUp && up <= id.canonical.z && !ancestor; ++up) {
+        const UnwrappedTileID above(id.wrap, id.canonical.scaledTo(static_cast<uint8_t>(id.canonical.z - up)));
+        ancestor = painted(above);
+        if (ancestor && renderTargets.contains(above)) {
+            // it is on screen now, the children are from an earlier look
+            return {ancestor};
         }
     }
-    return found;
+    std::vector<std::shared_ptr<RenderTarget>> children;
+    for (const auto& child : id.children()) {
+        if (auto target = painted(child)) {
+            children.push_back(std::move(target));
+        }
+    }
+    if (children.size() == 4) {
+        return children;
+    }
+    if (ancestor) {
+        return {ancestor};
+    }
+    return {};
 }
 
 std::shared_ptr<RenderTarget> TexturePool::getRenderTarget(const UnwrappedTileID& id) const {

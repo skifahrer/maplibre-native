@@ -4,8 +4,9 @@
 #include <mln/renderer/layer_group.hpp>
 #include <mln/tile/tile_id.hpp>
 
-#include <array>
 #include <memory>
+#include <utility>
+#include <vector>
 
 namespace mln {
 
@@ -19,14 +20,13 @@ class UploadPass;
 class UniformBuffer;
 } // namespace gfx
 
-/// 289 FTR-004C Draws a tile's four children's drapes, scaled down, into its own drape target.
+/// 289 FTR-004C Draws other drapes of a tile's ground, its children's or an ancestor's, into its own.
 class DrapeCompose {
 public:
-    using Children = std::array<UnwrappedTileID, 4>;
-    using Textures = std::array<gfx::Texture2DPtr, 4>;
+    using Drapes = std::vector<std::pair<UnwrappedTileID, gfx::Texture2DPtr>>;
 
-    /// Builds the drawables for these children; false when it could not.
-    bool prepare(PaintParameters&, const Children&, const Textures&);
+    /// Builds the drawables for these drapes, the later ones over the earlier; false when it could not.
+    bool prepare(PaintParameters&, const Drapes&);
     /// Uploads what `prepare` built, before the parent's render pass opens.
     void upload(gfx::UploadPass&);
     /// Draws into the render pass open on the parent's drape target.

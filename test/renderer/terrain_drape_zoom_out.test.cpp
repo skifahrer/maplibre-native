@@ -5,13 +5,16 @@
 
 #include <mln/gfx/backend_scope.hpp>
 #include <mln/gfx/headless_frontend.hpp>
+#include <mln/gfx/rendering_stats.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
 #include <mln/style/style.hpp>
+#include <mln/style/terrain.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/run_loop.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -230,4 +233,88 @@ TEST(TerrainDrape, AZoomOutEndsOnTheTilesOfTheLevelItEndsOn) {
     const PremultipliedImage out = read();
     EXPECT_GT(mostly(out, 2), compareArea * 9 / 10) << "after zooming out, the tiles of zoom 14";
     EXPECT_LT(mostly(out, 0), compareArea / 10) << "the tiles of zoom 15 left over";
+}
+
+// 367 The rocks blinked off the ground with each pinch: a new tile level's drapes were painted while
+// most of its tiles still waited for their turn to be built, so a layer was gone for those frames.
+TEST(TerrainDrape, ANewLevelsDrapesKeepTheLayersOnScreen) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    const std::string dem = demTile();
+    fileSource->tileResponse = [&](const Resource& resource) {
+        Response res;
+        const bool isDEM = resource.url.find("/dem/") != std::string::npos;
+        res.data = std::make_shared<std::string>(isDEM ? dem : levelTile(tileZoomOf(resource.url)));
+        return res;
+    };
+    bool idle = false;
+    bool drew = false;
+    int64_t deferred = 0;
+    StubMapObserver observer;
+    observer.didBecomeIdleCallback = [&] {
+        idle = true;
+    };
+    observer.didFinishRenderingFrameCallback = [&](const MapObserver::RenderFrameStatus& status) {
+        drew = true;
+        deferred += status.renderingStats->numNewTileBuildsDeferred;
+    };
+    HeadlessFrontend frontend{{1024, 768}, 1};
+    MapAdapter map(
+        frontend, observer, fileSource, MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
+    // the mode the apps draw 3D in: a few new tiles are built a frame
+    map.setTerrainLoadMode(TerrainLoadMode::CloseUp);
+    map.getStyle().loadJSON(levelStyle);
+
+    const auto frame = [&] {
+        drew = false;
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+        while (!drew && std::chrono::steady_clock::now() < end) {
+            loop.runOnce();
+        }
+        return drew;
+    };
+    const auto rest = [&] {
+        idle = false;
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (std::chrono::steady_clock::now() < end) {
+            if (!frame() && idle) return true;
+        }
+        return false;
+    };
+    const auto view = [](double zoom) {
+        return CameraOptions().withCenter(LatLng{46.0, 10.0}).withZoom(zoom).withPitch(50.0);
+    };
+    // The layer covers all ground in red or blue, so a pixel high in green is ground without it.
+    const auto bare = [&] {
+        gfx::BackendScope guard{*frontend.getBackend()};
+        const PremultipliedImage image = frontend.readStillImage();
+        int count = 0;
+        for (uint32_t y = 256; y < 640; ++y) {
+            for (uint32_t x = 256; x < 768; ++x) {
+                count += image.data.get()[(y * image.size.width + x) * 4 + 1] > 128 ? 1 : 0;
+            }
+        }
+        return count;
+    };
+
+    // Both levels' tiles are loaded, then the ground is laid anew, so the closer level has no drapes.
+    map.jumpTo(view(15.1));
+    ASSERT_TRUE(rest());
+    map.jumpTo(view(14.9));
+    ASSERT_TRUE(rest());
+    auto& style = map.getStyle();
+    style.setTerrain(nullptr);
+    ASSERT_TRUE(rest());
+    style.setTerrain(std::make_unique<style::Terrain>("dem", 1.0f));
+    ASSERT_TRUE(rest());
+    ASSERT_EQ(bare(), 0) << "the ground at 14.9 is covered";
+
+    const auto deferredBefore = deferred;
+    map.jumpTo(view(15.1));
+    int worst = 0;
+    for (int i = 0; i < 60 && frame(); ++i) {
+        worst = std::max(worst, bare());
+    }
+    EXPECT_GT(deferred, deferredBefore) << "no tile waited for its turn, so nothing was tested";
+    EXPECT_EQ(worst, 0) << "pixels of ground without the layer while the closer level came in";
 }

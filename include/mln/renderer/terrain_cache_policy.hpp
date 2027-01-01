@@ -95,6 +95,35 @@ inline bool drapeFallbackStrictlyWorse(const std::vector<DrapeGroupFallback>& no
     return worse;
 }
 
+/// 367 One draped layer over a drape target, by name: its position moves when layers come and go.
+struct DrapeLayer {
+    std::size_t name = 0;
+    /// Its style's stamp, 0 for a layer not drawn at this zoom
+    std::uintptr_t style = 0;
+    /// It has tiles here, drawn or known to be empty
+    bool covered = false;
+};
+
+/// 367 Whether painting `now` over a picture of `shown` would take a layer off the ground that is
+/// still drawn and only waits for its tiles. Never true once a layer's style has changed.
+inline bool drapeLosesALayer(const std::vector<DrapeLayer>& now, const std::vector<DrapeLayer>& shown) {
+    bool loses = false;
+    for (const auto& before : shown) {
+        const auto found = std::ranges::find(now, before.name, &DrapeLayer::name);
+        if (found == now.end() || found->style == 0) {
+            continue;
+        }
+        if (before.style != 0 && before.style != found->style) {
+            return false;
+        }
+        loses = loses || (before.covered && !found->covered);
+    }
+    return loses;
+}
+
+/// 367 How long a drape waits for a layer before it is painted without it.
+constexpr Duration drapeWaitsForLayers = std::chrono::seconds(2);
+
 /// A drape target's size this frame; `current` is 0 for a new one, `side` is what it gets.
 struct DrapeGrowth {
     uint32_t wanted = 0;
