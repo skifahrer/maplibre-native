@@ -110,6 +110,11 @@ final class MapGestureDetector {
   private boolean doubleTapRegistered;
 
   private final GestureSpeed zoomSpeed = new GestureSpeed();
+
+  /**
+   * How far apart two fingers came down, until their pinch takes it; 0 for any other fingers.
+   */
+  private double touchedSpan;
   private final GestureSpeed turnSpeed = new GestureSpeed();
 
   /**
@@ -257,6 +262,9 @@ final class MapGestureDetector {
     } else if (motionEvent.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
       touchedByMoreFingers = true;
     }
+    if (motionEvent.getActionMasked() != MotionEvent.ACTION_MOVE) {
+      touchedSpan = touchedSpan(motionEvent);
+    }
 
     touchTime = motionEvent.getEventTime();
     boolean result = gesturesManager.onTouchEvent(motionEvent);
@@ -292,6 +300,14 @@ final class MapGestureDetector {
     releaseGesturePivotOnceGesturesEnd();
 
     return result;
+  }
+
+  private static double touchedSpan(@NonNull MotionEvent event) {
+    if (event.getActionMasked() != MotionEvent.ACTION_POINTER_DOWN || event.getPointerCount() != 2) {
+      return 0;
+    }
+    // The scale detector calls twice the distance of two fingers their span
+    return 2 * Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
   }
 
   void cancelAnimators() {
@@ -697,6 +713,7 @@ final class MapGestureDetector {
     private boolean quickZoom;
     private double screenHeight;
     private double startZoom;
+    private final PinchCatchUp catchUp = new PinchCatchUp();
 
     ScaleGestureListener(float minimumAngledGestureSpeed) {
       this.minimumAngledGestureSpeed = minimumAngledGestureSpeed;
@@ -751,7 +768,11 @@ final class MapGestureDetector {
       screenHeight = Resources.getSystem().getDisplayMetrics().heightPixels;
       startZoom = transform.getRawZoom();
       zoomSpeed.reset();
+      catchUp.reset();
       if (!quickZoom) {
+        // The detector's own start span is of the first movement, not of the touch
+        catchUp.begin(touchedSpan, detector.getCurrentSpan());
+        touchedSpan = 0;
         followGesturePivot(getScaleFocalPoint(detector), detector.getPointersCount());
       }
 
@@ -780,9 +801,9 @@ final class MapGestureDetector {
         zoomSpeed.add(detector.getCurrentEvent().getEventTime(), targetZoom - transform.getRawZoom());
         transform.setZoom(targetZoom, focalPoint);
       } else {
-        double zoomBy =
-          (Math.log(detector.getScaleFactor()) / Math.log(Math.PI / 2)) * ZOOM_RATE * uiSettings.getZoomRate();
-        zoomSpeed.add(detector.getCurrentEvent().getEventTime(), zoomBy);
+        double rate = ZOOM_RATE * uiSettings.getZoomRate() / Math.log(Math.PI / 2);
+        zoomSpeed.add(detector.getCurrentEvent().getEventTime(), Math.log(detector.getScaleFactor()) * rate);
+        double zoomBy = Math.log(detector.getScaleFactor() * catchUp.step(detector.getCurrentSpan())) * rate;
         transform.zoomAroundGesturePivot(zoomBy, followGesturePivot(focalPoint, detector.getPointersCount()));
       }
 
