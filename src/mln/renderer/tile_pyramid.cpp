@@ -124,6 +124,7 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         .detailFromTheEye = parameters.elevationProvider != nullptr,
         .heldEye = parameters.heldEye,
         .elevationProvider = parameters.elevationProvider,
+        .groundUnderTheEye = type == SourceType::RasterDEM,
         .tileLodOrigin = parameters.tileLodOrigin,
         .requestedCenterZoom = zoom + util::log2(util::tileSize_D / tileSize)};
     // 116: tipped level a walk to the horizon split hundreds of thousands of tiles to keep a few.

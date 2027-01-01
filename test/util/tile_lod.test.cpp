@@ -46,6 +46,15 @@ TEST(TileLod, TileZoomFollowsTheCameraBetweenCalls) {
 }
 
 // Oracle: GL JS `getElevationForTileCulling` on the same inputs.
+// 358 The eye as high as the centre it looks level at, over the tile it stands on: 0 / 0
+TEST(TileLod, TheTileUnderALevelEyeIsTheFinest) {
+    const util::TileZoomFunction tileZoom(36.87);
+    const double toCentre = 1e-4;
+    const double under = tileZoom(13.0, 0.0, 0.0, toCentre);
+    EXPECT_FALSE(std::isnan(under));
+    EXPECT_GT(under, tileZoom(13.0, toCentre, 1e-6, toCentre));
+}
+
 TEST(TileLod, ElevationForTileCulling) {
     EXPECT_DOUBLE_EQ(util::elevationForTileCulling(0, fov), 0.0);
     EXPECT_NEAR(util::elevationForTileCulling(60, fov), 139.49829409740033, 1e-9);

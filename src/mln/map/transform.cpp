@@ -747,6 +747,25 @@ std::optional<LatLng> Transform::getTransitionTargetCenter() const {
     return centerAltitudeEase->center;
 }
 
+std::optional<double> Transform::getTransitionTargetCenterAltitude() const {
+    if (!centerAltitudeEase || !inTransition()) {
+        return std::nullopt;
+    }
+    return centerAltitudeEase->target;
+}
+
+bool Transform::moveTransitionCenterAltitude(double standing, double target) {
+    if (!centerAltitudeEase || !inTransition() || !std::isfinite(standing) || !std::isfinite(target)) {
+        return false;
+    }
+    auto& ease = *centerAltitudeEase;
+    const double k = ease.progress;
+    ease.start = k < 1.0 ? (standing - k * target) / (1.0 - k) : target;
+    ease.target = target;
+    state.setCenterAltitude(standing);
+    return true;
+}
+
 void Transform::retargetTransitionCenterAltitude(double altitudeMeters) {
     if (!centerAltitudeEase || !inTransition()) {
         return;

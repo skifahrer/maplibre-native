@@ -795,6 +795,36 @@ TEST(Transform, ATiltOrAZoomEasesTheCenterHeight) {
     }
 }
 
+// 358 ground that grows under a tilt takes the center with it, there and back
+TEST(Transform, ATiltMovesWithGroundThatGrows) {
+    for (const bool rises : {true, false}) {
+        Transform transform;
+        transform.resize({1000, 1000});
+        const double summit = 2800.0;
+        const auto height = [&](int ms) {
+            const double share = std::min(ms / 800.0, 1.0);
+            return summit * (rises ? share : 1.0 - share);
+        };
+        transform.jumpTo(CameraOptions()
+                             .withCenter(LatLng{49.1906, 19.7518})
+                             .withZoom(14.6)
+                             .withPitch(rises ? 0.0 : 55.0)
+                             .withCenterAltitude(height(0)));
+        transform.easeTo(CameraOptions().withPitch(rises ? 55.0 : 0.0), AnimationOptions(Seconds(1)));
+        for (int ms = 0; ms < 1000; ms += 8) {
+            transform.updateTransitions(transform.getTransitionStart() + Milliseconds(ms));
+            EXPECT_TRUE(transform.moveTransitionCenterAltitude(height(ms), height(ms)));
+            EXPECT_NEAR(height(ms), transform.getState().getCenterAltitude(), 1e-6) << ms;
+            transform.updateTransitions(transform.getTransitionStart() + Milliseconds(ms));
+            EXPECT_NEAR(height(ms), transform.getState().getCenterAltitude(), 1e-6) << "the same frame again, " << ms;
+        }
+        transform.updateTransitions(transform.getTransitionStart() + Milliseconds(1000));
+        EXPECT_NEAR(height(1000), transform.getState().getCenterAltitude(), 1e-6);
+        EXPECT_FALSE(transform.moveTransitionCenterAltitude(1.0, 1.0)) << "nothing runs any more";
+        EXPECT_FALSE(transform.getTransitionTargetCenterAltitude());
+    }
+}
+
 // 316 a height the caller asks for eases the same way
 TEST(Transform, ATiltEasesToTheCenterHeightAskedFor) {
     Transform transform;
