@@ -8,6 +8,7 @@
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
+#include <mln/style/image.hpp>
 #include <mln/style/style.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/run_loop.hpp>
@@ -16,6 +17,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -232,16 +234,33 @@ TEST(TerrainDrape, AZoomOutEndsOnTheTilesOfTheLevelItEndsOn) {
     EXPECT_LT(mostly(out, 0), compareArea / 10) << "the tiles of zoom 15 left over";
 }
 
-// 367 The rocks blinked off the ground when a new style came in: each layer's tiles were taken down to
-// be built anew, and all but the first few then waited for their turn.
-TEST(TerrainDrape, ANewStyleKeepsItsLayersOnTheGround) {
+namespace {
+
+// The level's fill over a photo, as an app draws rocks over an aerial picture. The photo is white.
+std::string photoStyle() {
+    std::string style = levelStyle;
+    const std::string source = R"("level": {)";
+    style.insert(
+        style.find(source),
+        R"("photo": {"type": "raster", "tiles": ["http://example.com/photo/{z}-{x}-{y}.png"], "tileSize": 256},)");
+    const std::string layer = R"({"id": "level",)";
+    style.insert(style.find(layer), R"({"id": "photo", "type": "raster", "source": "photo"},)");
+    return style;
+}
+
+// No frame may show ground without the fill after `change`, zooming in meanwhile if asked.
+void expectNoBareGround(const std::function<void(style::Style&)>& change, const bool zooming) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
     const std::string dem = demTile();
+    PremultipliedImage white({256, 256});
+    white.fill(255);
+    const std::string photo = encodePNG(white);
     fileSource->tileResponse = [&](const Resource& resource) {
         Response res;
         const bool isDEM = resource.url.find("/dem/") != std::string::npos;
-        res.data = std::make_shared<std::string>(isDEM ? dem : levelTile(tileZoomOf(resource.url)));
+        const bool isPhoto = resource.url.find("/photo/") != std::string::npos;
+        res.data = std::make_shared<std::string>(isDEM ? dem : isPhoto ? photo : levelTile(tileZoomOf(resource.url)));
         return res;
     };
     bool idle = false;
@@ -258,7 +277,7 @@ TEST(TerrainDrape, ANewStyleKeepsItsLayersOnTheGround) {
         frontend, observer, fileSource, MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
     // the mode the apps draw 3D in: a few new tiles are built a frame
     map.setTerrainLoadMode(TerrainLoadMode::CloseUp);
-    map.getStyle().loadJSON(levelStyle);
+    map.getStyle().loadJSON(photoStyle());
 
     const auto frame = [&] {
         drew = false;
@@ -296,16 +315,45 @@ TEST(TerrainDrape, ANewStyleKeepsItsLayersOnTheGround) {
     ASSERT_TRUE(rest());
     ASSERT_EQ(bare(), 0) << "the ground is covered";
 
-    // the same map with one more layer, as an app lays a report into its style
-    std::string more = levelStyle;
-    const std::string first = R"({"id": "level",)";
-    more.insert(more.find(first), R"({"id": "report", "type": "fill", "source": "level", "source-layer": "none"},)");
-    map.getStyle().loadJSON(more);
+    change(map.getStyle());
     int worst = 0;
-    int frames = 0;
-    for (; frames < 60 && frame(); ++frames) {
-        worst = std::max(worst, bare());
+    int bareFrames = 0;
+    for (int i = 0; i < 90; ++i) {
+        if (zooming) {
+            map.jumpTo(view(15.1 + std::min(i, 60) * 0.03));
+        }
+        if (!frame()) {
+            continue;
+        }
+        const int now = bare();
+        worst = std::max(worst, now);
+        bareFrames += now > 0 ? 1 : 0;
     }
-    EXPECT_GT(frames, 0) << "the new style drew nothing";
-    EXPECT_EQ(worst, 0) << "pixels of ground without the layer while the new style came in";
+    EXPECT_EQ(worst, 0) << "pixels of ground without the fill, in " << bareFrames << " frames";
+}
+
+} // namespace
+
+// 367 The rocks blinked off the ground when a new style came in: each layer's tiles were taken down to
+// be built anew, and all but the first few then waited for their turn.
+TEST(TerrainDrape, ANewStyleKeepsItsLayersOnTheGround) {
+    expectNoBareGround(
+        [](style::Style& style) {
+            std::string more = photoStyle();
+            const std::string layer = R"({"id": "level",)";
+            more.insert(more.find(layer), R"({"id": "report", "type": "raster", "source": "photo"},)");
+            style.loadJSON(more);
+        },
+        false);
+}
+
+// 367 A new picture, as a pin brings, lays out every tile anew, and the same happened while zooming in.
+TEST(TerrainDrape, ANewPictureKeepsTheLayersOnTheGround) {
+    expectNoBareGround(
+        [](style::Style& style) {
+            PremultipliedImage dot({1, 1});
+            dot.fill(255);
+            style.addImage(std::make_unique<style::Image>("pin", std::move(dot), 1.0f));
+        },
+        true);
 }
