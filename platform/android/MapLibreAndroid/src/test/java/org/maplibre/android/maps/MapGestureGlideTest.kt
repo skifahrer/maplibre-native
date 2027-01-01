@@ -6,6 +6,8 @@ import android.view.MotionEvent
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,7 +17,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.log2
 import kotlin.math.sin
 
 // 342 what the fingers do reaches the map, and the map goes on when they lift
@@ -121,6 +125,69 @@ class MapGestureGlideTest : BaseTest() {
         verify(exactly = 1) { transform.releaseGesturePivot() }
     }
 
+    // 366 a Redmi zoomed 1.91 times for a quick pinch twice as far apart: its first step was lost
+    @Test
+    fun fingersTwiceAsFarApartZoomTwice() {
+        every { settings.isScaleVelocityAnimationEnabled } returns false
+        for (spanPerStep in listOf(15f, 15f, -7.5f)) {
+            val steps = mutableListOf<Double>()
+            every { transform.zoomAroundGesturePivot(capture(steps), any()) } returns Unit
+            twoFingers(spanPerStep = spanPerStep)
+            liftBoth()
+            assertEquals(if (spanPerStep > 0) 1.0 else -1.0, steps.sum(), 0.01)
+            // at most twice the fingers' own widest step
+            assertTrue("a jump of ${steps.maxOf(::abs)}", steps.maxOf(::abs) < 0.14)
+        }
+    }
+
+    // 366 the span of a touch belongs to its two fingers and their first pinch alone
+    @Test
+    fun aThirdFingerBringsNoJump() {
+        val steps = zoomSteps()
+        spread(300f, 340f)
+        send(THIRD_POINTER_DOWN, *fingers, 500f to 900f)
+        for (step in 1..20) {
+            send(MotionEvent.ACTION_MOVE, *apart(340f + step * 3), 500f to 900f)
+        }
+        assertOnlyTheFingersOwnWay(steps, from = 300f, to = 400f)
+    }
+
+    // 366
+    @Test
+    fun theTwoFingersLeftOfThreeBringNoJump() {
+        val steps = zoomSteps()
+        spread(300f, 340f)
+        send(THIRD_POINTER_DOWN, *fingers, 500f to 900f)
+        send(MotionEvent.ACTION_POINTER_UP, *fingers, 500f to 900f)
+        steps.clear()
+        for (step in 1..20) {
+            send(MotionEvent.ACTION_MOVE, 500f to 500f - step * 2, 500f to 900f + step * 2, firstId = 1)
+        }
+        assertOnlyTheFingersOwnWay(steps, from = 400f, to = 480f)
+    }
+
+    // 366
+    @Test
+    fun aPinchBegunAnewWithoutATouchBringsNoJump() {
+        val steps = zoomSteps()
+        spread(300f, 400f)
+        detector.gesturesManager.standardScaleGestureDetector.interrupt()
+        steps.clear()
+        for (step in 1..20) {
+            send(MotionEvent.ACTION_MOVE, *apart(400f + step * 4))
+        }
+        assertTrue("the pinch goes on", steps.isNotEmpty())
+        assertOnlyTheFingersOwnWay(steps, from = 400f, to = 480f)
+    }
+
+    // 366
+    @Test
+    fun aTwistIsNoZoom() {
+        twoFingers(degreesPerStep = 2f)
+        liftBoth()
+        verify(exactly = 0) { transform.zoomAroundGesturePivot(or(more(0.01), less(-0.01)), any()) }
+    }
+
     @Test
     fun aTwistGlidesOnRoundItsPivot() {
         twoFingers(degreesPerStep = 2f)
@@ -195,15 +262,38 @@ class MapGestureGlideTest : BaseTest() {
         }
     }
 
+    private fun apart(span: Float) = arrayOf(500f + span / 2 to 500f, 500f - span / 2 to 500f)
+
+    private fun spread(from: Float, to: Float) {
+        fingers = apart(from)
+        down(fingers[0].first, fingers[0].second)
+        send(SECOND_POINTER_DOWN, *fingers)
+        for (step in 1..20) {
+            fingers = apart(from + (to - from) * step / 20)
+            send(MotionEvent.ACTION_MOVE, *fingers)
+        }
+    }
+
+    private fun zoomSteps(): MutableList<Double> {
+        val steps = mutableListOf<Double>()
+        every { transform.zoomAroundGesturePivot(capture(steps), any()) } returns Unit
+        return steps
+    }
+
+    private fun assertOnlyTheFingersOwnWay(steps: List<Double>, from: Float, to: Float) {
+        val own = log2(to / from) + 0.01
+        assertTrue("zoomed by ${steps.sum()} for $own", steps.sum() <= own)
+    }
+
     private fun liftBoth() {
         send(SECOND_POINTER_UP, *fingers)
         send(MotionEvent.ACTION_UP, fingers[0])
     }
 
-    private fun send(action: Int, vararg points: Pair<Float, Float>) {
+    private fun send(action: Int, vararg points: Pair<Float, Float>, firstId: Int = 0) {
         val properties = Array(points.size) { index ->
             MotionEvent.PointerProperties().apply {
-                id = index
+                id = firstId + index
                 toolType = MotionEvent.TOOL_TYPE_FINGER
             }
         }
@@ -228,6 +318,7 @@ class MapGestureGlideTest : BaseTest() {
         const val STEP_MS = 10L
         const val MINIMUM_ZOOM_SPEED = 0.3
         const val SECOND_POINTER_DOWN = MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        const val THIRD_POINTER_DOWN = MotionEvent.ACTION_POINTER_DOWN or (2 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
         const val SECOND_POINTER_UP = MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
     }
 }

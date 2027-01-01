@@ -43,6 +43,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/raster_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/renderable.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/vertex_layout.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/clip_depth.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/color_relief.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/cover_reach.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/layers_by_source.test.cpp
@@ -184,6 +185,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/util/number_conversions.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/padding.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/pending.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/util/pinch_catch_up.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/position.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/projection.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/rotation.test.cpp

@@ -4,6 +4,7 @@
 #include <mln/gfx/drawable.hpp>
 #include <mln/gfx/line_drawable_data.hpp>
 #include <mln/geometry/line_atlas.hpp>
+#include <mln/renderer/clip_depth.hpp>
 #include <mln/renderer/buckets/line_bucket.hpp>
 #include <mln/renderer/layer_group.hpp>
 #include <mln/renderer/paint_parameters.hpp>
@@ -80,12 +81,7 @@ struct OverTerrain {
 
 // Clip z is a * w + b under one projection, so the eye, at w = 0, lies at b
 float eyeClipZ(const mat4& projection) {
-    vec4 ground = {{0, 0, 0, 1}};
-    vec4 raised = {{0, 0, 1, 1}};
-    matrix::transformMat4(ground, ground, projection);
-    matrix::transformMat4(raised, raised, projection);
-    const double a = (raised[2] - ground[2]) / (raised[3] - ground[3]);
-    return static_cast<float>(ground[2] - a * ground[3]);
+    return static_cast<float>(clipDepthTerms(projection)[1]);
 }
 
 namespace {

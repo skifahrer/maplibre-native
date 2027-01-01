@@ -8,6 +8,7 @@
 #include <mln/gfx/renderer_backend.hpp>
 #include <mln/gfx/symbol_drawable_data.hpp>
 #include <mln/layout/symbol_projection.hpp>
+#include <mln/renderer/clip_depth.hpp>
 #include <mln/renderer/buckets/symbol_bucket.hpp>
 #include <mln/renderer/layer_group.hpp>
 #include <mln/renderer/layers/render_symbol_layer.hpp>
@@ -75,12 +76,7 @@ double depthPull(const TransformState& state) {
 std::array<float, 2> depthTerms(const PaintParameters& parameters) {
     const auto& projection = parameters.terrain ? parameters.transformParams.projMatrix
                                                 : parameters.transformParams.nearClippedProjMatrix;
-    vec4 ground = {{0, 0, 0, 1}};
-    vec4 raised = {{0, 0, 1, 1}};
-    matrix::transformMat4(ground, ground, projection);
-    matrix::transformMat4(raised, raised, projection);
-    double a = (raised[2] - ground[2]) / (raised[3] - ground[3]);
-    double b = ground[2] - a * ground[3];
+    auto [a, b] = clipDepthTerms(projection);
     if (parameters.terrain) {
         a = a * 0.5 + 0.5;
         b *= 0.5;

@@ -6,7 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface MLNMeasuredPanGestureRecognizer : UIPanGestureRecognizer
 @end
 
-/// A pinch that tells the fingers' own speed as they lift.
+/// A pinch counted from where the fingers touched, that tells their own speed as they lift.
 @interface MLNMeasuredPinchGestureRecognizer : UIPinchGestureRecognizer
 @end
 
