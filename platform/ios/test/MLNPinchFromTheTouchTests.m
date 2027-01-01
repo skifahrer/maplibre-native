@@ -178,6 +178,8 @@
   [self scalesFrom:150 to:300 turning:0 in:15];
   XCTAssertGreaterThan(_pinch.velocity, 2);
   _event.at += 0.5;
+  _event.fingers = [NSSet setWithObject:_one];
+  [_pinch touchesMoved:_event.fingers withEvent:_event];
   [_pinch touchesEnded:_event.fingers withEvent:_event];
   XCTAssertEqualWithAccuracy(_pinch.velocity, 0, 0.001);
 }

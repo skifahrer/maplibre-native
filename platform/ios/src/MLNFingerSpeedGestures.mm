@@ -98,7 +98,8 @@
   if (apart > 0) {
     _seen = event.timestamp;
     _fingers.add(_seen, {std::log(apart), 0});
-  } else {
+  } else if ([event touchesForGestureRecognizer:self].count > 2) {
+    // With one finger left the speed of both is kept: the system's own is many times too high
     _fingers.reset();
   }
   [super touchesMoved:touches withEvent:event];
