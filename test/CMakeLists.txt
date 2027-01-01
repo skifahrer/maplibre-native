@@ -30,6 +30,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/fill_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/fill_extrusion_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/feature_tracking.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/frames_in_flight.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/hillshade_drawable_current.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/solid_cover.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/symbol_drawable_current.test.cpp

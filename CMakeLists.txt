@@ -267,6 +267,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/gfx/draw_mode.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/gfx/draw_scope.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/gfx/fill_generator.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/gfx/frames_in_flight.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/gfx/gfx_types.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/gfx/polyline_generator.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/gfx/renderable.hpp

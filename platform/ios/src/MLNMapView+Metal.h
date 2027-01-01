@@ -33,6 +33,7 @@ public:
   mln::gfx::RendererBackend& getRendererBackend() override { return *this; }
 
   void setOpaque(bool) override;
+  bool canStartFrame() override;
   void display() override;
   void setPresentsWithTransaction(bool) override;
   void createView() override;

@@ -28,6 +28,9 @@ public:
   // Gets called when the opaqueness of the view changes.
   virtual void setOpaque(bool) = 0;
 
+  // Whether a frame started now gets a picture at once, without waiting for the graphics chip.
+  virtual bool canStartFrame() { return true; }
+
   // Triggers an immediate render of the underlying view.
   virtual void display() = 0;
 
