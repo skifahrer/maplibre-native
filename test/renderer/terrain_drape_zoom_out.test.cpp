@@ -234,18 +234,24 @@ TEST(TerrainDrape, AZoomOutEndsOnTheTilesOfTheLevelItEndsOn) {
 
 namespace {
 
-// The fill stops at zoom 11 and lies over a white photo, as rocks do over an aerial picture; a finer
-// source, drawn first, has more tiles than are built in a frame.
+// The fill stops at zoom 11 and lies over a white photo, as rocks do over an aerial picture. The finer
+// sources, drawn first, have more tiles than are built in a frame.
 std::string photoStyle() {
     std::string style = levelStyle;
-    const std::string source = R"("level": {)";
+    std::string sources =
+        R"("photo": {"type": "raster", "tiles": ["http://example.com/photo/{z}-{x}-{y}.png"], "tileSize": 256},)";
+    std::string layers = R"({"id": "photo", "type": "raster", "source": "photo"},)";
+    for (int zoom = 16; zoom > 11; --zoom) {
+        const std::string name = "fine" + std::to_string(zoom);
+        sources += "\"" + name +
+                   R"(": {"type": "vector", "tiles": ["http://example.com/level/{z}-{x}-{y}.pbf"], "maxzoom": )" +
+                   std::to_string(zoom) + "},";
+        layers += R"({"id": ")" + name + R"(", "type": "line", "source": ")" + name +
+                  R"(", "source-layer": "level", "paint": {"line-color": "#ffffff"}},)";
+    }
     style.replace(style.find(R"("maxzoom": 22)"), 13, R"("maxzoom": 11)");
-    style.insert(style.find(source),
-                 R"("photo": {"type": "raster", "tiles": ["http://example.com/photo/{z}-{x}-{y}.png"], "tileSize": 256},
-                    "fine": {"type": "vector", "tiles": ["http://example.com/level/{z}-{x}-{y}.pbf"], "maxzoom": 16},)");
-    const std::string layer = R"({"id": "level",)";
-    style.insert(style.find(layer), R"({"id": "photo", "type": "raster", "source": "photo"},
-        {"id": "fine", "type": "line", "source": "fine", "source-layer": "level", "paint": {"line-color": "#ffffff"}},)");
+    style.insert(style.find(R"("level": {)"), sources);
+    style.insert(style.find(R"({"id": "level",)"), layers);
     return style;
 }
 
@@ -318,6 +324,9 @@ TEST(TerrainDrape, ATileStaysUntilTheSameTileOfTheNextZoomIsBuilt) {
         return count;
     };
 
+    // once there and back, so the tiles of the next zoom come from the cache, all in one frame
+    map.jumpTo(view(17.1));
+    ASSERT_TRUE(rest());
     map.jumpTo(view(16.9));
     ASSERT_TRUE(rest());
     ASSERT_EQ(bare(), 0) << "the ground is covered";
