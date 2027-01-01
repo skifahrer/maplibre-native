@@ -277,3 +277,36 @@ TEST(TerrainCurtain, TheOpenGLWallTakesTheMapsBackground) {
     EXPECT_NE(std::string::npos, terrain.find("wall && v_wall.a <= 0.0"));
     EXPECT_NE(std::string::npos, depth.find("u_wall_color.a <= 0.0 &&"));
 }
+
+// 362 bug: near a range's end white gaps stood between tiles. Their curtain over the cracks was a
+// sixteenth, 61 m at zoom 13; the wall that is drawn there now hides a full one.
+TEST(TerrainCurtain, TheOpenGLCurtainIsShortOnlyWithoutAWall) {
+    using namespace shaders;
+    const std::string rule = "lip_or(u_elevation_offset, edge_tile && u_wall_color.a <= 0.0)";
+    const std::string terrain(ShaderSource<BuiltIn::TerrainShader, gfx::Backend::Type::OpenGL>::vertex);
+    const std::string depth(ShaderSource<BuiltIn::TerrainDepthShader, gfx::Backend::Type::OpenGL>::vertex);
+    EXPECT_NE(std::string::npos, terrain.find(rule));
+    EXPECT_NE(std::string::npos, depth.find(rule));
+}
+
+#if MLN_RENDER_BACKEND_VULKAN
+TEST(TerrainCurtain, TheVulkanCurtainIsShortOnlyWithoutAWall) {
+    using namespace shaders;
+    const std::string rule = "lip_or(props.elevation_offset, edge_tile && props.wall_color.a <= 0.0)";
+    const std::string terrain(ShaderSource<BuiltIn::TerrainShader, gfx::Backend::Type::Vulkan>::vertex);
+    const std::string depth(ShaderSource<BuiltIn::TerrainDepthShader, gfx::Backend::Type::Vulkan>::vertex);
+    EXPECT_NE(std::string::npos, terrain.find(rule));
+    EXPECT_NE(std::string::npos, depth.find(rule));
+}
+#endif
+
+#if MLN_RENDER_BACKEND_METAL
+TEST(TerrainCurtain, TheMetalCurtainIsShortOnlyWithoutAWall) {
+    using namespace shaders;
+    const std::string rule = "lip_or(props.elevation_offset, edge_tile && props.wall_color.a <= 0.0)";
+    const std::string terrain(ShaderSource<BuiltIn::TerrainShader, gfx::Backend::Type::Metal>::source);
+    const std::string depth(ShaderSource<BuiltIn::TerrainDepthShader, gfx::Backend::Type::Metal>::source);
+    EXPECT_NE(std::string::npos, terrain.find(rule));
+    EXPECT_NE(std::string::npos, depth.find(rule));
+}
+#endif
