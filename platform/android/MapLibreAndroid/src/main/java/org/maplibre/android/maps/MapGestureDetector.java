@@ -110,6 +110,10 @@ final class MapGestureDetector {
   private boolean doubleTapRegistered;
 
   private final GestureSpeed zoomSpeed = new GestureSpeed();
+
+  /**
+   * How far apart two fingers came down, until their pinch takes it; 0 for any other fingers.
+   */
   private double touchedSpan;
   private final GestureSpeed turnSpeed = new GestureSpeed();
 
@@ -257,9 +261,9 @@ final class MapGestureDetector {
       transform.setGestureInProgress(true);
     } else if (motionEvent.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
       touchedByMoreFingers = true;
-      // The scale detector calls twice the distance of two fingers their span
-      touchedSpan = 2 * Math.hypot(
-        motionEvent.getX(0) - motionEvent.getX(1), motionEvent.getY(0) - motionEvent.getY(1));
+    }
+    if (motionEvent.getActionMasked() != MotionEvent.ACTION_MOVE) {
+      touchedSpan = touchedSpan(motionEvent);
     }
 
     touchTime = motionEvent.getEventTime();
@@ -296,6 +300,14 @@ final class MapGestureDetector {
     releaseGesturePivotOnceGesturesEnd();
 
     return result;
+  }
+
+  private static double touchedSpan(@NonNull MotionEvent event) {
+    if (event.getActionMasked() != MotionEvent.ACTION_POINTER_DOWN || event.getPointerCount() != 2) {
+      return 0;
+    }
+    // The scale detector calls twice the distance of two fingers their span
+    return 2 * Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
   }
 
   void cancelAnimators() {
@@ -760,6 +772,7 @@ final class MapGestureDetector {
       if (!quickZoom) {
         // The detector's own start span is of the first movement, not of the touch
         catchUp.begin(touchedSpan, detector.getCurrentSpan());
+        touchedSpan = 0;
         followGesturePivot(getScaleFocalPoint(detector), detector.getPointersCount());
       }
 
