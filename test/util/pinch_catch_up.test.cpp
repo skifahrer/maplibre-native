@@ -70,7 +70,7 @@ TEST(PinchCatchUp, AFarLeadIsHeld) {
     PinchCatchUp catchUp;
     catchUp.begin(10, 500);
     for (int i = 0; i < PinchCatchUp::steps; ++i) catchUp.step(158);
-    EXPECT_EQ(catchUp.factor(), 2);
+    EXPECT_DOUBLE_EQ(catchUp.factor(), 2);
 }
 
 // 366: the next pinch starts from nothing
