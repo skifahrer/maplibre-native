@@ -16,6 +16,7 @@
 #include <mln/util/run_loop.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -413,4 +414,86 @@ TEST(TerrainGround, AClearFillCoversNothingWithoutItsMarkOrTheTerrain) {
         EXPECT_EQ(low.background, 0u) << "terrain " << terrain;
         EXPECT_EQ(low.clear, 0u) << "terrain " << terrain;
     }
+}
+
+namespace {
+
+// Ground ends at the centre's latitude: north of it the model holds its plane, and a red square lies west
+const char* endingStyle = R"STYLE({
+  "version": 8,
+  "sources": {
+    "dem": {"type": "raster-dem", "tiles": ["https://t.test/dem/{z}/{x}/{y}.png"],
+            "encoding": "terrarium", "tileSize": 256, "maxzoom": 14},
+    "drawn": {"type": "geojson", "data": {"type": "Polygon", "coordinates":
+              [[[-120.62, 38.19], [-120.6, 38.19], [-120.6, 38.22], [-120.62, 38.22], [-120.62, 38.19]]]}}
+  },
+  "terrain": {"source": "dem", "exaggeration": 1.0, "plane": -1000.0},
+  "layers": [
+    {"id": "background", "type": "background", "paint": {"background-color": "#806040"}},
+    {"id": "drawn", "type": "fill", "source": "drawn", "paint": {"fill-color": "#ff0000", "fill-antialias": false}}
+  ]
+})STYLE";
+
+double endingMeters(double, double y) {
+    const double latRad = center.latitude() * std::numbers::pi / 180.0;
+    const double centerY = 0.5 - std::log(std::tan(std::numbers::pi / 4.0 + latRad / 2.0)) / (2.0 * std::numbers::pi);
+    return y < centerY ? -1000.0 : 20.0;
+}
+
+} // namespace
+
+// 365 Past a range the map's light paper stood as a white wall before a night sky; taking all of it
+// in one colour hid what the map draws there.
+TEST(TerrainGround, AColourPastTheModelThatIsNotOpaqueTakesTheEmptyGroundAlone) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    fileSource->tileResponse = [&](const Resource& resource) {
+        Response res;
+        res.data = std::make_shared<std::string>(demTile(tileOf(resource.url), endingMeters));
+        return res;
+    };
+    HeadlessFrontend frontend({viewSize, viewSize}, 1);
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(endingStyle);
+    map.jumpTo(CameraOptions().withCenter(center).withZoom(13.0));
+
+    struct Seen {
+        std::array<int, 3> empty, drawn, ground;
+    };
+    const auto seen = [&](const Color& past) {
+        map.setPastModelColor(past);
+        const PremultipliedImage image = settledFrame(loop, frontend);
+        EXPECT_TRUE(image.valid()) << "the frame did not settle";
+        const auto at = [&](uint32_t x, uint32_t y) {
+            const uint8_t* px = image.data.get() + (y * viewSize + x) * 4;
+            return image.valid() ? std::array<int, 3>{px[0], px[1], px[2]} : std::array<int, 3>{-1, -1, -1};
+        };
+        return Seen{.empty = at(192, 48), .drawn = at(64, 48), .ground = at(192, 208)};
+    };
+    const auto near = [](const std::array<int, 3>& is, const std::array<int, 3>& wanted) {
+        for (size_t channel = 0; channel < 3; ++channel) EXPECT_NEAR(is[channel], wanted[channel], 3) << channel;
+    };
+    const std::array<int, 3> paper{0x80, 0x60, 0x40}, red{255, 0, 0}, blue{0, 0, 255};
+
+    const Seen plain = seen(Color{0.0f, 0.0f, 0.0f, 0.0f});
+    near(plain.empty, paper);
+    near(plain.drawn, red);
+    near(plain.ground, paper);
+
+    const Seen half = seen(Color{0.0f, 0.0f, 0.5f, 0.5f});
+    near(half.empty, {0x40, 0x30, 0x20 + 0x80});
+    near(half.drawn, red);
+    near(half.ground, paper);
+
+    const Seen most = seen(Color{0.0f, 0.0f, 0.98f, 0.98f});
+    near(most.empty, {3, 2, 251});
+    near(most.drawn, red);
+
+    const Seen all = seen(Color{0.0f, 0.0f, 1.0f, 1.0f});
+    near(all.empty, blue);
+    near(all.drawn, blue);
+    near(all.ground, paper);
 }

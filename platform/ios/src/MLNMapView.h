@@ -673,6 +673,9 @@ MLN_EXPORT
 /**
  One color for the ground past 3D terrain's height model, or `nil` (the default) for the map.
 
+ An opaque color takes all of it. Any other goes, by its alpha, only where the map shows
+ nothing but its plain background, and what it draws there stays.
+
  This property is experimental and subject to change.
  */
 @property (nonatomic, nullable) UIColor *pastModelColor;
