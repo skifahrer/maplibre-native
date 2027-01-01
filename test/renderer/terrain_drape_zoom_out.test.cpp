@@ -334,8 +334,10 @@ TEST(TerrainDrape, ATileStaysUntilTheSameTileOfTheNextZoomIsBuilt) {
     const auto deferredBefore = deferred;
     int worst = 0;
     int bareFrames = 0;
-    for (int i = 0; i < 90; ++i) {
-        map.jumpTo(view(16.9 + std::min(i, 40) * 0.01));
+    map.jumpTo(view(17.1));
+    for (int i = 0; i < 40; ++i) {
+        // a hot phone's 15 frames a second: the tiles wait longer than the ground holds its picture
+        std::this_thread::sleep_for(std::chrono::milliseconds(66));
         if (!frame()) {
             continue;
         }
