@@ -6,6 +6,8 @@ import android.view.MotionEvent
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,6 +17,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -119,6 +122,27 @@ class MapGestureGlideTest : BaseTest() {
         verify(exactly = 0) { transform.getGlideTravelled(true, any(), any()) }
         verify(exactly = 0) { transform.fling(any(), any(), any()) }
         verify(exactly = 1) { transform.releaseGesturePivot() }
+    }
+
+    // 366 a Redmi zoomed 1.91 times for a quick pinch twice as far apart: its first step was lost
+    @Test
+    fun fingersTwiceAsFarApartZoomTwice() {
+        for (spanPerStep in listOf(15f, 15f, -7.5f)) {
+            val steps = mutableListOf<Double>()
+            every { transform.zoomAroundGesturePivot(capture(steps), any()) } returns Unit
+            twoFingers(spanPerStep = spanPerStep)
+            liftBoth()
+            assertEquals(if (spanPerStep > 0) 1.0 else -1.0, steps.sum(), 0.01)
+            assertTrue("a jump of ${steps.maxOf(::abs)}", steps.maxOf(::abs) < 0.12)
+        }
+    }
+
+    // 366
+    @Test
+    fun aTwistIsNoZoom() {
+        twoFingers(degreesPerStep = 2f)
+        liftBoth()
+        verify(exactly = 0) { transform.zoomAroundGesturePivot(or(more(0.01), less(-0.01)), any()) }
     }
 
     @Test

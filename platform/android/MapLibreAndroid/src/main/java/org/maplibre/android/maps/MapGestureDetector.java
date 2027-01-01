@@ -110,6 +110,7 @@ final class MapGestureDetector {
   private boolean doubleTapRegistered;
 
   private final GestureSpeed zoomSpeed = new GestureSpeed();
+  private double touchedSpan;
   private final GestureSpeed turnSpeed = new GestureSpeed();
 
   /**
@@ -256,6 +257,7 @@ final class MapGestureDetector {
       transform.setGestureInProgress(true);
     } else if (motionEvent.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
       touchedByMoreFingers = true;
+      touchedSpan = Math.hypot(motionEvent.getX(0) - motionEvent.getX(1), motionEvent.getY(0) - motionEvent.getY(1));
     }
 
     touchTime = motionEvent.getEventTime();
@@ -754,8 +756,8 @@ final class MapGestureDetector {
       zoomSpeed.reset();
       catchUp.reset();
       if (!quickZoom) {
-        // The detector counts from where it recognises the pinch, after its threshold
-        catchUp.begin(detector.getStartSpan(), detector.getCurrentSpan());
+        // The detector's own start span is of the first movement, not of the touch
+        catchUp.begin(touchedSpan, detector.getCurrentSpan());
         followGesturePivot(getScaleFocalPoint(detector), detector.getPointersCount());
       }
 
