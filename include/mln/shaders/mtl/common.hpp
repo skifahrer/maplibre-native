@@ -160,7 +160,17 @@ inline bool on_clay_face(float none) {
 
 // Past the model, its clay face and the table, where the view gives them one colour
 inline bool past_model(float none, float4 past_model_color) {
-    return past_model_color.a > 0.0 && none > 0.001;
+    return past_model_color.a >= 0.999 && none > 0.001;
+}
+
+// A colour past the model that is not opaque goes over the plain background alone, by its alpha
+inline float3 over_empty(float3 color, float none, float4 background, float4 past_model_color) {
+    if (past_model_color.a <= 0.0 || none <= 0.001 || background.a < 0.999) {
+        return color;
+    }
+    const float3 off = abs(color - background.rgb);
+    const float empty = 1.0 - smoothstep(0.01, 0.05, max(max(off.r, off.g), off.b));
+    return mix(color, past_model_color.rgb / past_model_color.a, empty * past_model_color.a);
 }
 
 // What the DEM size's fraction says of the tile's ground (terrain::withGroundFlags)
