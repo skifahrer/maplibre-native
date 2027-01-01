@@ -20,7 +20,7 @@ void main() {
     fragColor = texture(u_map, vec2(v_uv.x, 1.0 - v_uv.y));
     if (wall) {
         fragColor = vec4(v_wall.rgb / max(v_wall.a, 0.001), 1.0);
-    } else if (v_wall.a >= 1.0) {
+    } else if (v_wall.a >= 0.999) { // blended between corners, 1.0 may come out a little less
         // 334: over an opaque background the map's alpha only marks what to cover without height
         fragColor = vec4(v_none >= 0.999 ? mix(v_wall.rgb, fragColor.rgb, fragColor.a) : fragColor.rgb, 1.0);
     }

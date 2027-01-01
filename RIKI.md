@@ -161,15 +161,9 @@ Code: **C** shared C++ (`src/mln`, `include/mln`), **M** Metal, **G** OpenGL, **
 
 | PR | Fix | Code | Android lacks |
 |---|---|---|---|
-| 3, 11, 18 | Tile LOD mode; Adaptive LOD capped at the view's zoom, finer near the camera | C, A | `setTileLodMode` |
 | 4, 114 | Draw distance (and fog), set without stopping a camera move | C, A | a setter |
 | 53 | Sky colour above the horizon | C, A | a setter |
 | 54 | Close-up terrain mode | C, A | `TerrainLoadMode.CLOSE_UP` |
-| 203 | Far drapes draw only fills, hillshade and rasters (off by default) | C, A | a setter |
-| 262 | Drape texel share (its memory release **has it**, `onLowMemory`) | C, A | a setter |
-| 284 | Half-size drapes while the camera moves (off by default) | C, A | a setter |
-| 289 | Children's drapes on a zoom-out (off by default) | C, A | a setter |
-| 290 | Drapes a turn brings in made at rest (off by default) | C, A | a setter |
 | 49 | A camera with its centre in the air | A | the camera call |
 | 94 | Tilt past the horizon | C, A | the call; `MAXIMUM_TILT` is 60 |
 | 131, 138 | Turning and tilting keep the eye where it stands | C, A | gesture calls |
@@ -278,6 +272,11 @@ The same shared code is built for Android.
 | 12 | A capped cover is whole out to the fog (its camera rule went with #14) | C |
 | 8 | Hillshade is prepared once (superseded by #196) | C |
 | 2 | Terrain load mode (`setTerrainLoadMode`) | C |
+| 3, 11, 18 | Tile LOD mode; Adaptive LOD capped at the view's zoom, finer near the camera (`setTileLodMode`, 359) | C, A |
+| 203 | Far drapes draw only fills, hillshade and rasters (`setFarDrapeLevels`, 359; off by default) | C, A |
+| 262 | Drape texel share (`setDrapeTexelShare`, 359) and its memory release (`onLowMemory`) | C, A |
+| 326, 330 | A range ends without a painted wall: the terrain's plane (`Terrain.plane`, 359) | C, A |
+| 284, 289, 290 | Half-size drapes while moving, children's drapes, drapes ahead at rest (359; off by default) | C, A |
 
 #### Does not apply
 

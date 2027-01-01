@@ -237,12 +237,10 @@ void Drawable::upload(gfx::UploadPass& uploadPass_) {
 
         vertexAttributes->visitAttributes([](gfx::VertexAttribute& attrib) { attrib.setDirty(false); });
 
-        if (impl->attributeBindings != attributeBindings_) {
-            impl->attributeBindings = std::move(attributeBindings_);
-
-            const auto& shaderImpl = static_cast<const mln::vulkan::ShaderProgram&>(*shader);
-            setSharedBuffers(shaderImpl.getVertexAttributes(), impl->attributeBindings);
-        }
+        // Not compared with the last ones: a buffer replaced while this was off may have the address of a freed one
+        impl->attributeBindings = std::move(attributeBindings_);
+        setSharedBuffers(static_cast<const mln::vulkan::ShaderProgram&>(*shader).getVertexAttributes(),
+                         impl->attributeBindings);
     }
 
     // build instance buffer
@@ -265,15 +263,13 @@ void Drawable::upload(gfx::UploadPass& uploadPass_) {
         // clear dirty flag
         instanceAttributes->visitAttributes([](gfx::VertexAttribute& attrib) { attrib.setDirty(false); });
 
-        if (impl->instanceBindings != instanceBindings_) {
-            impl->instanceBindings = std::move(instanceBindings_);
-
-            const auto& shaderImpl = static_cast<const mln::vulkan::ShaderProgram&>(*shader);
-            setSharedBuffers(shaderImpl.getInstanceAttributes(), impl->instanceBindings);
-        }
+        impl->instanceBindings = std::move(instanceBindings_);
+        setSharedBuffers(static_cast<const mln::vulkan::ShaderProgram&>(*shader).getInstanceAttributes(),
+                         impl->instanceBindings);
     }
 
     if (buildAttribs || buildInstanceBuffer) {
+        uploadPass.getContext().renderingStats().numAttributeBuilds++;
         buildVulkanInputBindings(static_cast<Context&>(uploadPass.getContext()));
     }
 

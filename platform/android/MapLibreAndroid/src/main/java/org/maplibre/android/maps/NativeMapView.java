@@ -1131,6 +1131,102 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public void setTileLodMode(int mode) {
+    if (checkState("setTileLodMode")) {
+      return;
+    }
+    nativeSetTileLodMode(mode);
+  }
+
+  @Override
+  public int getTileLodMode() {
+    if (checkState("getTileLodMode")) {
+      return 0;
+    }
+    return nativeGetTileLodMode();
+  }
+
+  @Override
+  public void setFarDrapeLevels(int levels) {
+    if (checkState("setFarDrapeLevels")) {
+      return;
+    }
+    nativeSetFarDrapeLevels(levels);
+  }
+
+  @Override
+  public int getFarDrapeLevels() {
+    if (checkState("getFarDrapeLevels")) {
+      return 0;
+    }
+    return nativeGetFarDrapeLevels();
+  }
+
+  @Override
+  public void setDrapesHalvedWhileMoving(boolean halved) {
+    if (checkState("setDrapesHalvedWhileMoving")) {
+      return;
+    }
+    nativeSetDrapesHalvedWhileMoving(halved);
+  }
+
+  @Override
+  public boolean getDrapesHalvedWhileMoving() {
+    if (checkState("getDrapesHalvedWhileMoving")) {
+      return false;
+    }
+    return nativeGetDrapesHalvedWhileMoving();
+  }
+
+  @Override
+  public void setDrapesFromChildrenWhileMoving(boolean fromChildren) {
+    if (checkState("setDrapesFromChildrenWhileMoving")) {
+      return;
+    }
+    nativeSetDrapesFromChildrenWhileMoving(fromChildren);
+  }
+
+  @Override
+  public boolean getDrapesFromChildrenWhileMoving() {
+    if (checkState("getDrapesFromChildrenWhileMoving")) {
+      return false;
+    }
+    return nativeGetDrapesFromChildrenWhileMoving();
+  }
+
+  @Override
+  public void setDrapesAheadAtRest(boolean ahead) {
+    if (checkState("setDrapesAheadAtRest")) {
+      return;
+    }
+    nativeSetDrapesAheadAtRest(ahead);
+  }
+
+  @Override
+  public boolean getDrapesAheadAtRest() {
+    if (checkState("getDrapesAheadAtRest")) {
+      return false;
+    }
+    return nativeGetDrapesAheadAtRest();
+  }
+
+  @Override
+  public void setDrapeTexelShare(double share) {
+    if (checkState("setDrapeTexelShare")) {
+      return;
+    }
+    nativeSetDrapeTexelShare(share);
+  }
+
+  @Override
+  public double getDrapeTexelShare() {
+    if (checkState("getDrapeTexelShare")) {
+      return 0;
+    }
+    return nativeGetDrapeTexelShare();
+  }
+
+  @Override
   public void setTerrainSkirtLength(int length) {
     if (checkState("setTerrainSkirtLength")) {
       return;
@@ -1528,7 +1624,8 @@ final class NativeMapView implements NativeMap {
     if (terrain == null) {
       nativeRemoveTerrain();
     } else {
-      nativeSetTerrain(terrain.getSource(), terrain.getExaggeration());
+      Float plane = terrain.getPlane();
+      nativeSetTerrain(terrain.getSource(), terrain.getExaggeration(), plane == null ? Float.NaN : plane);
     }
   }
 
@@ -1542,7 +1639,8 @@ final class NativeMapView implements NativeMap {
     if (sourceId == null) {
       return null;
     }
-    return new Terrain(sourceId, nativeGetTerrainExaggeration());
+    float plane = nativeGetTerrainPlane();
+    return new Terrain(sourceId, nativeGetTerrainExaggeration(), Float.isNaN(plane) ? null : plane);
   }
 
   @Override
@@ -2178,7 +2276,7 @@ final class NativeMapView implements NativeMap {
   private native Light nativeGetLight();
 
   @Keep
-  private native void nativeSetTerrain(String sourceId, float exaggeration);
+  private native void nativeSetTerrain(String sourceId, float exaggeration, float plane);
 
   @Keep
   private native void nativeRemoveTerrain();
@@ -2189,6 +2287,9 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native float nativeGetTerrainExaggeration();
+
+  @Keep
+  private native float nativeGetTerrainPlane();
 
   @Keep
   private native void nativeSetPrefetchTiles(boolean enable);
@@ -2305,6 +2406,42 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native double nativeGetTerrainElevation(double latitude, double longitude);
+
+  @Keep
+  private native void nativeSetTileLodMode(int mode);
+
+  @Keep
+  private native int nativeGetTileLodMode();
+
+  @Keep
+  private native void nativeSetFarDrapeLevels(int levels);
+
+  @Keep
+  private native int nativeGetFarDrapeLevels();
+
+  @Keep
+  private native void nativeSetDrapesHalvedWhileMoving(boolean halved);
+
+  @Keep
+  private native boolean nativeGetDrapesHalvedWhileMoving();
+
+  @Keep
+  private native void nativeSetDrapesFromChildrenWhileMoving(boolean fromChildren);
+
+  @Keep
+  private native boolean nativeGetDrapesFromChildrenWhileMoving();
+
+  @Keep
+  private native void nativeSetDrapesAheadAtRest(boolean ahead);
+
+  @Keep
+  private native boolean nativeGetDrapesAheadAtRest();
+
+  @Keep
+  private native void nativeSetDrapeTexelShare(double share);
+
+  @Keep
+  private native double nativeGetDrapeTexelShare();
 
   @Keep
   private native void nativeSetTerrainSkirtLength(int length);

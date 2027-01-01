@@ -1096,6 +1096,10 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
             demDim = demData->dim;
             if (auto existing = demTextures.find(loaded.id); existing != demTextures.end()) {
                 existing->second.lastUsed = demUpdateCounter;
+                if (existing->second.borderRevision != demData->getBorderRevision() ||
+                    existing->second.barePixels->getPlane() != getPlane()) {
+                    *existing->second.barePixels = terrain::BarePixels(*demData, getPlane());
+                }
                 // A neighbour that loaded after the texture was made has backfilled the border
                 // (RenderRasterDEMSource::onTileChanged), which the tile's edge samples. The
                 // image is shared and already changed; the copy on the GPU is not. Send it
@@ -1119,10 +1123,12 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
                 if (auto texture = createDEMTexture(context, *demData)) {
                     context.renderingStats().numDEMTexturesCreated++;
                     // Keep the texture available for elevation sampling by non-draped layers
-                    demTextures[loaded.id] = {.texture = texture,
-                                              .dim = demData->dim,
-                                              .lastUsed = demUpdateCounter,
-                                              .borderRevision = demData->getBorderRevision()};
+                    demTextures[loaded.id] = {
+                        .texture = texture,
+                        .dim = demData->dim,
+                        .lastUsed = demUpdateCounter,
+                        .borderRevision = demData->getBorderRevision(),
+                        .barePixels = std::make_shared<terrain::BarePixels>(*demData, getPlane())};
                 }
             }
         }
@@ -1147,6 +1153,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     for (auto it = tilesWithDrawables.begin(); it != tilesWithDrawables.end();) {
         if (!currentTiles.contains(it->first)) {
             drawableDemCoords.erase(it->first);
+            drawableBarePixels.erase(it->first);
             boundDrapes.erase(it->first);
             boundGrids.erase(it->first);
             it = tilesWithDrawables.erase(it);
@@ -1300,6 +1307,11 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
             tilesWithDrawables.erase(existing);
         }
         drawableDemCoords[tileID] = demCoords;
+        if (demTileUsed) {
+            drawableBarePixels[tileID] = demTextures.at(*demTileUsed).barePixels;
+        } else {
+            drawableBarePixels.erase(tileID);
+        }
 #if MLN_RENDER_BACKEND_OPENGL
         {
             float layer = -1.0f;

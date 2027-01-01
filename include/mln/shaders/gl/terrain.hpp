@@ -58,7 +58,7 @@ void main() {
     // levels (maplibre-gl-js u_ele_delta).
     bool skirt = a_pos.z == 1.0;
     // 326: a model with no plane has no edge, and its deep curtain covers a tile still loading
-    bool edge_tile = skirt && u_no_ground > -1.0e8 && !ground_throughout(u_dem, u_dem_tile_coords, dem_size, u_unpack, u_no_ground);
+    bool edge_tile = skirt && u_no_ground > -1.0e8 && lacks_ground(u_dem_tile_coords.w);
     // 326: in an edge tile, ground keeps a short lip over the cracks: a deep one is the wall
     bool to_table = skirt && (faces_no_ground(pos, u_dem_tile_coords.w) || (edge_tile && ground < 0.001));
     float ele_delta = skirt ? curtain_depth(v_elevation, to_table, lip_or(u_elevation_offset, edge_tile)) : 0.0;
@@ -93,7 +93,7 @@ void main() {
     fragColor = texture(u_map, vec2(v_uv.x, 1.0 - v_uv.y));
     if (wall) {
         fragColor = vec4(v_wall.rgb / max(v_wall.a, 0.001), 1.0);
-    } else if (v_wall.a >= 1.0) {
+    } else if (v_wall.a >= 0.999) { // blended between corners, 1.0 may come out a little less
         // 334: over an opaque background the map's alpha only marks what to cover without height
         fragColor = vec4(v_none >= 0.999 ? mix(v_wall.rgb, fragColor.rgb, fragColor.a) : fragColor.rgb, 1.0);
     }

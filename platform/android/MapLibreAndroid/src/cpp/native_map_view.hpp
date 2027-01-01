@@ -286,13 +286,15 @@ public:
 
     jni::Local<jni::Object<Light>> getLight(JNIEnv&);
 
-    void setTerrain(JNIEnv&, const jni::String& sourceId, jni::jfloat exaggeration);
+    void setTerrain(JNIEnv&, const jni::String& sourceId, jni::jfloat exaggeration, jni::jfloat plane);
 
     void removeTerrain(JNIEnv&);
 
     jni::Local<jni::String> getTerrainSourceId(JNIEnv&);
 
     jni::jfloat getTerrainExaggeration(JNIEnv&);
+
+    jni::jfloat getTerrainPlane(JNIEnv&);
 
     jni::Local<jni::Array<jni::Object<Layer>>> getLayers(JNIEnv&);
 
@@ -397,6 +399,30 @@ public:
     void setCenterFromEye(JNIEnv&, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble, jni::jdouble);
 
     jni::jdouble getTerrainElevation(JNIEnv&, jni::jdouble, jni::jdouble);
+
+    void setTileLodMode(JNIEnv&, jni::jint);
+
+    jni::jint getTileLodMode(JNIEnv&);
+
+    void setFarDrapeLevels(JNIEnv&, jni::jint);
+
+    jni::jint getFarDrapeLevels(JNIEnv&);
+
+    void setDrapesHalvedWhileMoving(JNIEnv&, jni::jboolean);
+
+    jni::jboolean getDrapesHalvedWhileMoving(JNIEnv&);
+
+    void setDrapesFromChildrenWhileMoving(JNIEnv&, jni::jboolean);
+
+    jni::jboolean getDrapesFromChildrenWhileMoving(JNIEnv&);
+
+    void setDrapesAheadAtRest(JNIEnv&, jni::jboolean);
+
+    jni::jboolean getDrapesAheadAtRest(JNIEnv&);
+
+    void setDrapeTexelShare(JNIEnv&, jni::jdouble);
+
+    jni::jdouble getDrapeTexelShare(JNIEnv&);
 
     void setTerrainSkirtLength(JNIEnv&, jni::jint);
 
