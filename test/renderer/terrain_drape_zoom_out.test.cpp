@@ -324,9 +324,6 @@ TEST(TerrainDrape, ATileStaysUntilTheSameTileOfTheNextZoomIsBuilt) {
         return count;
     };
 
-    // once there and back, so the tiles of the next zoom come from the cache, all in one frame
-    map.jumpTo(view(17.1));
-    ASSERT_TRUE(rest());
     map.jumpTo(view(16.9));
     ASSERT_TRUE(rest());
     ASSERT_EQ(bare(), 0) << "the ground is covered";
@@ -334,8 +331,8 @@ TEST(TerrainDrape, ATileStaysUntilTheSameTileOfTheNextZoomIsBuilt) {
     const auto deferredBefore = deferred;
     int worst = 0;
     int bareFrames = 0;
-    map.jumpTo(view(17.1));
     for (int i = 0; i < 40; ++i) {
+        map.jumpTo(view(std::min(16.9 + i * 0.1, 17.4)));
         // a hot phone's 15 frames a second: the tiles wait longer than the ground holds its picture
         std::this_thread::sleep_for(std::chrono::milliseconds(66));
         if (!frame()) {
