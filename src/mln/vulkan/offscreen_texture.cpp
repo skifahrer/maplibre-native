@@ -40,9 +40,16 @@ public:
     }
 
     ~OffscreenTextureResource() noexcept override {
-        framebuffer.reset();
-        renderPass.reset();
-        depthAllocation.reset();
+        // Frames in flight may still draw with these; the color texture defers itself
+        auto& context = static_cast<Context&>(backend.getContext());
+        context.enqueueDeletion([pass = std::make_shared<vk::UniqueRenderPass>(std::move(renderPass)),
+                                 depth = std::shared_ptr<ImageAllocation>(std::move(depthAllocation)),
+                                 buffer = std::make_shared<vk::UniqueFramebuffer>(std::move(framebuffer))](
+                                    auto&) mutable {
+            buffer.reset();
+            pass.reset();
+            depth.reset();
+        });
         colorTexture.reset();
 
         backend.getContext().renderingStats().numFrameBuffers--;
