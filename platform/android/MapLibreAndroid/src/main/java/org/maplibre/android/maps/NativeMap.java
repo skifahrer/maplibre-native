@@ -362,6 +362,30 @@ interface NativeMap {
    */
   double getTerrainElevation(double latitude, double longitude);
 
+  void setTileLodMode(int mode);
+
+  int getTileLodMode();
+
+  void setFarDrapeLevels(int levels);
+
+  int getFarDrapeLevels();
+
+  void setDrapesHalvedWhileMoving(boolean halved);
+
+  boolean getDrapesHalvedWhileMoving();
+
+  void setDrapesFromChildrenWhileMoving(boolean fromChildren);
+
+  boolean getDrapesFromChildrenWhileMoving();
+
+  void setDrapesAheadAtRest(boolean ahead);
+
+  boolean getDrapesAheadAtRest();
+
+  void setDrapeTexelShare(double share);
+
+  double getDrapeTexelShare();
+
   void setTerrainSkirtLength(int length);
 
   int getTerrainSkirtLength();

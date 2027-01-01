@@ -1552,6 +1552,54 @@ jni::jdouble NativeMapView::getTerrainElevation(JNIEnv&, jni::jdouble latitude, 
     return jni::jdouble(elevation ? *elevation : std::numeric_limits<double>::quiet_NaN());
 }
 
+void NativeMapView::setTileLodMode(JNIEnv&, jni::jint value) {
+    map->setTileLodMode(static_cast<mln::TileLodMode>(value));
+}
+
+jni::jint NativeMapView::getTileLodMode(JNIEnv&) {
+    return jni::jint(static_cast<int>(map->getTileLodMode()));
+}
+
+void NativeMapView::setFarDrapeLevels(JNIEnv&, jni::jint value) {
+    map->setFarDrapeLevels(static_cast<uint8_t>(std::clamp<jni::jint>(value, 0, 255)));
+}
+
+jni::jint NativeMapView::getFarDrapeLevels(JNIEnv&) {
+    return jni::jint(map->getFarDrapeLevels());
+}
+
+void NativeMapView::setDrapesHalvedWhileMoving(JNIEnv&, jni::jboolean value) {
+    map->setDrapesHalvedWhileMoving(value);
+}
+
+jni::jboolean NativeMapView::getDrapesHalvedWhileMoving(JNIEnv&) {
+    return jni::jboolean(map->getDrapesHalvedWhileMoving());
+}
+
+void NativeMapView::setDrapesFromChildrenWhileMoving(JNIEnv&, jni::jboolean value) {
+    map->setDrapesFromChildrenWhileMoving(value);
+}
+
+jni::jboolean NativeMapView::getDrapesFromChildrenWhileMoving(JNIEnv&) {
+    return jni::jboolean(map->getDrapesFromChildrenWhileMoving());
+}
+
+void NativeMapView::setDrapesAheadAtRest(JNIEnv&, jni::jboolean value) {
+    map->setDrapesAheadAtRest(value);
+}
+
+jni::jboolean NativeMapView::getDrapesAheadAtRest(JNIEnv&) {
+    return jni::jboolean(map->getDrapesAheadAtRest());
+}
+
+void NativeMapView::setDrapeTexelShare(JNIEnv&, jni::jdouble value) {
+    map->setDrapeTexelShare(value);
+}
+
+jni::jdouble NativeMapView::getDrapeTexelShare(JNIEnv&) {
+    return jni::jdouble(map->getDrapeTexelShare());
+}
+
 void NativeMapView::setTerrainSkirtLength(JNIEnv&, jni::jint length) {
     map->setTerrainSkirtLength(static_cast<mln::TerrainSkirtLength>(length));
 }
@@ -1842,6 +1890,18 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::getFieldOfView, "nativeGetFieldOfView"),
         METHOD(&NativeMapView::setCenterFromEye, "nativeSetCenterFromEye"),
         METHOD(&NativeMapView::getTerrainElevation, "nativeGetTerrainElevation"),
+        METHOD(&NativeMapView::setTileLodMode, "nativeSetTileLodMode"),
+        METHOD(&NativeMapView::getTileLodMode, "nativeGetTileLodMode"),
+        METHOD(&NativeMapView::setFarDrapeLevels, "nativeSetFarDrapeLevels"),
+        METHOD(&NativeMapView::getFarDrapeLevels, "nativeGetFarDrapeLevels"),
+        METHOD(&NativeMapView::setDrapesHalvedWhileMoving, "nativeSetDrapesHalvedWhileMoving"),
+        METHOD(&NativeMapView::getDrapesHalvedWhileMoving, "nativeGetDrapesHalvedWhileMoving"),
+        METHOD(&NativeMapView::setDrapesFromChildrenWhileMoving, "nativeSetDrapesFromChildrenWhileMoving"),
+        METHOD(&NativeMapView::getDrapesFromChildrenWhileMoving, "nativeGetDrapesFromChildrenWhileMoving"),
+        METHOD(&NativeMapView::setDrapesAheadAtRest, "nativeSetDrapesAheadAtRest"),
+        METHOD(&NativeMapView::getDrapesAheadAtRest, "nativeGetDrapesAheadAtRest"),
+        METHOD(&NativeMapView::setDrapeTexelShare, "nativeSetDrapeTexelShare"),
+        METHOD(&NativeMapView::getDrapeTexelShare, "nativeGetDrapeTexelShare"),
         METHOD(&NativeMapView::setTerrainSkirtLength, "nativeSetTerrainSkirtLength"),
         METHOD(&NativeMapView::getTerrainSkirtLength, "nativeGetTerrainSkirtLength"),
         METHOD(&NativeMapView::setCenterClampedToGround, "nativeSetCenterClampedToGround"),

@@ -398,6 +398,30 @@ public:
 
     jni::jdouble getTerrainElevation(JNIEnv&, jni::jdouble, jni::jdouble);
 
+    void setTileLodMode(JNIEnv&, jni::jint);
+
+    jni::jint getTileLodMode(JNIEnv&);
+
+    void setFarDrapeLevels(JNIEnv&, jni::jint);
+
+    jni::jint getFarDrapeLevels(JNIEnv&);
+
+    void setDrapesHalvedWhileMoving(JNIEnv&, jni::jboolean);
+
+    jni::jboolean getDrapesHalvedWhileMoving(JNIEnv&);
+
+    void setDrapesFromChildrenWhileMoving(JNIEnv&, jni::jboolean);
+
+    jni::jboolean getDrapesFromChildrenWhileMoving(JNIEnv&);
+
+    void setDrapesAheadAtRest(JNIEnv&, jni::jboolean);
+
+    jni::jboolean getDrapesAheadAtRest(JNIEnv&);
+
+    void setDrapeTexelShare(JNIEnv&, jni::jdouble);
+
+    jni::jdouble getDrapeTexelShare(JNIEnv&);
+
     void setTerrainSkirtLength(JNIEnv&, jni::jint);
 
     jni::jint getTerrainSkirtLength(JNIEnv&);

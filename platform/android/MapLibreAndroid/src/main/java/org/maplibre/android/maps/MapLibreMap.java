@@ -513,6 +513,109 @@ public final class MapLibreMap {
   }
 
   /**
+   * Selects how the zoom of each tile is picked. Default is {@link TileLodMode#DEFAULT}.
+   *
+   * @param mode the way
+   */
+  public void setTileLodMode(@NonNull TileLodMode mode) {
+    nativeMapView.setTileLodMode(mode.ordinal());
+  }
+
+  /**
+   * @return the way the zoom of each tile is picked
+   * @see MapLibreMap#setTileLodMode(TileLodMode)
+   */
+  @NonNull
+  public TileLodMode getTileLodMode() {
+    return TileLodMode.values()[nativeMapView.getTileLodMode()];
+  }
+
+  /**
+   * Drapes this many zoom levels or more below the nearest terrain tile draw only fills,
+   * hillshade and rasters, not lines. Has no effect when terrain is not enabled.
+   *
+   * @param levels the zoom levels; 0, the default, draws every layer into every drape
+   */
+  public void setFarDrapeLevels(@IntRange(from = 0, to = 255) int levels) {
+    nativeMapView.setFarDrapeLevels(levels);
+  }
+
+  /**
+   * @return what {@link MapLibreMap#setFarDrapeLevels(int)} set
+   */
+  public int getFarDrapeLevels() {
+    return nativeMapView.getFarDrapeLevels();
+  }
+
+  /**
+   * Terrain drapes made while the camera moves paint at half their side, a quarter of the
+   * texels, and whole once it has rested. Has no effect when terrain is not enabled.
+   *
+   * @param halved false, the default, paints every drape whole at once
+   */
+  public void setDrapesHalvedWhileMoving(boolean halved) {
+    nativeMapView.setDrapesHalvedWhileMoving(halved);
+  }
+
+  /**
+   * @return what {@link MapLibreMap#setDrapesHalvedWhileMoving(boolean)} set
+   */
+  public boolean getDrapesHalvedWhileMoving() {
+    return nativeMapView.getDrapesHalvedWhileMoving();
+  }
+
+  /**
+   * A drape a zoom-out reveals while the camera moves is made from its four children's drapes,
+   * and painted by the layers once it has rested. Has no effect when terrain is not enabled.
+   *
+   * @param fromChildren false, the default, has the layers paint every drape at once
+   */
+  public void setDrapesFromChildrenWhileMoving(boolean fromChildren) {
+    nativeMapView.setDrapesFromChildrenWhileMoving(fromChildren);
+  }
+
+  /**
+   * @return what {@link MapLibreMap#setDrapesFromChildrenWhileMoving(boolean)} set
+   */
+  public boolean getDrapesFromChildrenWhileMoving() {
+    return nativeMapView.getDrapesFromChildrenWhileMoving();
+  }
+
+  /**
+   * While the camera rests, the ground a turn would bring in is loaded and its drapes painted.
+   * Has no effect when terrain is not enabled.
+   *
+   * @param ahead false, the default, makes drapes for the ground in view only
+   */
+  public void setDrapesAheadAtRest(boolean ahead) {
+    nativeMapView.setDrapesAheadAtRest(ahead);
+  }
+
+  /**
+   * @return what {@link MapLibreMap#setDrapesAheadAtRest(boolean)} set
+   */
+  public boolean getDrapesAheadAtRest() {
+    return nativeMapView.getDrapesAheadAtRest();
+  }
+
+  /**
+   * The share of the terrain load mode's drape budget the drapes may hold: fewer texels take
+   * less memory and time, drawn a little less sharp. Has no effect when terrain is not enabled.
+   *
+   * @param share over 0 and up to 1; 1, the default, is all of it, and so is any other value
+   */
+  public void setDrapeTexelShare(@FloatRange(from = 0, fromInclusive = false, to = 1) double share) {
+    nativeMapView.setDrapeTexelShare(share);
+  }
+
+  /**
+   * @return what {@link MapLibreMap#setDrapeTexelShare(double)} set
+   */
+  public double getDrapeTexelShare() {
+    return nativeMapView.getDrapeTexelShare();
+  }
+
+  /**
    * Selects whether terrain tiles are skirted. Default is {@link TerrainSkirtLength#AUTO}.
    * {@link TerrainSkirtLength#NONE} suits a map drawn over a transparent background, where the
    * skirts would show as vertical artifacts. Has no effect when terrain is not enabled.
