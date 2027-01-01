@@ -278,7 +278,8 @@ TEST(TerrainDrape, ATileStaysUntilTheSameTileOfTheNextZoomIsBuilt) {
         drew = true;
         deferred += status.renderingStats->numNewTileBuildsDeferred;
     };
-    HeadlessFrontend frontend{{1024, 768}, 1};
+    // more tiles of the finer source than are built in a frame
+    HeadlessFrontend frontend{{2048, 1536}, 1};
     MapAdapter map(
         frontend, observer, fileSource, MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
     // the mode the apps draw 3D in: a few new tiles are built a frame
@@ -302,15 +303,15 @@ TEST(TerrainDrape, ATileStaysUntilTheSameTileOfTheNextZoomIsBuilt) {
         return false;
     };
     const auto view = [](double zoom) {
-        return CameraOptions().withCenter(LatLng{46.0, 10.0}).withZoom(zoom).withPitch(50.0);
+        return CameraOptions().withCenter(LatLng{46.0, 10.0}).withZoom(zoom).withPitch(60.0);
     };
     // The layer covers all ground in red or blue, so a pixel high in green is ground without it.
     const auto bare = [&] {
         gfx::BackendScope guard{*frontend.getBackend()};
         const PremultipliedImage image = frontend.readStillImage();
         int count = 0;
-        for (uint32_t y = 256; y < 640; ++y) {
-            for (uint32_t x = 256; x < 768; ++x) {
+        for (uint32_t y = 640; y < 1400; ++y) {
+            for (uint32_t x = 512; x < 1536; ++x) {
                 count += image.data.get()[(y * image.size.width + x) * 4 + 1] > 128 ? 1 : 0;
             }
         }
