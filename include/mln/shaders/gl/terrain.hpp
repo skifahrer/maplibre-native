@@ -59,9 +59,9 @@ void main() {
     bool skirt = a_pos.z == 1.0;
     // 326: a model with no plane has no edge, and its deep curtain covers a tile still loading
     bool edge_tile = skirt && u_no_ground > -1.0e8 && lacks_ground(u_dem_tile_coords.w);
-    // 326: in an edge tile, ground keeps a short lip over the cracks: a deep one is the wall
+    // 326: an edge tile's ground keeps a short lip: deep, it stands out where no wall is drawn
     bool to_table = skirt && (faces_no_ground(pos, u_dem_tile_coords.w) || (edge_tile && ground < 0.001));
-    float ele_delta = skirt ? curtain_depth(v_elevation, to_table, lip_or(u_elevation_offset, edge_tile)) : 0.0;
+    float ele_delta = skirt ? curtain_depth(v_elevation, to_table, lip_or(u_elevation_offset, edge_tile && u_wall_color.a <= 0.0)) : 0.0;
     v_none = to_table || ground < 0.001 ? 1.0 : 0.0;
     v_wall = u_wall_color;
     gl_Position = u_matrix * vec4(pos.x, pos.y, v_elevation - ele_delta, 1.0);
