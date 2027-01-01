@@ -62,7 +62,7 @@ void main() {
     // 326: a model with no plane has no edge, and its deep curtain covers a tile still loading
     bool edge_tile = skirt && u_no_ground > -1.0e8 && lacks_ground(dem_coords.w);
     bool to_table = skirt && (faces_no_ground(pos, dem_coords.w) || (edge_tile && ground < 0.001));
-    float ele_delta = skirt ? curtain_depth(elevation, to_table, lip_or(u_elevation_offset, edge_tile)) : 0.0;
+    float ele_delta = skirt ? curtain_depth(elevation, to_table, lip_or(u_elevation_offset, edge_tile && u_wall_color.a <= 0.0)) : 0.0;
     // 330: a wall the terrain shader draws hides the labels behind it
     v_none = u_wall_color.a <= 0.0 && (to_table || ground < 0.001) ? 1.0 : 0.0;
     gl_Position = matrix * vec4(pos.x, pos.y, elevation - ele_delta, 1.0);

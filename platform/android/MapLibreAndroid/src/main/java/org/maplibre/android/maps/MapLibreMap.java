@@ -506,7 +506,8 @@ public final class MapLibreMap {
   /**
    * Sets one color for all terrain past the edge of its height model.
    *
-   * @param color opaque; transparent, the default, keeps the wall and the plane drawn there
+   * @param color opaque for all of it; transparent, the default, keeps the wall and the plane drawn
+   *     there; in between it goes, by its alpha, over the plain background alone
    */
   public void setPastModelColor(@ColorInt int color) {
     nativeMapView.setPastModelColor(color);

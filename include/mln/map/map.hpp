@@ -132,7 +132,8 @@ public:
     void setClayColor(const Color& color);
     Color getClayColor() const;
     /// One colour (premultiplied) for all terrain past its height model, clay and table.
-    /// Transparent, the default, keeps them. WebGPU ignores it.
+    /// Transparent, the default, keeps them; in between it goes, by its alpha, over what shows the
+    /// plain background alone, and what the map draws there stays. WebGPU ignores it.
     void setPastModelColor(const Color& color);
     Color getPastModelColor() const;
     /// The colour shown where nothing is drawn, above the horizon of a tipped map, premultiplied.

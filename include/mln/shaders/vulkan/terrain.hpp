@@ -86,7 +86,7 @@ void main() {
     // 326: a model with no plane has no edge, and its deep curtain covers a tile still loading
     const bool edge_tile = skirt && props.no_ground > -1.0e8 && lacks_ground(drawable.dem_coords.w);
     const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) || (edge_tile && ground < 0.001));
-    const float ele_delta = skirt ? curtain_depth(frag_elevation, to_table, lip_or(props.elevation_offset, edge_tile)) : 0.0;
+    const float ele_delta = skirt ? curtain_depth(frag_elevation, to_table, lip_or(props.elevation_offset, edge_tile && props.wall_color.a <= 0.0)) : 0.0;
     frag_none = to_table || ground < 0.001 ? 1.0 : 0.0;
     frag_wall = props.wall_color;
     gl_Position = drawable.matrix * vec4(pos.x, pos.y, frag_elevation - ele_delta, 1.0);
@@ -110,6 +110,16 @@ layout(location = 0) out vec4 out_color;
 
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 1) uniform sampler2D map_sampler;
 
+// A colour past the model that is not opaque goes over the plain background alone, by its alpha
+vec3 over_empty(vec3 color, float none, vec4 background, vec4 past_model) {
+    if (past_model.a <= 0.0 || none <= 0.001 || background.a < 0.999) {
+        return color;
+    }
+    vec3 off = abs(color - background.rgb);
+    float empty = 1.0 - smoothstep(0.01, 0.05, max(max(off.r, off.g), off.b));
+    return mix(color, past_model.rgb / past_model.a, empty * past_model.a);
+}
+
 void main() {
     // 330: where the ground ends its wall is the map's own background, as the plane past it
     const bool wall = frag_none > 0.001 && frag_none < 0.999;
@@ -125,7 +135,8 @@ void main() {
         // 334: over an opaque background the map's alpha only marks what to cover without height
         out_color = vec4(frag_none >= 0.999 ? mix(frag_wall.rgb, out_color.rgb, out_color.a) : out_color.rgb, 1.0);
     }
-    if (frag_past_model.a > 0.0 && frag_none > 0.001) {
+    out_color.rgb = over_empty(out_color.rgb, frag_none, frag_wall, frag_past_model);
+    if (frag_past_model.a >= 0.999 && frag_none > 0.001) {
         out_color = vec4(frag_past_model.rgb / frag_past_model.a, 1.0);
     } else if (frag_fog_color.a > 0.0) {
         const vec3 at = frag_depth_and_fog;

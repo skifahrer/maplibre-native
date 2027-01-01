@@ -68,7 +68,7 @@ void main() {
     // 326: a model with no plane has no edge, and its deep curtain covers a tile still loading
     const bool edge_tile = skirt && props.no_ground > -1.0e8 && lacks_ground(drawable.dem_coords.w);
     const bool to_table = skirt && (faces_no_ground(pos, drawable.dem_coords.w) || (edge_tile && ground < 0.001));
-    const float ele_delta = skirt ? curtain_depth(elevation, to_table, lip_or(props.elevation_offset, edge_tile)) : 0.0;
+    const float ele_delta = skirt ? curtain_depth(elevation, to_table, lip_or(props.elevation_offset, edge_tile && props.wall_color.a <= 0.0)) : 0.0;
     // 330: a wall the terrain shader draws hides the labels behind it
     frag_none = props.wall_color.a <= 0.0 && (to_table || ground < 0.001) ? 1.0 : 0.0;
     gl_Position = drawable.matrix * vec4(pos.x, pos.y, elevation - ele_delta, 1.0);

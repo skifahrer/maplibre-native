@@ -60,7 +60,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     }
     // Skirt vertices hang below the surface, a curtain hiding the cracks between neighbouring
     // tiles at different zoom levels (maplibre-gl-js u_ele_delta). pos.z carries the flag.
-    const float ele_delta = skirt ? curtain_depth(elevation, to_table, lip_or(props.elevation_offset, edge_tile)) : 0.0;
+    const float ele_delta = skirt ? curtain_depth(elevation, to_table, lip_or(props.elevation_offset, edge_tile && props.wall_color.a <= 0.0)) : 0.0;
     const float4 position = drawable.matrix * float4(pos.x, pos.y, elevation - ele_delta, 1.0);
     return {
         .position = position,

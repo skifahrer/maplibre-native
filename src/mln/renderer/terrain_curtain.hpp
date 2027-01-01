@@ -7,7 +7,11 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <optional>
+#include <set>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace mln {
@@ -115,6 +119,61 @@ private:
     std::optional<float> plane;
     int32_t stride;
     std::vector<bool> bare; // empty where every pixel has ground
+};
+
+/// Each mesh tile's edges with no ground past them, worked out again only where a DEM tile changed.
+class CurtainlessTiles {
+public:
+    /// `groundAt(tile, x, y)` answers for the mesh tile in world units, as curtainlessEdges asks.
+    template <typename GroundAt>
+    void update(const std::set<UnwrappedTileID>& meshTiles,
+                std::vector<UnwrappedTileID> demTiles,
+                std::optional<float> plane,
+                const GroundAt& groundAt) {
+        std::sort(demTiles.begin(), demTiles.end());
+        if (plane != knownPlane) {
+            edges.clear();
+            knownPlane = plane;
+        }
+        std::vector<UnwrappedTileID> changed;
+        std::set_symmetric_difference(
+            demTiles.begin(), demTiles.end(), known.begin(), known.end(), std::back_inserter(changed));
+        std::erase_if(edges, [&](const auto& entry) {
+            return !meshTiles.contains(entry.first) ||
+                   std::any_of(changed.begin(), changed.end(), [&](const UnwrappedTileID& dem) {
+                       return readsFrom(entry.first.canonical, dem.canonical);
+                   });
+        });
+        known = std::move(demTiles);
+        for (const auto& id : meshTiles) {
+            if (!edges.contains(id)) {
+                edges.emplace(id, curtainlessEdges(id.canonical, [&](double x, double y) {
+                                  return groundAt(id.canonical, x, y);
+                              }));
+            }
+        }
+    }
+
+    uint8_t of(const UnwrappedTileID& id) const {
+        const auto found = edges.find(id);
+        return found != edges.end() ? found->second : uint8_t{0};
+    }
+
+private:
+    /// Whether the samples just past the edges of `tile` can lie in `dem`.
+    static bool readsFrom(const CanonicalTileID& tile, const CanonicalTileID& dem) {
+        const double size = 1.0 / static_cast<double>(1u << tile.z);
+        const double demSize = 1.0 / static_cast<double>(1u << dem.z);
+        const double out = size / 512.0;
+        const auto meets = [&](uint32_t at, uint32_t demAt) {
+            return at * size - out <= (demAt + 1.0) * demSize && demAt * demSize <= (at + 1.0) * size + out;
+        };
+        return meets(tile.x, dem.x) && meets(tile.y, dem.y);
+    }
+
+    std::unordered_map<UnwrappedTileID, uint8_t> edges;
+    std::vector<UnwrappedTileID> known;
+    std::optional<float> knownPlane;
 };
 
 /// The DEM size with what is known of the tile's ground in its fraction, for the shaders.

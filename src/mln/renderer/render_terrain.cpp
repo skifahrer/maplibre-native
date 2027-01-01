@@ -133,12 +133,12 @@ struct LoadedDEMTile {
     const DEMData* data;
 };
 
-std::vector<LoadedDEMTile> loadedDEMTiles(const RenderSource* demSource) {
-    std::vector<LoadedDEMTile> out;
-    std::unordered_set<UnwrappedTileID> seen;
+/// Calls `visit` for each loaded DEM tile; overscaled ids may bring an unwrapped tile twice.
+template <typename Visit>
+void visitLoadedDEMTiles(const RenderSource* demSource, const Visit& visit) {
     // Core builds without RTTI; a raster-dem render source is always a RenderTileSource.
     if (!demSource || demSource->baseImpl->type != style::SourceType::RasterDEM) {
-        return out;
+        return;
     }
     const auto* tileSource = static_cast<const RenderTileSource*>(demSource);
     for (const auto& [id, tile] : tileSource->getTilePyramid().getTiles()) {
@@ -154,14 +154,31 @@ std::vector<LoadedDEMTile> loadedDEMTiles(const RenderSource* demSource) {
         if (!demData.getImagePtr() || demData.getImagePtr()->size.isEmpty() || demData.dim <= 0) {
             continue;
         }
-        // Overscaled ids can share an unwrapped tile; the first one wins
-        const UnwrappedTileID unwrapped = id.toUnwrapped();
-        if (!seen.insert(unwrapped).second) {
-            continue;
-        }
-        out.push_back({.id = unwrapped, .data = &demData});
+        visit(LoadedDEMTile{.id = id.toUnwrapped(), .data = &demData});
     }
+}
+
+std::vector<LoadedDEMTile> loadedDEMTiles(const RenderSource* demSource) {
+    std::vector<LoadedDEMTile> out;
+    std::unordered_set<UnwrappedTileID> seen;
+    visitLoadedDEMTiles(demSource, [&](const LoadedDEMTile& tile) {
+        if (seen.insert(tile.id).second) {
+            out.push_back(tile);
+        }
+    });
     return out;
+}
+
+/// The deepest loaded DEM tile that is `tileID` or an ancestor of it, without listing them all.
+std::optional<LoadedDEMTile> deepestDEMTileOver(const RenderSource* demSource, const UnwrappedTileID& tileID) {
+    std::optional<LoadedDEMTile> best;
+    visitLoadedDEMTiles(demSource, [&](const LoadedDEMTile& candidate) {
+        if ((!best || candidate.id.canonical.z > best->id.canonical.z) &&
+            (candidate.id == tileID || tileID.isChildOf(candidate.id))) {
+            best = candidate;
+        }
+    });
+    return best;
 }
 
 // Set by tests only (RenderTerrain::setMaxDEMTexturesForTesting); 0 keeps the default cap
@@ -391,33 +408,25 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
 
 void RenderTerrain::updateCurtainlessEdges(const std::set<UnwrappedTileID>& meshTiles) {
     const auto loaded = loadedDEMTiles(demSource);
-    std::size_t inputs = std::hash<std::size_t>{}(meshTiles.size() * 31 + loaded.size());
-    for (const auto& id : meshTiles) {
-        inputs = inputs * 1099511628211u ^ std::hash<UnwrappedTileID>{}(id);
-    }
-    for (const auto& tile : loaded) {
-        inputs = inputs * 1099511628211u ^ std::hash<UnwrappedTileID>{}(tile.id);
-    }
-    if (inputs == curtainInputs) {
-        return;
-    }
-    curtainInputs = inputs;
-
     std::unordered_map<UnwrappedTileID, const DEMData*> dems;
     uint8_t deepest = 0;
+    std::vector<UnwrappedTileID> ids;
+    ids.reserve(loaded.size());
     for (const auto& tile : loaded) {
-        dems.emplace(tile.id, tile.data);
+        ids.push_back(tile.id);
         deepest = std::max(deepest, tile.id.canonical.z);
     }
     const auto plane = getPlane();
-    // A neighbour's DEM lies within a few zooms of the tile's own
-    int from = deepest;
     // Ground in the deepest DEM tile holding the point; nothing known where none is loaded
-    const auto groundAt = [&](double x, double y) -> std::optional<bool> {
+    const auto groundAt = [&](const CanonicalTileID& mesh, double x, double y) -> std::optional<bool> {
         if (x < 0.0 || y < 0.0 || x >= 1.0 || y >= 1.0) {
             return std::nullopt;
         }
-        for (int z = from; z >= 0; --z) {
+        if (dems.empty()) { // most frames ask nothing
+            for (const auto& tile : loaded) dems.emplace(tile.id, tile.data);
+        }
+        // A neighbour's DEM lies within a few zooms of the tile's own
+        for (int z = std::min<int>(deepest, mesh.z + 3); z >= 0; --z) {
             const double scale = static_cast<double>(1u << z);
             const auto tx = static_cast<uint32_t>(x * scale);
             const auto ty = static_cast<uint32_t>(y * scale);
@@ -432,13 +441,7 @@ void RenderTerrain::updateCurtainlessEdges(const std::set<UnwrappedTileID>& mesh
         }
         return std::nullopt;
     };
-    curtainlessByTile.clear();
-    for (const auto& id : meshTiles) {
-        from = std::min<int>(deepest, id.canonical.z + 3);
-        if (const auto edges = terrain::curtainlessEdges(id.canonical, groundAt)) {
-            curtainlessByTile.emplace(OverscaledTileID(id.canonical.z, id.wrap, id.canonical), edges);
-        }
-    }
+    curtainlessTiles.update(meshTiles, std::move(ids), plane, groundAt);
 }
 
 RenderTerrain::MeshCoverKey RenderTerrain::MeshCoverKey::of(const util::TileCoverParameters& view,
@@ -1487,14 +1490,7 @@ float RenderTerrain::getElevation(const UnwrappedTileID& tileID_, float x, float
     }
 
     // Deepest loaded DEM tile (with data) matching the requested tile or an ancestor of it
-    const LoadedDEMTile* best = nullptr;
-    const auto loaded = loadedDEMTiles(demSource);
-    for (const auto& candidate : loaded) {
-        if ((candidate.id == tileID || tileID.isChildOf(candidate.id)) &&
-            (!best || candidate.id.canonical.z > best->id.canonical.z)) {
-            best = &candidate;
-        }
-    }
+    const auto best = deepestDEMTileOver(demSource, tileID);
     if (!best) {
         return 0.0f;
     }
@@ -1551,14 +1547,7 @@ std::optional<std::function<float(const Point<float>&)>> RenderTerrain::elevatio
     if (!demSource || !isEnabled()) {
         return std::nullopt;
     }
-    const LoadedDEMTile* best = nullptr;
-    const auto loaded = loadedDEMTiles(demSource);
-    for (const auto& candidate : loaded) {
-        if ((candidate.id == tileID || tileID.isChildOf(candidate.id)) &&
-            (!best || candidate.id.canonical.z > best->id.canonical.z)) {
-            best = &candidate;
-        }
-    }
+    const auto best = deepestDEMTileOver(demSource, tileID);
     if (!best) {
         // No DEM tile covers the whole tile, as for a tile shallower than the DEM cover when no
         // ancestor has loaded: read the deepest loaded tile under each point from the height copy
@@ -1681,28 +1670,28 @@ std::optional<double> RenderTerrain::getElevationForLatLng(const LatLng& latLng,
         return std::nullopt;
     }
     // Deepest loaded DEM tile with data that contains the point
-    const LoadedDEMTile* best = nullptr;
+    std::optional<LoadedDEMTile> best;
     double bestX = 0;
     double bestY = 0;
-    const auto loaded = loadedDEMTiles(demSource);
-    for (const auto& candidate : loaded) {
+    // The integer-zoom overload projects into tile units (world size 2^z), not pixels; every
+    // other zoom's are these times a power of two, so the point is projected once.
+    const Point<double> world = Projection::project(latLng, 0);
+    visitLoadedDEMTiles(demSource, [&](const LoadedDEMTile& candidate) {
         const UnwrappedTileID& id = candidate.id;
-        const auto z = static_cast<int32_t>(id.canonical.z);
-        if (best && std::cmp_less_equal(z, best->id.canonical.z)) {
-            continue;
+        if (best && id.canonical.z <= best->id.canonical.z) {
+            return;
         }
-        // The integer-zoom overload projects into tile units (world size 2^z), not pixels.
-        const Point<double> world = Projection::project(latLng, z);
-        const double tilesAcross = std::pow(2.0, z);
-        const double tx = world.x - (static_cast<double>(id.canonical.x) + static_cast<double>(id.wrap) * tilesAcross);
-        const double ty = world.y - static_cast<double>(id.canonical.y);
+        const auto tilesAcross = static_cast<double>(1u << id.canonical.z);
+        const double tx = world.x * tilesAcross -
+                          (static_cast<double>(id.canonical.x) + static_cast<double>(id.wrap) * tilesAcross);
+        const double ty = world.y * tilesAcross - static_cast<double>(id.canonical.y);
         if (tx < 0.0 || tx >= 1.0 || ty < 0.0 || ty >= 1.0) {
-            continue;
+            return;
         }
-        best = &candidate;
+        best = candidate;
         bestX = tx * util::EXTENT;
         bestY = ty * util::EXTENT;
-    }
+    });
     if (!best) {
         return std::nullopt;
     }
