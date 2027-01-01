@@ -15,12 +15,9 @@ mat4 lookingAround(double pitch, double bearing, LatLng center) {
     Transform transform;
     transform.resize({414, 896});
     transform.setMaxPitch(180);
-    transform.jumpTo(CameraOptions()
-                         .withCenter(center)
-                         .withCenterAltitude(2000.0)
-                         .withZoom(18.8)
-                         .withBearing(bearing)
-                         .withPitch(pitch));
+    transform.jumpTo(
+        CameraOptions().withCenter(center).withCenterAltitude(2000.0).withZoom(18.8).withBearing(bearing).withPitch(
+            pitch));
     mat4 projection;
     transform.getState().getProjMatrix(projection);
     return projection;
