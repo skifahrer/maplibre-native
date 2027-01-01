@@ -9,7 +9,7 @@ class PinchCatchUpTest {
 
     private val catchUp = PinchCatchUp()
 
-    private fun taken(steps: Int) = (1..steps).fold(1.0) { all, _ -> all * catchUp.step() }
+    private fun taken(steps: Int, apart: Double = 158.0) = (1..steps).fold(1.0) { all, _ -> all * catchUp.step(apart) }
 
     @Test
     fun fingersTwiceAsFarApartZoomTwice() {
@@ -26,8 +26,15 @@ class PinchCatchUpTest {
     @Test
     fun nothingJumpsAtTheRecognition() {
         catchUp.begin(150.0, 158.0)
-        repeat(PinchCatchUp.STEPS) { assertTrue(catchUp.step() in 1.0001..1.01) }
-        assertEquals(1.0, catchUp.step(), 0.0)
+        repeat(PinchCatchUp.STEPS) { assertTrue(catchUp.step(158.0) in 1.0001..1.01) }
+        assertEquals(1.0, catchUp.step(158.0), 0.0)
+    }
+
+    // 366 a quick pinch has fewer steps than the catch-up
+    @Test
+    fun quickFingersZoomTwiceInThreeSteps() {
+        catchUp.begin(150.0, 175.0)
+        assertEquals(2.0, 300.0 / 175 * catchUp.step(210.0) * catchUp.step(255.0) * catchUp.step(300.0), 1e-9)
     }
 
     @Test
@@ -47,7 +54,7 @@ class PinchCatchUpTest {
     @Test
     fun aResetForgetsThePinch() {
         catchUp.begin(150.0, 158.0)
-        catchUp.step()
+        catchUp.step(158.0)
         catchUp.reset()
         assertEquals(1.0, taken(10), 0.0)
     }

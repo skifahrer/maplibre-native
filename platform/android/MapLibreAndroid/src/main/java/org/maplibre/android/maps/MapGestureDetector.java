@@ -788,7 +788,7 @@ final class MapGestureDetector {
       } else {
         double rate = ZOOM_RATE * uiSettings.getZoomRate() / Math.log(Math.PI / 2);
         zoomSpeed.add(detector.getCurrentEvent().getEventTime(), Math.log(detector.getScaleFactor()) * rate);
-        double zoomBy = Math.log(detector.getScaleFactor() * catchUp.step()) * rate;
+        double zoomBy = Math.log(detector.getScaleFactor() * catchUp.step(detector.getCurrentSpan())) * rate;
         transform.zoomAroundGesturePivot(zoomBy, followGesturePivot(focalPoint, detector.getPointersCount()));
       }
 

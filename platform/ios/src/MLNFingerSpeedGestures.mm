@@ -103,12 +103,18 @@
   }
   [super touchesMoved:touches withEvent:event];
   if (_recognised) {
-    _catchUp.step();
+    _catchUp.step(apart);
   } else if (self.state == UIGestureRecognizerStateBegan ||
              self.state == UIGestureRecognizerStateChanged) {
     _recognised = YES;
     _catchUp.begin(_touched * [super scale], apart);
   }
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  // Fingers that rested before they lift have no speed left
+  _seen = event.timestamp;
+  [super touchesEnded:touches withEvent:event];
 }
 
 - (CGFloat)velocity {

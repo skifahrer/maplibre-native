@@ -127,6 +127,7 @@ class MapGestureGlideTest : BaseTest() {
     // 366 a Redmi zoomed 1.91 times for a quick pinch twice as far apart: its first step was lost
     @Test
     fun fingersTwiceAsFarApartZoomTwice() {
+        every { settings.isScaleVelocityAnimationEnabled } returns false
         for (spanPerStep in listOf(15f, 15f, -7.5f)) {
             val steps = mutableListOf<Double>()
             every { transform.zoomAroundGesturePivot(capture(steps), any()) } returns Unit
