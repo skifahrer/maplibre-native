@@ -296,6 +296,8 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
         auto& bucket = static_cast<FillBucket&>(*renderData->bucket);
         auto& binders = bucket.paintPropertyBinders.at(getID());
 
+        // 367 a tile already on screen is rebuilt at once, or its layer blinks off the ground
+        const bool onScreen = fillTileLayerGroup->getDrawableCount(renderPass, tileID) > 0;
         const auto prevBucketID = getRenderTileBucketID(tileID);
         if (prevBucketID != util::SimpleIdentity::Empty && prevBucketID != bucket.getID()) {
             // This tile was previously set up from a different bucket, drop and re-create any drawables for it.
@@ -342,7 +344,7 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
         // frame is requested via Context::newTileBuildWasDeferred), and the terrain drape
         // keeps the parent/prior texture meanwhile, so tiles fill in over a few frames
         // instead of stalling one.
-        if (!context.allowNewTileBuild(std::hash<OverscaledTileID>{}(tileID))) {
+        if (!onScreen && !context.allowNewTileBuild(std::hash<OverscaledTileID>{}(tileID))) {
             continue;
         }
 

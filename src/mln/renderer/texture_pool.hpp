@@ -3,7 +3,7 @@
 #include <mln/tile/tile_id.hpp>
 #include <mln/renderer/render_target.hpp>
 #include <mln/util/retiring.hpp>
-#include <vector>
+#include <array>
 #include <optional>
 #include <set>
 
@@ -28,11 +28,8 @@ public:
     std::size_t keptCount() const { return kept.size(); }
     /// The side of the tile's target, drawn or kept; 0 when it has none.
     uint32_t sideOf(const UnwrappedTileID& id) const;
-    /// 367 The tile's target, drawn or kept; null when it has none.
-    std::shared_ptr<RenderTarget> findTarget(const UnwrappedTileID& id) const;
-    /// 367 The painted targets that show all of a new tile's ground: its four children's, else the
-    /// nearest ancestor's; none when neither is there.
-    std::vector<std::shared_ptr<RenderTarget>> targetsOver(const UnwrappedTileID& id, bool paintedOnly = true) const;
+    /// FTR-004C The targets of the tile's four children, drawn or kept; none unless all four are.
+    std::optional<std::array<std::shared_ptr<RenderTarget>, 4>> childTargets(const UnwrappedTileID& id) const;
 
     /// Frees at most `count` targets that left the pool, every one when `count` is 0.
     std::size_t releaseRetired(std::size_t count) { return retired.release(count); }

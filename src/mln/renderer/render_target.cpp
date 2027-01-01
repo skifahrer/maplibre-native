@@ -202,17 +202,6 @@ RenderTarget::DrapeCoverage RenderTarget::computeDrapeCoverage(RenderOrchestrato
         // reveal) changes its look without changing which tiles cover the target. Counted only
         // where the layer covers this target, so a change under other tiles leaves it alone.
         std::size_t revisionHash = 0;
-        terrain::DrapeLayer layer{.name = layerHash, .covered = fallback.deficit >= 0};
-        if (parameters.drapeLayerRevisions) {
-            if (const auto it = parameters.drapeLayerRevisions->find(layerGroup.getName());
-                it != parameters.drapeLayerRevisions->end()) {
-                layer.style = it->second;
-            }
-        }
-        // 203 a far drape leaves it out, whatever its tiles
-        if (!far || layerGroup.isDrawnInFarDrapes()) {
-            coverage.layers.push_back(layer);
-        }
         if (fallback.deficit >= 0 && parameters.drapeLayerRevisions) {
             if (const auto it = parameters.drapeLayerRevisions->find(layerGroup.getName());
                 it != parameters.drapeLayerRevisions->end()) {
@@ -265,32 +254,9 @@ void RenderTarget::paintAgain() {
     bakedSignature.reset();
 }
 
-void RenderTarget::composeFrom(const std::vector<std::shared_ptr<RenderTarget>>& drapes, const bool atOnce) {
-    PendingCompose next;
-    next.atOnce = atOnce;
-    for (const auto& drape : drapes) {
-        const auto& tile = drape->getDrapeTileID();
-        if (!tile || !drape->hasContent()) {
-            continue;
-        }
-        next.drapes.emplace_back(*tile, drape->getTexture());
-        const auto& layers = drape->provisional ? drape->shownLayers : drape->bakedCoverage.layers;
-        next.layers.insert(next.layers.end(), layers.begin(), layers.end());
-    }
-    if (!next.drapes.empty()) {
-        pendingCompose = std::move(next);
-    }
-}
-
-bool RenderTarget::waitsForLayers(const DrapeCoverage& coverage,
-                                  const std::vector<terrain::DrapeLayer>& shown,
-                                  const bool contentComing) {
-    if (!contentComing || !terrain::drapeLosesALayer(coverage.layers, shown)) {
-        return false;
-    }
-    const auto now = Clock::now();
-    waitsSince = waitsSince.value_or(now);
-    return now - *waitsSince < terrain::drapeWaitsForLayers;
+void RenderTarget::composeFrom(const std::array<UnwrappedTileID, 4>& children,
+                               const std::array<std::shared_ptr<gfx::Texture2D>, 4>& textures) {
+    pendingCompose.emplace(children, textures);
 }
 
 void RenderTarget::renderDrapedLayerGroups(RenderOrchestrator& orchestrator, PaintParameters& parameters) {
@@ -394,13 +360,6 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
     if (renderOnce && renderedOnce) {
         return RenderResult::Skipped;
     }
-    // Whether more content is on its way: a tile is loading, or the new-tile budget has put off
-    // building one. A decision to keep a picture holds only while it is.
-    const bool contentComing = !renderTree.getParameters().loaded || context.newTileBuildWasDeferred();
-    if (drapeTileID && pendingCompose && !pendingCompose->atOnce &&
-        !waitsForLayers(computeDrapeCoverage(orchestrator, parameters), pendingCompose->layers, contentComing)) {
-        pendingCompose.reset();
-    }
     const bool composing = drapeTileID && pendingCompose;
     if (drapeTileID && !composing && provisional && provisionalHeld) {
         return RenderResult::Skipped;
@@ -409,21 +368,13 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
     if (drapeTileID && !composing && aheadHeld && hasRenderedContent) {
         return RenderResult::Skipped;
     }
-    // 367 let go, it still waits for the layers it shows, or they would blink off the ground
-    if (drapeTileID && !composing && provisional && !shownLayers.empty()) {
-        if (waitsForLayers(computeDrapeCoverage(orchestrator, parameters), shownLayers, contentComing)) {
-            return RenderResult::Skipped;
-        }
-        shownLayers.clear();
-    }
     bool composeReady = false;
     if (composing) {
         if (!compose) {
             compose = std::make_unique<DrapeCompose>();
         }
         // its drawables are made now, after the frame's upload pass: they upload in one of their own
-        composeReady = compose->prepare(parameters, pendingCompose->drapes);
-        shownLayers = std::move(pendingCompose->layers);
+        composeReady = compose->prepare(parameters, pendingCompose->first, pendingCompose->second);
         if (composeReady) {
             const auto uploadPass = parameters.encoder->createUploadPass("drape-compose",
                                                                          parameters.backend.getDefaultRenderable());
@@ -448,9 +399,10 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
                 targetSignature = it->second;
             }
         }
-        const bool waitOver = waitsSince && Clock::now() - *waitsSince >= terrain::drapeWaitsForLayers;
-        if (bakedSignature && *bakedSignature == targetSignature &&
-            (!holdingForContent || (contentComing && !waitOver))) {
+        // Whether more content is on its way: a tile is loading, or the new-tile budget has put off
+        // building one. A decision to keep the bake (below) holds only while it is.
+        const bool contentComing = !renderTree.getParameters().loaded || context.newTileBuildWasDeferred();
+        if (bakedSignature && *bakedSignature == targetSignature && (!holdingForContent || contentComing)) {
             deferredSinceFrame.reset();
             return RenderResult::Skipped;
         }
@@ -488,9 +440,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         // above the target where those were one, then count as worse for good. The
         // target's lifetime bounds staleness: when its terrain tile leaves the cover it
         // is destroyed.
-        // 367 One layer finer and another gone is not worse, and it blinked that other off the ground.
-        if (contentComing && !coverage.revisionChangedFrom(bakedCoverage) &&
-            (coverage.worseThan(bakedCoverage) || waitsForLayers(coverage, bakedCoverage.layers, contentComing))) {
+        if (contentComing && !coverage.revisionChangedFrom(bakedCoverage) && coverage.worseThan(bakedCoverage)) {
             // Keeping the already-baked (better) content: record that at this
             // signature the decision was to hold, so future identical frames skip
             // the scan too, until the content has come (see above). A real change
@@ -517,7 +467,6 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         }
 
         framesHeld = 0;
-        waitsSince.reset();
         countRepaint(terrain::drapeRepaintCause(bakedCoverage.totalGroups >= 0,
                                                 coverage.zoom,
                                                 bakedCoverage.zoom,

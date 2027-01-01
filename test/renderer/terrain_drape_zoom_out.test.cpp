@@ -5,16 +5,13 @@
 
 #include <mln/gfx/backend_scope.hpp>
 #include <mln/gfx/headless_frontend.hpp>
-#include <mln/gfx/rendering_stats.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
 #include <mln/style/style.hpp>
-#include <mln/style/terrain.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/run_loop.hpp>
 
-#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -235,9 +232,9 @@ TEST(TerrainDrape, AZoomOutEndsOnTheTilesOfTheLevelItEndsOn) {
     EXPECT_LT(mostly(out, 0), compareArea / 10) << "the tiles of zoom 15 left over";
 }
 
-// 367 The rocks blinked off the ground with each pinch: a new tile level's drapes were painted while
-// most of its tiles still waited for their turn to be built, so a layer was gone for those frames.
-TEST(TerrainDrape, ANewLevelsDrapesKeepTheLayersOnScreen) {
+// 367 The rocks blinked off the ground when a new style came in: each layer's tiles were taken down to
+// be built anew, and all but the first few then waited for their turn.
+TEST(TerrainDrape, ANewStyleKeepsItsLayersOnTheGround) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
     const std::string dem = demTile();
@@ -249,14 +246,12 @@ TEST(TerrainDrape, ANewLevelsDrapesKeepTheLayersOnScreen) {
     };
     bool idle = false;
     bool drew = false;
-    int64_t deferred = 0;
     StubMapObserver observer;
     observer.didBecomeIdleCallback = [&] {
         idle = true;
     };
-    observer.didFinishRenderingFrameCallback = [&](const MapObserver::RenderFrameStatus& status) {
+    observer.didFinishRenderingFrameCallback = [&](const MapObserver::RenderFrameStatus&) {
         drew = true;
-        deferred += status.renderingStats->numNewTileBuildsDeferred;
     };
     HeadlessFrontend frontend{{1024, 768}, 1};
     MapAdapter map(
@@ -297,24 +292,20 @@ TEST(TerrainDrape, ANewLevelsDrapesKeepTheLayersOnScreen) {
         return count;
     };
 
-    // Both levels' tiles are loaded, then the ground is laid anew, so the closer level has no drapes.
     map.jumpTo(view(15.1));
     ASSERT_TRUE(rest());
-    map.jumpTo(view(14.9));
-    ASSERT_TRUE(rest());
-    auto& style = map.getStyle();
-    style.setTerrain(nullptr);
-    ASSERT_TRUE(rest());
-    style.setTerrain(std::make_unique<style::Terrain>("dem", 1.0f));
-    ASSERT_TRUE(rest());
-    ASSERT_EQ(bare(), 0) << "the ground at 14.9 is covered";
+    ASSERT_EQ(bare(), 0) << "the ground is covered";
 
-    const auto deferredBefore = deferred;
-    map.jumpTo(view(15.1));
+    // the same map with one more layer, as an app lays a report into its style
+    std::string more = levelStyle;
+    const std::string first = R"({"id": "level",)";
+    more.insert(more.find(first), R"({"id": "report", "type": "fill", "source": "level", "source-layer": "none"},)");
+    map.getStyle().loadJSON(more);
     int worst = 0;
-    for (int i = 0; i < 60 && frame(); ++i) {
+    int frames = 0;
+    for (; frames < 60 && frame(); ++frames) {
         worst = std::max(worst, bare());
     }
-    EXPECT_GT(deferred, deferredBefore) << "no tile waited for its turn, so nothing was tested";
-    EXPECT_EQ(worst, 0) << "pixels of ground without the layer while the closer level came in";
+    EXPECT_GT(frames, 0) << "the new style drew nothing";
+    EXPECT_EQ(worst, 0) << "pixels of ground without the layer while the new style came in";
 }

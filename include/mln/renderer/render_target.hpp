@@ -129,11 +129,11 @@ public:
     void setFar(bool value);
     bool isFar() const { return far; }
 
-    /// 289 FTR-004C Its next render draws these drapes of the same ground into it, in this order,
+    /// 289 FTR-004C Its next render draws these four children's drapes into it, scaled down,
     /// rather than the layers; the drape is then provisional until the layers paint it.
-    /// 367 `atOnce` false: only if the layers would paint fewer layers than these drapes show.
-    void composeFrom(const std::vector<std::shared_ptr<RenderTarget>>& drapes, bool atOnce);
-    /// 289 FTR-004C Made from other drapes and not yet painted by the layers.
+    void composeFrom(const std::array<UnwrappedTileID, 4>& children,
+                     const std::array<std::shared_ptr<gfx::Texture2D>, 4>& textures);
+    /// 289 FTR-004C Made from its children and not yet painted by the layers.
     bool isProvisional() const { return provisional; }
     /// 289 FTR-004C While held, a provisional drape keeps its picture; let go, the layers paint it.
     void holdProvisional(bool held) { provisionalHeld = held; }
@@ -180,8 +180,6 @@ protected:
         uint64_t propertiesEpoch = 0;
         /// 203 Drawn as a far drape, without the groups left to near ones.
         bool far = false;
-        /// 367 The draped layers, covered here or not
-        std::vector<terrain::DrapeLayer> layers;
 
         /// Whether this would draw exactly what `other` already did.
         /// The paint-property epoch is deliberately NOT part of this: any paint transition
@@ -240,17 +238,8 @@ protected:
     bool hasRenderedContent = false;
     uint32_t framesHeld = 0;
     bool far = false;
-    struct PendingCompose {
-        std::vector<std::pair<UnwrappedTileID, std::shared_ptr<gfx::Texture2D>>> drapes;
-        std::vector<terrain::DrapeLayer> layers;
-        bool atOnce = false;
-    };
-    std::optional<PendingCompose> pendingCompose;
-    /// 367 What a provisional drape shows, until the layers paint as many
-    std::vector<terrain::DrapeLayer> shownLayers;
-    /// 367 Since when this drape has waited for a layer it shows and the tiles lack
-    std::optional<TimePoint> waitsSince;
-    bool waitsForLayers(const DrapeCoverage&, const std::vector<terrain::DrapeLayer>& shown, bool contentComing);
+    std::optional<std::pair<std::array<UnwrappedTileID, 4>, std::array<std::shared_ptr<gfx::Texture2D>, 4>>>
+        pendingCompose;
     std::unique_ptr<DrapeCompose> compose;
     bool provisional = false;
     bool provisionalHeld = false;
