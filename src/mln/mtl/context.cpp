@@ -1,6 +1,8 @@
 #include <mln/mtl/context.hpp>
 #include <mln/util/ktx2_image.hpp>
 
+#include <dispatch/dispatch.h>
+
 #include <cstdlib>
 
 #include <Metal/MTLDevice.hpp>
@@ -199,16 +201,20 @@ UniqueShaderProgram Context::createProgram(shaders::BuiltIn shaderID,
     NS::String* nsSource = NS::String::string(
         source.data(), NS::UTF8StringEncoding); // NOLINT(bugprone-suspicious-stringview-data-usage)
 
-    // Metal compiles on its own threads, so the programs a frame needs build side by side and the
-    // render thread waits only when a draw needs one that is not done yet.
+    // Even the call that only starts a compile hashes the source and reads Metal's cache on its
+    // caller, tens of milliseconds a program on an A10, so it leaves the render thread too.
     auto pending = std::make_shared<util::Pending<ShaderFunctions>>();
-    const auto& device = backend.getDevice();
-    device->newLibrary(nsSource,
-                       options.get(),
-                       [pending, vertexName = std::string(vertexName), fragmentName = std::string(fragmentName)](
-                           MTL::Library* library, NS::Error* error) {
-                           pending->set(makeShaderFunctions(library, error, vertexName, fragmentName));
-                       });
+    const auto device = backend.getDevice();
+    const auto keptSource = NS::RetainPtr(nsSource);
+    const std::string vertex(vertexName);
+    const std::string fragment(fragmentName);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        const auto innerPool = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
+        device->newLibrary(
+            keptSource.get(), options.get(), [pending, vertex, fragment](MTL::Library* library, NS::Error* error) {
+                pending->set(makeShaderFunctions(library, error, vertex, fragment));
+            });
+    });
 
     auto onCompiled = [observer = observer, shaderID, name, defineStr](const ShaderFunctions& compiled) {
         if (compiled.vertex) {
