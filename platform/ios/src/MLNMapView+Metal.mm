@@ -5,6 +5,7 @@
 #import "MLNMapView_Private.h"
 
 #import <mln/gfx/context.hpp>
+#import <mln/gfx/frames_in_flight.hpp>
 #import <mln/mtl/renderable_resource.hpp>
 #import <mln/util/monotonic_timer.hpp>
 
@@ -88,8 +89,10 @@ public:
     if (currentDrawable) {
       // 151 every frame the GPU finishes, not only one done before the next frame begins
       auto gpuTime = lastGpuTime;
+      const auto finished = framesInFlight.begin();
       [commandBuffer addCompletedHandler:^(id<MTLCommandBuffer> buffer) {
         gpuTime->store(buffer.GPUEndTime - buffer.GPUStartTime, std::memory_order_relaxed);
+        finished();
       }];
       if (presentsWithTransaction) {
         [commandBuffer commit];
@@ -125,6 +128,7 @@ public:
   /// 151 shared with the completion handlers, which may outlive this resource
   std::shared_ptr<std::atomic<double>> lastGpuTime = std::make_shared<std::atomic<double>>(0.0);
   id<MTLCommandQueue> commandQueue;
+  mln::gfx::FramesInFlight framesInFlight;
   bool presentsWithTransaction = false;
 
   // Cached last-applied values comparing against MTKView's reflected state round-trips
@@ -158,6 +162,10 @@ void MLNMapViewMetalImpl::setPresentsWithTransaction(const bool value) {
   if (CAMetalLayer* metalLayer = MLN_OBJC_DYNAMIC_CAST(resource.mtlView.layer, CAMetalLayer)) {
     metalLayer.presentsWithTransaction = value;
   }
+}
+
+bool MLNMapViewMetalImpl::canStartFrame() {
+  return getResource<MLNMapViewMetalRenderableResource>().framesInFlight.hasRoom();
 }
 
 void MLNMapViewMetalImpl::display() {

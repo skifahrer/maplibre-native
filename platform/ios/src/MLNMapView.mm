@@ -1732,7 +1732,9 @@ public:
 
   [self stepGestureGlide];
 
-  if (self.needsDisplayRefresh || (self.pendingCompletionBlocks.count > 0)) {
+  // 363 a frame without a free picture would hold the main thread; the next tick draws it
+  const BOOL drawableIsFree = !self.needsDisplayRefresh || _mbglView->canStartFrame();
+  if (drawableIsFree && (self.needsDisplayRefresh || (self.pendingCompletionBlocks.count > 0))) {
     // UIView update logic has moved into `renderSync` above, which now gets
     // triggered by a call to setNeedsDisplay.
     // See MLNMapViewOpenGLImpl::display() for more details

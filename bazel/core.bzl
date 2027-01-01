@@ -691,6 +691,7 @@ MLN_CORE_HEADERS = [
     "include/mln/gfx/draw_mode.hpp",
     "include/mln/gfx/draw_scope.hpp",
     "include/mln/gfx/fill_generator.hpp",
+    "include/mln/gfx/frames_in_flight.hpp",
     "include/mln/gfx/gfx_types.hpp",
     "include/mln/gfx/polyline_generator.hpp",
     "include/mln/gfx/renderbuffer.hpp",
