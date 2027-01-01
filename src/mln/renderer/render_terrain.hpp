@@ -424,9 +424,16 @@ public:
                           : std::array<float, 4>{{1.0f / util::EXTENT, 0.0f, 0.0f, static_cast<float>(demDim)}};
 #if !MLN_RENDER_BACKEND_WEBGPU
         // WebGPU's shaders read .w as the DEM's size alone, with no edges in it
+        uint8_t flags = 0;
         if (const auto edges = curtainlessByTile.find(tileID); edges != curtainlessByTile.end()) {
-            coords[3] = terrain::withCurtainlessEdges(coords[3], edges->second);
+            flags = edges->second;
         }
+        // A tile with no DEM has nothing for a curtain to join
+        const auto pixels = drawableBarePixels.find(tileID);
+        if (pixels == drawableBarePixels.end() || pixels->second->any(coords)) {
+            flags |= terrain::LacksGround;
+        }
+        coords[3] = terrain::withGroundFlags(coords[3], flags);
 #endif
         return coords;
     }
@@ -659,6 +666,8 @@ private:
     // Per-drawable scale/offset into the bound DEM texture ({1,0,0,0} unless
     // an ancestor tile's DEM is bound); read by the terrain layer tweaker
     std::map<OverscaledTileID, std::array<float, 4>> drawableDemCoords;
+    /// Where the DEM each drawable was built on has no ground; none for the placeholder.
+    std::unordered_map<OverscaledTileID, std::shared_ptr<terrain::BarePixels>> drawableBarePixels;
     /// Each mesh tile's edges with no ground past them (terrain::curtainlessEdges).
     std::unordered_map<OverscaledTileID, uint8_t> curtainlessByTile;
     /// The mesh tiles and loaded DEM tiles curtainlessByTile was worked out for.
@@ -711,6 +720,8 @@ private:
         mutable uint64_t sampledAt = 0;
         // DEMData::getBorderRevision() of the image the texture holds
         uint32_t borderRevision = 0;
+        // Shared with the drawables built on the texture: a fresh border reaches them too
+        std::shared_ptr<terrain::BarePixels> barePixels;
     };
     std::map<UnwrappedTileID, DEMTextureEntry> demTextures;
     // Retention cap for demTextures (~1MB per 514x514 DEM texture); entries not

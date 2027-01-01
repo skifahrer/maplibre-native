@@ -163,10 +163,21 @@ inline bool past_model(float none, float4 past_model_color) {
     return past_model_color.a > 0.0 && none > 0.001;
 }
 
-// Whether `pos` lies on an edge the DEM size's fraction flags as having no ground past it
-// (terrain::withCurtainlessEdges)
-inline bool faces_no_ground(float2 pos, float dem_size_and_edges) {
-    const uint bare = uint(round(fract(dem_size_and_edges) * 16.0));
+// What the DEM size's fraction says of the tile's ground (terrain::withGroundFlags)
+inline uint ground_flags(float dem_size_and_flags) {
+    return uint(round(fract(dem_size_and_flags) * 32.0));
+}
+
+// Whether the tile has some place without ground. A tile edge's full curtain hangs in no such
+// tile: one that reaches the model's edge has a neighbour without ground, at another zoom too
+// (whose heights never reach this tile's border), and its curtain stood as a wall.
+inline bool lacks_ground(float dem_size_and_flags) {
+    return (ground_flags(dem_size_and_flags) & 16u) != 0u;
+}
+
+// Whether `pos` lies on an edge with no ground past it
+inline bool faces_no_ground(float2 pos, float dem_size_and_flags) {
+    const uint bare = ground_flags(dem_size_and_flags);
     return (pos.x <= 0.0 && (bare & 1u) != 0u) || (pos.x >= 8192.0 && (bare & 2u) != 0u) ||
            (pos.y <= 0.0 && (bare & 4u) != 0u) || (pos.y >= 8192.0 && (bare & 8u) != 0u);
 }
@@ -180,28 +191,6 @@ inline float curtain_depth(float elevation, bool to_table, float offset) {
 // The curtain's depth, or in an edge tile a sixteenth of it
 inline float lip_or(float offset, bool edge_tile) {
     return edge_tile ? offset / 16.0 : offset;
-}
-
-// Whether the tile has ground throughout, on a 9 by 9 grid. A tile edge's curtain hangs only
-// in such a tile: one that reaches the model's edge has a neighbour without ground, at another
-// zoom too (whose heights never reach this tile's border), and its curtain stood as a wall.
-inline bool ground_throughout(texture2d<float, access::sample> dem, float4 dem_coords, float dem_dim,
-                              float4 dem_unpack, float no_ground) {
-    // The 1x1 placeholder: no DEM here, past the model's tiles, so nothing for a curtain to join
-    if (dem.get_width() < 2) {
-        return false;
-    }
-    const int2 hi = int2(dem.get_width(), dem.get_height()) - 1;
-    for (int y = 0; y <= 8; y++) {
-        for (int x = 0; x <= 8; x++) {
-            const float2 pos = float2(x, y) * 1024.0;
-            const int2 c = int2(floor((pos * dem_coords.x + dem_coords.yz) * dem_dim + 2.0));
-            if (!dem_has_ground(dem_texel(dem, clamp(c, int2(0), hi), dem_unpack), no_ground)) {
-                return false;
-            }
-        }
-    }
-    return true;
 }
 
 // The camera distance (clip w) the terrain depth pass packed (mtl/terrain_depth.hpp), exactly:

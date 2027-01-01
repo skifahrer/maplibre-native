@@ -305,10 +305,20 @@ float lip_or(float offset, bool edge_tile) {
     return edge_tile ? offset / 16.0 : offset;
 }
 
-// Whether `pos` lies on an edge the DEM size's fraction flags as having no ground past it
-// (terrain::withCurtainlessEdges)
-bool faces_no_ground(vec2 pos, float dem_size_and_edges) {
-    int bare = int(floor(fract(dem_size_and_edges) * 16.0 + 0.5));
+// What the DEM size's fraction says of the tile's ground (terrain::withGroundFlags)
+int ground_flags(float dem_size_and_flags) {
+    return int(floor(fract(dem_size_and_flags) * 32.0 + 0.5));
+}
+
+// Whether the tile has some place without ground. A tile edge's full curtain hangs in no such
+// tile: one reaching the model's edge has a neighbour without ground.
+bool lacks_ground(float dem_size_and_flags) {
+    return (ground_flags(dem_size_and_flags) & 16) != 0;
+}
+
+// Whether `pos` lies on an edge with no ground past it
+bool faces_no_ground(vec2 pos, float dem_size_and_flags) {
+    int bare = ground_flags(dem_size_and_flags);
     return (pos.x <= 0.0 && (bare & 1) != 0) || (pos.x >= 8192.0 && (bare & 2) != 0) ||
            (pos.y <= 0.0 && (bare & 4) != 0) || (pos.y >= 8192.0 && (bare & 8) != 0);
 }
@@ -316,26 +326,6 @@ bool faces_no_ground(vec2 pos, float dem_size_and_edges) {
 // A curtain where the model ends reaches the table: a fixed one hung in mid-air.
 float curtain_depth(float elevation, bool to_table, float offset) {
     return to_table ? max(elevation, offset) : offset;
-}
-
-// Whether the tile has ground throughout, on a 9 by 9 grid. A tile edge's curtain hangs only
-// in such a tile: one reaching the model's edge has a neighbour without ground.
-bool ground_throughout(sampler2D dem, vec4 dem_coords, float dem_dim, vec4 dem_unpack, float no_ground) {
-    // The 1x1 placeholder: no DEM here, so nothing for a curtain to join
-    if (textureSize(dem, 0).x < 2) {
-        return false;
-    }
-    ivec2 hi = textureSize(dem, 0) - 1;
-    for (int y = 0; y <= 8; y++) {
-        for (int x = 0; x <= 8; x++) {
-            vec2 pos = vec2(x, y) * 1024.0;
-            ivec2 c = ivec2(floor((pos * dem_coords.x + dem_coords.yz) * dem_dim + 2.0));
-            if (!dem_has_ground(dem_texel(dem, clamp(c, ivec2(0), hi), dem_unpack), no_ground)) {
-                return false;
-            }
-        }
-    }
-    return true;
 }
 
 // Where the model has no ground, at sea level, as the terrain draws it

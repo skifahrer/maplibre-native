@@ -15,6 +15,9 @@
 #include <mln/shaders/vulkan/terrain_depth.hpp>
 #endif
 
+#include <array>
+#include <cmath>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -56,10 +59,66 @@ TEST(TerrainCurtain, UnknownGroundKeepsTheCurtain) {
 
 // 117 The edges ride in the DEM size's fraction and leave the size whole.
 TEST(TerrainCurtain, TheEdgesRideInTheFraction) {
-    const float packed = withCurtainlessEdges(256.0f, RightEdge | BottomEdge);
+    const float packed = withGroundFlags(256.0f, RightEdge | BottomEdge | LacksGround);
     EXPECT_EQ(256.0f, std::floor(packed));
-    EXPECT_EQ(RightEdge | BottomEdge, static_cast<int>(std::lround((packed - std::floor(packed)) * 16.0f)));
-    EXPECT_EQ(512.0f, withCurtainlessEdges(512.0f, 0));
+    EXPECT_EQ(RightEdge | BottomEdge | LacksGround,
+              static_cast<int>(std::lround((packed - std::floor(packed)) * 32.0f)));
+    EXPECT_EQ(512.0f, withGroundFlags(512.0f, 0));
+    // 359 every flag set still leaves the largest height tile's size whole
+    EXPECT_EQ(1024.0f, std::floor(withGroundFlags(1024.0f, 31)));
+}
+
+namespace {
+// Terrain-RGB: 0.1 m a step from -10000 m
+DEMData demOf(int32_t dim, const std::function<float(int32_t, int32_t)>& height) {
+    PremultipliedImage image({static_cast<uint32_t>(dim), static_cast<uint32_t>(dim)});
+    for (int32_t y = 0; y < dim; ++y) {
+        for (int32_t x = 0; x < dim; ++x) {
+            const auto value = static_cast<uint32_t>(std::lround((height(x, y) + 10000.0f) * 10.0f));
+            uint8_t* pixel = image.data.get() + 4 * (static_cast<std::size_t>(y) * dim + x);
+            pixel[0] = static_cast<uint8_t>(value >> 16);
+            pixel[1] = static_cast<uint8_t>(value >> 8);
+            pixel[2] = static_cast<uint8_t>(value);
+            pixel[3] = 255;
+        }
+    }
+    return {image, Tileset::RasterEncoding::Mapbox};
+}
+const auto wholeTile = [](int32_t dim) {
+    return std::array<float, 4>{{1.0f / 8192.0f, 0.0f, 0.0f, static_cast<float>(dim)}};
+};
+} // namespace
+
+// 359 the ground's shader read this grid for every vertex: 3D drew 15 frames a second on Android
+TEST(TerrainCurtain, GroundEverywhereIsNotBare) {
+    const auto dem = demOf(256, [](int32_t, int32_t) { return 1200.0f; });
+    EXPECT_FALSE(BarePixels(dem, -100.0f).any(wholeTile(256)));
+    EXPECT_FALSE(BarePixels(dem, std::nullopt).any(wholeTile(256)));
+}
+
+// 359 a model that ends inside the tile, and the child tiles on either side of its edge
+TEST(TerrainCurtain, ATileIsBareWhereItsPartOfTheModelEnds) {
+    const auto dem = demOf(256, [](int32_t x, int32_t) { return x < 128 ? 1200.0f : -100.0f; });
+    const BarePixels bare(dem, -100.0f);
+    EXPECT_TRUE(bare.any(wholeTile(256)));
+    const auto child = [](float x) {
+        return std::array<float, 4>{{0.25f / 8192.0f, x, 0.0f, 256.0f}};
+    };
+    EXPECT_FALSE(bare.any(child(0.0f)));
+    EXPECT_TRUE(bare.any(child(0.25f)));
+    EXPECT_TRUE(bare.any(child(0.5f)));
+    // no plane known: no place counts as bare, as when the shader had none
+    EXPECT_FALSE(BarePixels(dem, std::nullopt).any(wholeTile(256)));
+    EXPECT_FALSE(BarePixels(dem, -50.0f).any(wholeTile(256)));
+}
+
+// 359 the last row of the grid lies in the border, which a neighbour without ground fills
+TEST(TerrainCurtain, ABareNeighbourIsSeenThroughTheBorder) {
+    auto dem = demOf(256, [](int32_t, int32_t) { return 1200.0f; });
+    const auto beside = demOf(256, [](int32_t, int32_t) { return -100.0f; });
+    EXPECT_FALSE(BarePixels(dem, -100.0f).any(wholeTile(256)));
+    dem.backfillBorder(beside, 1, 0);
+    EXPECT_TRUE(BarePixels(dem, -100.0f).any(wholeTile(256)));
 }
 
 #if MLN_RENDER_BACKEND_METAL
@@ -69,6 +128,7 @@ TEST(TerrainCurtain, TheEdgesRideInTheFraction) {
 TEST(TerrainCurtain, TheMetalShadersReadTheEdges) {
     EXPECT_NE(std::string::npos, std::string(shaders::prelude).find("inline bool faces_no_ground("));
     EXPECT_NE(std::string::npos, std::string(shaders::prelude).find("inline float curtain_depth("));
+    EXPECT_NE(std::string::npos, std::string(shaders::prelude).find("inline bool lacks_ground("));
     using Terrain = shaders::ShaderSource<shaders::BuiltIn::TerrainShader, gfx::Backend::Type::Metal>;
     using Depth = shaders::ShaderSource<shaders::BuiltIn::TerrainDepthShader, gfx::Backend::Type::Metal>;
     for (const std::string& source : {std::string(Terrain::source), std::string(Depth::source)}) {
@@ -85,7 +145,7 @@ template <gfx::Backend::Type backend>
 void expectNoGroundIsKnown(const std::string& demCoords) {
     using namespace shaders;
     const std::string prelude(ShaderSource<BuiltIn::Prelude, backend>::vertex);
-    for (const auto* helper : {"bool dem_has_ground(", "bool faces_no_ground(", "bool ground_throughout("}) {
+    for (const auto* helper : {"bool dem_has_ground(", "bool faces_no_ground(", "bool lacks_ground("}) {
         EXPECT_NE(std::string::npos, prelude.find(helper)) << helper;
     }
     // Symbols and other raised layers stand on the same ground: dem_coords.w is the plane
