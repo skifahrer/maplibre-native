@@ -1058,9 +1058,15 @@ jni::Local<jni::Object<Light>> NativeMapView::getLight(JNIEnv& env) {
     }
 }
 
-void NativeMapView::setTerrain(JNIEnv& env, const jni::String& sourceId, jni::jfloat exaggeration) {
-    map->getStyle().setTerrain(
-        std::make_unique<mln::style::Terrain>(jni::Make<std::string>(env, sourceId), exaggeration));
+void NativeMapView::setTerrain(JNIEnv& env,
+                               const jni::String& sourceId,
+                               jni::jfloat exaggeration,
+                               jni::jfloat plane) {
+    auto terrain = std::make_unique<mln::style::Terrain>(jni::Make<std::string>(env, sourceId), exaggeration);
+    if (!std::isnan(plane)) {
+        terrain->setPlane(plane);
+    }
+    map->getStyle().setTerrain(std::move(terrain));
 }
 
 void NativeMapView::removeTerrain(JNIEnv&) {
@@ -1077,6 +1083,12 @@ jni::Local<jni::String> NativeMapView::getTerrainSourceId(JNIEnv& env) {
 jni::jfloat NativeMapView::getTerrainExaggeration(JNIEnv&) {
     const auto* terrain = map->getStyle().getTerrain();
     return terrain ? terrain->getExaggeration() : 1.0f;
+}
+
+jni::jfloat NativeMapView::getTerrainPlane(JNIEnv&) {
+    const auto* terrain = map->getStyle().getTerrain();
+    const auto plane = terrain ? terrain->getPlane() : std::nullopt;
+    return plane.value_or(std::numeric_limits<float>::quiet_NaN());
 }
 
 jni::Local<jni::Array<jni::Object<Layer>>> NativeMapView::getLayers(JNIEnv& env) {
@@ -1837,6 +1849,7 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::removeTerrain, "nativeRemoveTerrain"),
         METHOD(&NativeMapView::getTerrainSourceId, "nativeGetTerrainSourceId"),
         METHOD(&NativeMapView::getTerrainExaggeration, "nativeGetTerrainExaggeration"),
+        METHOD(&NativeMapView::getTerrainPlane, "nativeGetTerrainPlane"),
         METHOD(&NativeMapView::getLayers, "nativeGetLayers"),
         METHOD(&NativeMapView::getLayer, "nativeGetLayer"),
         METHOD(&NativeMapView::addLayer, "nativeAddLayer"),

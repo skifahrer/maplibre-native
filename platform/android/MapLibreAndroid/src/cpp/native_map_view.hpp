@@ -286,13 +286,15 @@ public:
 
     jni::Local<jni::Object<Light>> getLight(JNIEnv&);
 
-    void setTerrain(JNIEnv&, const jni::String& sourceId, jni::jfloat exaggeration);
+    void setTerrain(JNIEnv&, const jni::String& sourceId, jni::jfloat exaggeration, jni::jfloat plane);
 
     void removeTerrain(JNIEnv&);
 
     jni::Local<jni::String> getTerrainSourceId(JNIEnv&);
 
     jni::jfloat getTerrainExaggeration(JNIEnv&);
+
+    jni::jfloat getTerrainPlane(JNIEnv&);
 
     jni::Local<jni::Array<jni::Object<Layer>>> getLayers(JNIEnv&);
 

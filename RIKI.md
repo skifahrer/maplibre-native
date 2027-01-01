@@ -275,6 +275,7 @@ The same shared code is built for Android.
 | 3, 11, 18 | Tile LOD mode; Adaptive LOD capped at the view's zoom, finer near the camera (`setTileLodMode`, 359) | C, A |
 | 203 | Far drapes draw only fills, hillshade and rasters (`setFarDrapeLevels`, 359; off by default) | C, A |
 | 262 | Drape texel share (`setDrapeTexelShare`, 359) and its memory release (`onLowMemory`) | C, A |
+| 326, 330 | A range ends without a painted wall: the terrain's plane (`Terrain.plane`, 359) | C, A |
 | 284, 289, 290 | Half-size drapes while moving, children's drapes, drapes ahead at rest (359; off by default) | C, A |
 
 #### Does not apply
