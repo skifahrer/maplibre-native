@@ -1123,12 +1123,12 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
                 if (auto texture = createDEMTexture(context, *demData)) {
                     context.renderingStats().numDEMTexturesCreated++;
                     // Keep the texture available for elevation sampling by non-draped layers
-                    demTextures[loaded.id] = {.texture = texture,
-                                              .dim = demData->dim,
-                                              .lastUsed = demUpdateCounter,
-                                              .borderRevision = demData->getBorderRevision(),
-                                              .barePixels = std::make_shared<terrain::BarePixels>(*demData,
-                                                                                                  getPlane())};
+                    demTextures[loaded.id] = {
+                        .texture = texture,
+                        .dim = demData->dim,
+                        .lastUsed = demUpdateCounter,
+                        .borderRevision = demData->getBorderRevision(),
+                        .barePixels = std::make_shared<terrain::BarePixels>(*demData, getPlane())};
                 }
             }
         }

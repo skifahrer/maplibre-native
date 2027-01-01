@@ -1058,10 +1058,7 @@ jni::Local<jni::Object<Light>> NativeMapView::getLight(JNIEnv& env) {
     }
 }
 
-void NativeMapView::setTerrain(JNIEnv& env,
-                               const jni::String& sourceId,
-                               jni::jfloat exaggeration,
-                               jni::jfloat plane) {
+void NativeMapView::setTerrain(JNIEnv& env, const jni::String& sourceId, jni::jfloat exaggeration, jni::jfloat plane) {
     auto terrain = std::make_unique<mln::style::Terrain>(jni::Make<std::string>(env, sourceId), exaggeration);
     if (!std::isnan(plane)) {
         terrain->setPlane(plane);

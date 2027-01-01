@@ -209,11 +209,11 @@ UniqueShaderProgram Context::createProgram(shaders::BuiltIn shaderID,
     const std::string vertex(vertexName);
     const std::string fragment(fragmentName);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        const auto innerPool = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
-        device->newLibrary(
-            keptSource.get(), options.get(), [pending, vertex, fragment](MTL::Library* library, NS::Error* error) {
-                pending->set(makeShaderFunctions(library, error, vertex, fragment));
-            });
+      const auto innerPool = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
+      device->newLibrary(
+          keptSource.get(), options.get(), [pending, vertex, fragment](MTL::Library* library, NS::Error* error) {
+              pending->set(makeShaderFunctions(library, error, vertex, fragment));
+          });
     });
 
     auto onCompiled = [observer = observer, shaderID, name, defineStr](const ShaderFunctions& compiled) {

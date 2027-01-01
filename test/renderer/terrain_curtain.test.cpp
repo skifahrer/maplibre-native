@@ -158,10 +158,8 @@ TEST(TerrainCurtain, ATileIsBareWhereTheShaderSaidSo) {
                 for (int y = 0; y < across; ++y) {
                     for (int x = 0; x < across; ++x) {
                         const float part = 1.0f / static_cast<float>(across);
-                        const std::array<float, 4> coords{{part / 8192.0f,
-                                                           static_cast<float>(x) * part,
-                                                           static_cast<float>(y) * part,
-                                                           256.0f}};
+                        const std::array<float, 4> coords{
+                            {part / 8192.0f, static_cast<float>(x) * part, static_cast<float>(y) * part, 256.0f}};
                         const bool expected = bareAsTheShaderSaid(dem, -100.0f, coords);
                         EXPECT_EQ(expected, bare.any(coords))
                             << "model " << model << " late " << late << " depth " << depth << " " << x << "," << y;
