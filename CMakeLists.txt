@@ -605,6 +605,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/bucket_parameters.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/bucket_parameters.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/clip_depth.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/circle_bucket.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/circle_bucket.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/buckets/debug_bucket.cpp

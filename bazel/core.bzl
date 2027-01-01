@@ -213,6 +213,7 @@ MLN_CORE_SOURCE = [
     "src/mln/renderer/bucket.hpp",
     "src/mln/renderer/bucket_parameters.cpp",
     "src/mln/renderer/bucket_parameters.hpp",
+    "src/mln/renderer/clip_depth.hpp",
     "src/mln/renderer/buckets/circle_bucket.cpp",
     "src/mln/renderer/buckets/circle_bucket.hpp",
     "src/mln/renderer/buckets/debug_bucket.cpp",

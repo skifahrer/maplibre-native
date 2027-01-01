@@ -43,6 +43,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/raster_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/renderable.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/vertex_layout.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/clip_depth.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/color_relief.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/cover_reach.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/layers_by_source.test.cpp
