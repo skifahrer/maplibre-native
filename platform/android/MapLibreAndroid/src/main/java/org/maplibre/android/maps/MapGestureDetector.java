@@ -697,6 +697,7 @@ final class MapGestureDetector {
     private boolean quickZoom;
     private double screenHeight;
     private double startZoom;
+    private final PinchCatchUp catchUp = new PinchCatchUp();
 
     ScaleGestureListener(float minimumAngledGestureSpeed) {
       this.minimumAngledGestureSpeed = minimumAngledGestureSpeed;
@@ -751,7 +752,10 @@ final class MapGestureDetector {
       screenHeight = Resources.getSystem().getDisplayMetrics().heightPixels;
       startZoom = transform.getRawZoom();
       zoomSpeed.reset();
+      catchUp.reset();
       if (!quickZoom) {
+        // The detector counts from where it recognises the pinch, after its threshold
+        catchUp.begin(detector.getStartSpan(), detector.getCurrentSpan());
         followGesturePivot(getScaleFocalPoint(detector), detector.getPointersCount());
       }
 
@@ -780,9 +784,9 @@ final class MapGestureDetector {
         zoomSpeed.add(detector.getCurrentEvent().getEventTime(), targetZoom - transform.getRawZoom());
         transform.setZoom(targetZoom, focalPoint);
       } else {
-        double zoomBy =
-          (Math.log(detector.getScaleFactor()) / Math.log(Math.PI / 2)) * ZOOM_RATE * uiSettings.getZoomRate();
-        zoomSpeed.add(detector.getCurrentEvent().getEventTime(), zoomBy);
+        double rate = ZOOM_RATE * uiSettings.getZoomRate() / Math.log(Math.PI / 2);
+        zoomSpeed.add(detector.getCurrentEvent().getEventTime(), Math.log(detector.getScaleFactor()) * rate);
+        double zoomBy = Math.log(detector.getScaleFactor() * catchUp.step()) * rate;
         transform.zoomAroundGesturePivot(zoomBy, followGesturePivot(focalPoint, detector.getPointersCount()));
       }
 

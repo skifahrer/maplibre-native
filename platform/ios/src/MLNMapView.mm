@@ -32,6 +32,7 @@
 #include <mln/util/exception.hpp>
 #include <mln/util/geo.hpp>
 #include <mln/util/image.hpp>
+#include <mln/util/pinch_catch_up.hpp>
 #include <mln/util/platform.hpp>
 #include <mln/util/projection.hpp>
 #include <mln/util/run_loop.hpp>
@@ -155,6 +156,26 @@
   NSTimeInterval _lastTime;
   CGFloat _lastScale;
   CGFloat __velocity;
+  CGFloat _touchedSpan;
+  mln::util::PinchCatchUp _catchUp;
+}
+
+// UIKit counts from where it recognises the pinch, some points after the fingers touched
+- (CGFloat)scale {
+  return [super scale] * _catchUp.factor();
+}
+
+- (CGFloat)span {
+  if (self.numberOfTouches < 2) return 0;
+  CGPoint one = [self locationOfTouch:0 inView:self.view];
+  CGPoint other = [self locationOfTouch:1 inView:self.view];
+  return hypot(other.x - one.x, other.y - one.y);
+}
+
+- (void)reset {
+  [super reset];
+  _touchedSpan = 0;
+  _catchUp.reset();
 }
 
 - (CGFloat)velocity {
@@ -172,10 +193,17 @@
   customVelocity = true;
 
   [super touchesBegan:touches withEvent:event];
+  if (self.state == UIGestureRecognizerStatePossible) _touchedSpan = [self span];
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  BOOL waiting = self.state == UIGestureRecognizerStatePossible;
   [super touchesMoved:touches withEvent:event];
+  if (waiting && self.state == UIGestureRecognizerStateBegan) {
+    _catchUp.begin(_touchedSpan * [super scale], [self span]);
+  } else if (!waiting) {
+    _catchUp.step();
+  }
 
   if (customVelocity && touches.count) {
     CFTimeInterval now = NSProcessInfo.processInfo.systemUptime;
