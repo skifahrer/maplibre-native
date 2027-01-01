@@ -20,6 +20,8 @@
 #include <cmath>
 #include <functional>
 #include <optional>
+#include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -276,4 +278,90 @@ TEST(TerrainCurtain, TheOpenGLWallTakesTheMapsBackground) {
     const std::string depth(ShaderSource<BuiltIn::TerrainDepthShader, gfx::Backend::Type::OpenGL>::vertex);
     EXPECT_NE(std::string::npos, terrain.find("wall && v_wall.a <= 0.0"));
     EXPECT_NE(std::string::npos, depth.find("u_wall_color.a <= 0.0 &&"));
+}
+
+// 364 Turning 3D worked every tile's edges out again as soon as one height tile came or went.
+namespace {
+/// A world whose height tiles are all at zoom 13; those in `bare` have no ground.
+struct HeightTiles {
+    std::set<UnwrappedTileID> loaded;
+    std::set<UnwrappedTileID> bare;
+    mutable std::set<CanonicalTileID> asked;
+
+    void update(CurtainlessTiles& tiles, const std::set<UnwrappedTileID>& mesh, std::optional<float> plane = 0.0f) {
+        asked.clear();
+        tiles.update(mesh,
+                     {loaded.begin(), loaded.end()},
+                     plane,
+                     [&](const CanonicalTileID& from, double x, double y) -> std::optional<bool> {
+                         asked.insert(from);
+                         const UnwrappedTileID at(13, static_cast<int64_t>(x * 8192), static_cast<int64_t>(y * 8192));
+                         if (!loaded.contains(at)) return std::nullopt;
+                         return !bare.contains(at);
+                     });
+    }
+};
+UnwrappedTileID at13(int64_t x, int64_t y) {
+    return {13, x, y};
+}
+} // namespace
+
+TEST(TerrainCurtain, EdgesAreWorkedOutOnceWhileNothingChanges) {
+    HeightTiles world{.loaded = {at13(10, 10), at13(11, 10)}, .bare = {at13(11, 10)}, .asked = {}};
+    CurtainlessTiles tiles;
+    world.update(tiles, {at13(10, 10)});
+    EXPECT_EQ(RightEdge, tiles.of(at13(10, 10)));
+    EXPECT_EQ(1u, world.asked.size());
+    world.update(tiles, {at13(10, 10)});
+    EXPECT_TRUE(world.asked.empty());
+    EXPECT_EQ(RightEdge, tiles.of(at13(10, 10)));
+}
+
+TEST(TerrainCurtain, OnlyTilesBesideAChangedHeightTileAreWorkedOutAgain) {
+    HeightTiles world{.loaded = {at13(10, 10), at13(20, 10)}, .bare = {at13(11, 10)}, .asked = {}};
+    CurtainlessTiles tiles;
+    const std::set<UnwrappedTileID> mesh{at13(10, 10), at13(20, 10)};
+    world.update(tiles, mesh);
+    EXPECT_EQ(0, tiles.of(at13(10, 10)));
+    // The neighbour loads later: its tile learns of it, the far one is not asked
+    world.loaded.insert(at13(11, 10));
+    world.update(tiles, mesh);
+    EXPECT_EQ(RightEdge, tiles.of(at13(10, 10)));
+    EXPECT_EQ(std::set<CanonicalTileID>{at13(10, 10).canonical}, world.asked);
+    // And it is forgotten when the neighbour goes
+    world.loaded.erase(at13(11, 10));
+    world.update(tiles, mesh);
+    EXPECT_EQ(0, tiles.of(at13(10, 10)));
+}
+
+TEST(TerrainCurtain, AnotherPlaneWorksAllEdgesOutAgain) {
+    HeightTiles world{.loaded = {at13(10, 10)}, .bare = {}, .asked = {}};
+    CurtainlessTiles tiles;
+    world.update(tiles, {at13(10, 10), at13(11, 10)}, 0.0f);
+    world.update(tiles, {at13(10, 10), at13(11, 10)}, std::nullopt);
+    EXPECT_EQ(2u, world.asked.size());
+}
+
+TEST(TerrainCurtain, KeptEdgesAreTheOnesAFreshStartFinds) {
+    HeightTiles world{.loaded = {}, .bare = {}, .asked = {}};
+    CurtainlessTiles kept;
+    std::minstd_rand turn(364);
+    const auto some = [&] {
+        return at13(100 + turn() % 7, 100 + turn() % 7);
+    };
+    for (int i = 0; i < 49; i += 3) world.bare.insert(at13(100 + i % 7, 100 + i / 7));
+    for (int step = 0; step < 300; ++step) {
+        const auto id = some();
+        if (!world.loaded.erase(id)) world.loaded.insert(id);
+        std::set<UnwrappedTileID> mesh;
+        while (mesh.size() < 12) mesh.insert(some());
+        // A coarser tile of the mesh has several of them along each edge
+        mesh.insert(UnwrappedTileID(11, 25, 25));
+        world.update(kept, mesh);
+        CurtainlessTiles fresh;
+        world.update(fresh, mesh);
+        for (const auto& tileID : mesh) {
+            ASSERT_EQ(fresh.of(tileID), kept.of(tileID)) << "step " << step;
+        }
+    }
 }

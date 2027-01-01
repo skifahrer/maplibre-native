@@ -424,10 +424,7 @@ public:
                           : std::array<float, 4>{{1.0f / util::EXTENT, 0.0f, 0.0f, static_cast<float>(demDim)}};
 #if !MLN_RENDER_BACKEND_WEBGPU
         // WebGPU's shaders read .w as the DEM's size alone, with no edges in it
-        uint8_t flags = 0;
-        if (const auto edges = curtainlessByTile.find(tileID); edges != curtainlessByTile.end()) {
-            flags = edges->second;
-        }
+        uint8_t flags = curtainlessTiles.of(tileID.toUnwrapped());
         // A tile with no DEM has nothing for a curtain to join
         const auto pixels = drawableBarePixels.find(tileID);
         if (pixels == drawableBarePixels.end() || pixels->second->any(coords)) {
@@ -668,10 +665,7 @@ private:
     std::map<OverscaledTileID, std::array<float, 4>> drawableDemCoords;
     /// Where the DEM each drawable was built on has no ground; none for the placeholder.
     std::unordered_map<OverscaledTileID, std::shared_ptr<terrain::BarePixels>> drawableBarePixels;
-    /// Each mesh tile's edges with no ground past them (terrain::curtainlessEdges).
-    std::unordered_map<OverscaledTileID, uint8_t> curtainlessByTile;
-    /// The mesh tiles and loaded DEM tiles curtainlessByTile was worked out for.
-    std::size_t curtainInputs = 0;
+    terrain::CurtainlessTiles curtainlessTiles;
     void updateCurtainlessEdges(const std::set<UnwrappedTileID>& meshTiles);
 #if MLN_RENDER_BACKEND_OPENGL
     // Per-tile demTextureArray layer (own or ancestor DEM), -1 when the tile has no packed DEM;
