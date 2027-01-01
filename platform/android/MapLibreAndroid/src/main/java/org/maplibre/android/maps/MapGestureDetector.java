@@ -257,7 +257,9 @@ final class MapGestureDetector {
       transform.setGestureInProgress(true);
     } else if (motionEvent.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
       touchedByMoreFingers = true;
-      touchedSpan = Math.hypot(motionEvent.getX(0) - motionEvent.getX(1), motionEvent.getY(0) - motionEvent.getY(1));
+      // The scale detector calls twice the distance of two fingers their span
+      touchedSpan = 2 * Math.hypot(
+        motionEvent.getX(0) - motionEvent.getX(1), motionEvent.getY(0) - motionEvent.getY(1));
     }
 
     touchTime = motionEvent.getEventTime();

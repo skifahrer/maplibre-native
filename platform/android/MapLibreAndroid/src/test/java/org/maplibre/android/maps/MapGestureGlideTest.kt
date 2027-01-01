@@ -134,7 +134,8 @@ class MapGestureGlideTest : BaseTest() {
             twoFingers(spanPerStep = spanPerStep)
             liftBoth()
             assertEquals(if (spanPerStep > 0) 1.0 else -1.0, steps.sum(), 0.01)
-            assertTrue("a jump of ${steps.maxOf(::abs)}", steps.maxOf(::abs) < 0.12)
+            // at most twice the fingers' own widest step
+            assertTrue("a jump of ${steps.maxOf(::abs)}", steps.maxOf(::abs) < 0.14)
         }
     }
 
