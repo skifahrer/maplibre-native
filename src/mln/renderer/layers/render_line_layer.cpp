@@ -29,6 +29,8 @@
 #include <mln/util/logging.hpp>
 #include <mln/util/math.hpp>
 
+#include <set>
+
 namespace mln {
 
 using namespace style;
@@ -369,11 +371,11 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
     const RenderPass renderPass = static_cast<RenderPass>(evaluatedProperties->renderPasses &
                                                           ~mln::underlying_type(RenderPass::Opaque));
 
-    stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
-        // If the render pass has changed or the tile has  dropped out of the cover set, remove it.
-        const auto& tileID = drawable.getTileID();
-        return drawable.getRenderPass() != passes || (tileID && !hasRenderTile(*tileID));
-    });
+    stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf(
+        [&](gfx::Drawable& drawable) { return drawable.getRenderPass() != passes; });
+
+    // 367 tiles whose drawables wait for their turn; till then the same tile of another zoom stands in
+    std::set<UnwrappedTileID> waiting;
 
     auto createLineBuilder = [&](const std::string& name,
                                  gfx::ShaderPtr shader) -> std::unique_ptr<gfx::DrawableBuilder> {
@@ -451,8 +453,6 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
             captureRenderedFeatures(bucket, tile, paintPropertyBinders, evaluated, state, params);
         }
 
-        // 367 a tile already on screen is rebuilt at once, or its layer blinks off the ground
-        const bool onScreen = tileLayerGroup->getDrawableCount(renderPass, tileID) > 0;
         const auto prevBucketID = getRenderTileBucketID(tileID);
         if (prevBucketID != util::SimpleIdentity::Empty && prevBucketID != bucket.getID()) {
             // This tile was previously set up from a different bucket, drop and re-create any drawables for it.
@@ -471,7 +471,8 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         // Progressive build budget: new tile (no drawables yet). Defer its construction when
         // the per-frame tile budget is spent; retried next frame (follow-up frame requested),
         // with the terrain drape keeping the parent/prior texture meanwhile.
-        if (!onScreen && !context.allowNewTileBuild(std::hash<OverscaledTileID>{}(tileID))) {
+        if (!context.allowNewTileBuild(std::hash<OverscaledTileID>{}(tileID))) {
+            waiting.insert(tile.id);
             continue;
         }
 
@@ -656,6 +657,12 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
             }
         }
     }
+
+    // A tile that left the cover goes, unless it stands in for one that waits
+    stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
+        const auto& tileID = drawable.getTileID();
+        return tileID && !hasRenderTile(*tileID) && !waiting.contains(tileID->toUnwrapped());
+    });
 }
 
 } // namespace mln

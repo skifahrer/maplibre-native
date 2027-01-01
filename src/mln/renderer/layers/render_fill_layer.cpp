@@ -31,6 +31,8 @@
 #include <mln/util/math.hpp>
 #include <mln/util/std.hpp>
 
+#include <set>
+
 namespace mln {
 
 using namespace style;
@@ -275,11 +277,8 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
         builder.setEnableStencil(true);
     };
 
-    stats.drawablesRemoved += fillTileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
-        // If the render pass has changed or the tile has dropped out of the cover set, remove it.
-        const auto& tileID = drawable.getTileID();
-        return tileID && !hasRenderTile(*tileID);
-    });
+    // 367 tiles whose drawables wait for their turn; till then the same tile of another zoom stands in
+    std::set<UnwrappedTileID> waiting;
 
     fillTileLayerGroup->setStencilTiles(renderTiles);
 
@@ -296,8 +295,6 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
         auto& bucket = static_cast<FillBucket&>(*renderData->bucket);
         auto& binders = bucket.paintPropertyBinders.at(getID());
 
-        // 367 a tile already on screen is rebuilt at once, or its layer blinks off the ground
-        const bool onScreen = fillTileLayerGroup->getDrawableCount(renderPass, tileID) > 0;
         const auto prevBucketID = getRenderTileBucketID(tileID);
         if (prevBucketID != util::SimpleIdentity::Empty && prevBucketID != bucket.getID()) {
             // This tile was previously set up from a different bucket, drop and re-create any drawables for it.
@@ -344,7 +341,8 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
         // frame is requested via Context::newTileBuildWasDeferred), and the terrain drape
         // keeps the parent/prior texture meanwhile, so tiles fill in over a few frames
         // instead of stalling one.
-        if (!onScreen && !context.allowNewTileBuild(std::hash<OverscaledTileID>{}(tileID))) {
+        if (!context.allowNewTileBuild(std::hash<OverscaledTileID>{}(tileID))) {
+            waiting.insert(tile.id);
             continue;
         }
 
@@ -638,6 +636,12 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
             }
         }
     }
+
+    // A tile that left the cover goes, unless it stands in for one that waits
+    stats.drawablesRemoved += fillTileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
+        const auto& tileID = drawable.getTileID();
+        return tileID && !hasRenderTile(*tileID) && !waiting.contains(tileID->toUnwrapped());
+    });
 }
 
 } // namespace mln
