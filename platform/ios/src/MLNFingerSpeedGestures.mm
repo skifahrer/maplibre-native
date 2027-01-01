@@ -1,6 +1,7 @@
 #import "MLNFingerSpeedGestures.h"
 
 #include <mln/map/finger_speed.hpp>
+#include <mln/util/pinch_catch_up.hpp>
 
 #include <cmath>
 
@@ -59,28 +60,55 @@
 
 @implementation MLNMeasuredPinchGestureRecognizer {
   mln::FingerSpeed _fingers;
+  mln::util::PinchCatchUp _catchUp;
   NSTimeInterval _seen;
+  double _touched;
+  BOOL _recognised;
 }
 
 - (void)reset {
   [super reset];
   _fingers.reset();
+  _catchUp.reset();
+  _touched = 0;
+  _recognised = NO;
+}
+
+/// How far apart the two fingers are, 0 with any other number of them.
+- (double)apart:(UIEvent *)event {
+  NSArray<UITouch *> *both = [event touchesForGestureRecognizer:self].allObjects;
+  if (both.count != 2) return 0;
+  const CGPoint a = [both[0] locationInView:nil];
+  const CGPoint b = [both[1] locationInView:nil];
+  return std::hypot(a.x - b.x, a.y - b.y);
+}
+
+// UIKit counts from where it recognises the pinch, some points after the fingers touched
+- (CGFloat)scale {
+  return [super scale] * _catchUp.factor();
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  if (!_recognised) _touched = [self apart:event];
+  [super touchesBegan:touches withEvent:event];
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-  NSArray<UITouch *> *both = [event touchesForGestureRecognizer:self].allObjects;
-  if (both.count == 2) {
-    const CGPoint a = [both[0] locationInView:nil];
-    const CGPoint b = [both[1] locationInView:nil];
-    const double apart = std::hypot(a.x - b.x, a.y - b.y);
-    if (apart > 0) {
-      _seen = event.timestamp;
-      _fingers.add(_seen, {std::log(apart), 0});
-    }
+  const double apart = [self apart:event];
+  if (apart > 0) {
+    _seen = event.timestamp;
+    _fingers.add(_seen, {std::log(apart), 0});
   } else {
     _fingers.reset();
   }
   [super touchesMoved:touches withEvent:event];
+  if (_recognised) {
+    _catchUp.step();
+  } else if (self.state == UIGestureRecognizerStateBegan ||
+             self.state == UIGestureRecognizerStateChanged) {
+    _recognised = YES;
+    _catchUp.begin(_touched * [super scale], apart);
+  }
 }
 
 - (CGFloat)velocity {
