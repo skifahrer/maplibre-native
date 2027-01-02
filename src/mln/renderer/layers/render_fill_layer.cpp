@@ -296,11 +296,14 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
         auto& binders = bucket.paintPropertyBinders.at(getID());
 
         const auto prevBucketID = getRenderTileBucketID(tileID);
-        if (prevBucketID != util::SimpleIdentity::Empty && prevBucketID != bucket.getID()) {
-            // This tile was previously set up from a different bucket, drop and re-create any drawables for it.
-            removeTile(renderPass, tileID);
+        const bool laidOutAnew = prevBucketID != util::SimpleIdentity::Empty && prevBucketID != bucket.getID();
+        // 367 a tile laid out anew is drawn from its old bucket until its turn to be built
+        if (!laidOutAnew || context.allowNewTileBuild(std::hash<OverscaledTileID>{}(tileID))) {
+            if (laidOutAnew) {
+                removeTile(renderPass, tileID);
+            }
+            setRenderTileBucketID(tileID, bucket.getID());
         }
-        setRenderTileBucketID(tileID, bucket.getID());
 
         const auto& evaluated = getEvaluated<FillLayerProperties>(renderData->layerProperties);
 

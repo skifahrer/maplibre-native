@@ -454,11 +454,14 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         }
 
         const auto prevBucketID = getRenderTileBucketID(tileID);
-        if (prevBucketID != util::SimpleIdentity::Empty && prevBucketID != bucket.getID()) {
-            // This tile was previously set up from a different bucket, drop and re-create any drawables for it.
-            removeTile(renderPass, tileID);
+        const bool laidOutAnew = prevBucketID != util::SimpleIdentity::Empty && prevBucketID != bucket.getID();
+        // 367 a tile laid out anew is drawn from its old bucket until its turn to be built
+        if (!laidOutAnew || context.allowNewTileBuild(std::hash<OverscaledTileID>{}(tileID))) {
+            if (laidOutAnew) {
+                removeTile(renderPass, tileID);
+            }
+            setRenderTileBucketID(tileID, bucket.getID());
         }
-        setRenderTileBucketID(tileID, bucket.getID());
 
         auto updateExisting = [&](gfx::Drawable& drawable) {
             // A drawable produced on a previous style/bucket should not be updated.
