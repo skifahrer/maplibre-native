@@ -8,14 +8,17 @@
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
+#include <mln/style/image.hpp>
 #include <mln/style/style.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/run_loop.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -230,4 +233,157 @@ TEST(TerrainDrape, AZoomOutEndsOnTheTilesOfTheLevelItEndsOn) {
     const PremultipliedImage out = read();
     EXPECT_GT(mostly(out, 2), compareArea * 9 / 10) << "after zooming out, the tiles of zoom 14";
     EXPECT_LT(mostly(out, 0), compareArea / 10) << "the tiles of zoom 15 left over";
+}
+
+namespace {
+
+// The fill stops at zoom 11 and lies over a white photo, as rocks do over an aerial picture. The finer
+// sources, drawn first, have more tiles than are built in a frame.
+std::string photoStyle() {
+    std::string style = levelStyle;
+    std::string sources =
+        R"("photo": {"type": "raster", "tiles": ["http://example.com/photo/{z}-{x}-{y}.png"], "tileSize": 256},)";
+    std::string layers = R"({"id": "photo", "type": "raster", "source": "photo"},)";
+    for (int zoom = 16; zoom > 11; --zoom) {
+        const std::string name = "fine" + std::to_string(zoom);
+        sources += "\"" + name +
+                   R"(": {"type": "vector", "tiles": ["http://example.com/level/{z}-{x}-{y}.pbf"], "maxzoom": )" +
+                   std::to_string(zoom) + "},";
+        layers += R"({"id": ")" + name + R"(", "type": "line", "source": ")" + name +
+                  R"(", "source-layer": "level", "paint": {"line-color": "#ffffff"}},)";
+    }
+    style.replace(style.find(R"("maxzoom": 22)"), 13, R"("maxzoom": 11)");
+    style.insert(style.find(R"("level": {)"), sources);
+    style.insert(style.find(R"({"id": "level",)"), layers);
+    return style;
+}
+
+// The map over that style, and how much of its ground is bare photo.
+class PhotoGround {
+public:
+    PhotoGround()
+        : fileSource(std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions())) {
+        PremultipliedImage white({256, 256});
+        white.fill(255);
+        fileSource->tileResponse = [dem = demTile(), photo = encodePNG(white)](const Resource& resource) {
+            Response res;
+            const bool isDEM = resource.url.find("/dem/") != std::string::npos;
+            const bool isPhoto = resource.url.find("/photo/") != std::string::npos;
+            res.data = std::make_shared<std::string>(isDEM     ? dem
+                                                     : isPhoto ? photo
+                                                               : levelTile(tileZoomOf(resource.url)));
+            return res;
+        };
+        observer.didBecomeIdleCallback = [this] {
+            idle = true;
+        };
+        observer.didFinishRenderingFrameCallback = [this](const MapObserver::RenderFrameStatus& status) {
+            drew = true;
+            deferred += status.renderingStats->numNewTileBuildsDeferred;
+        };
+        // the mode the apps draw 3D in: a few new tiles are built a frame
+        map.setTerrainLoadMode(TerrainLoadMode::CloseUp);
+        map.getStyle().loadJSON(photoStyle());
+    }
+
+    void look(double zoom) {
+        map.jumpTo(CameraOptions().withCenter(LatLng{46.0, 10.0}).withZoom(zoom).withPitch(60.0));
+    }
+
+    bool rest() {
+        idle = false;
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (std::chrono::steady_clock::now() < end) {
+            if (!frame() && idle) return true;
+        }
+        return false;
+    }
+
+    // Draws forty frames, `change` before each, and keeps the barest.
+    void film(const std::function<void(int)>& change) {
+        for (int i = 0; i < 40; ++i) {
+            change(i);
+            // a hot phone's 15 frames a second: the tiles wait longer than the ground holds its picture
+            std::this_thread::sleep_for(std::chrono::milliseconds(66));
+            if (!frame()) continue;
+            const int now = bare();
+            worst = std::max(worst, now);
+            bareFrames += now > 0 ? 1 : 0;
+        }
+    }
+
+    // The layer covers all ground in red or blue, so a pixel high in green is ground without it.
+    int bare() {
+        gfx::BackendScope guard{*frontend.getBackend()};
+        const PremultipliedImage image = frontend.readStillImage();
+        int count = 0;
+        for (uint32_t y = 640; y < 1400; ++y) {
+            for (uint32_t x = 512; x < 1536; ++x) {
+                count += image.data.get()[(y * image.size.width + x) * 4 + 1] > 128 ? 1 : 0;
+            }
+        }
+        return count;
+    }
+
+    int64_t deferred = 0;
+    int worst = 0;
+    int bareFrames = 0;
+
+private:
+    bool frame() {
+        drew = false;
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+        while (!drew && std::chrono::steady_clock::now() < end) {
+            loop.runOnce();
+        }
+        return drew;
+    }
+
+    bool idle = false;
+    bool drew = false;
+    util::RunLoop loop;
+    std::shared_ptr<StubFileSource> fileSource;
+    StubMapObserver observer;
+    HeadlessFrontend frontend{{2048, 1536}, 1};
+
+public:
+    MapAdapter map{
+        frontend, observer, fileSource, MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize())};
+};
+
+} // namespace
+
+// 367 The rocks blinked off the ground as a pinch passed a whole zoom: their tile went at once and the
+// same tile of the new zoom waited for its turn to be built.
+TEST(TerrainDrape, ATileStaysUntilTheSameTileOfTheNextZoomIsBuilt) {
+    PhotoGround ground;
+    ground.look(16.9);
+    ASSERT_TRUE(ground.rest());
+    ASSERT_EQ(ground.bare(), 0) << "the ground is covered";
+
+    const auto deferredBefore = ground.deferred;
+    ground.film([&](int i) { ground.look(std::min(16.9 + i * 0.1, 17.4)); });
+    EXPECT_GT(ground.deferred, deferredBefore) << "no tile waited for its turn, so nothing was tested";
+    EXPECT_EQ(ground.worst, 0) << "pixels of ground without the fill, in " << ground.bareFrames << " frames";
+}
+
+// 367 A new picture lays every tile out anew, and each lost what it drew before its turn to be built
+// came: the same blink when the ground was painted meanwhile.
+TEST(TerrainDrape, ATileLaidOutAnewStaysUntilItIsBuilt) {
+    PhotoGround ground;
+    ground.look(16.9);
+    ASSERT_TRUE(ground.rest());
+    ASSERT_EQ(ground.bare(), 0) << "the ground is covered";
+
+    const auto deferredBefore = ground.deferred;
+    ground.film([&](int i) {
+        ground.look(std::min(16.9 + i * 0.02, 17.2));
+        PremultipliedImage pin({8, 8});
+        pin.fill(255);
+        ground.map.getStyle().addImage(std::make_unique<style::Image>("pin" + std::to_string(i), std::move(pin), 1.0f));
+    });
+    EXPECT_GT(ground.deferred, deferredBefore) << "no tile waited for its turn, so nothing was tested";
+    EXPECT_EQ(ground.worst, 0) << "pixels of ground without the fill, in " << ground.bareFrames << " frames";
+    ASSERT_TRUE(ground.rest()) << "every tile gets its turn";
+    EXPECT_EQ(ground.bare(), 0);
 }

@@ -29,6 +29,8 @@
 #include <mln/util/logging.hpp>
 #include <mln/util/math.hpp>
 
+#include <set>
+
 namespace mln {
 
 using namespace style;
@@ -369,11 +371,11 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
     const RenderPass renderPass = static_cast<RenderPass>(evaluatedProperties->renderPasses &
                                                           ~mln::underlying_type(RenderPass::Opaque));
 
-    stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
-        // If the render pass has changed or the tile has  dropped out of the cover set, remove it.
-        const auto& tileID = drawable.getTileID();
-        return drawable.getRenderPass() != passes || (tileID && !hasRenderTile(*tileID));
-    });
+    stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf(
+        [&](gfx::Drawable& drawable) { return drawable.getRenderPass() != passes; });
+
+    // 367 tiles whose drawables wait for their turn; till then the same tile of another zoom stands in
+    std::set<UnwrappedTileID> waiting;
 
     auto createLineBuilder = [&](const std::string& name,
                                  gfx::ShaderPtr shader) -> std::unique_ptr<gfx::DrawableBuilder> {
@@ -452,11 +454,14 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         }
 
         const auto prevBucketID = getRenderTileBucketID(tileID);
-        if (prevBucketID != util::SimpleIdentity::Empty && prevBucketID != bucket.getID()) {
-            // This tile was previously set up from a different bucket, drop and re-create any drawables for it.
-            removeTile(renderPass, tileID);
+        const bool laidOutAnew = prevBucketID != util::SimpleIdentity::Empty && prevBucketID != bucket.getID();
+        // 367 a tile laid out anew is drawn from its old bucket until its turn to be built
+        if (!laidOutAnew || context.allowNewTileBuild(std::hash<OverscaledTileID>{}(tileID))) {
+            if (laidOutAnew) {
+                removeTile(renderPass, tileID);
+            }
+            setRenderTileBucketID(tileID, bucket.getID());
         }
-        setRenderTileBucketID(tileID, bucket.getID());
 
         auto updateExisting = [&](gfx::Drawable& drawable) {
             // A drawable produced on a previous style/bucket should not be updated.
@@ -470,6 +475,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         // the per-frame tile budget is spent; retried next frame (follow-up frame requested),
         // with the terrain drape keeping the parent/prior texture meanwhile.
         if (!context.allowNewTileBuild(std::hash<OverscaledTileID>{}(tileID))) {
+            waiting.insert(tile.id);
             continue;
         }
 
@@ -654,6 +660,12 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
             }
         }
     }
+
+    // A tile that left the cover goes, unless it stands in for one that waits
+    stats.drawablesRemoved += tileLayerGroup->removeDrawablesIf([&](gfx::Drawable& drawable) {
+        const auto& tileID = drawable.getTileID();
+        return tileID && !hasRenderTile(*tileID) && !waiting.contains(tileID->toUnwrapped());
+    });
 }
 
 } // namespace mln
