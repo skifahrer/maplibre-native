@@ -187,6 +187,42 @@ void Layer::setMaxZoom(jni::JNIEnv&, jni::jfloat zoom) {
     layer->setMaxZoom(zoom);
 }
 
+jni::jboolean Layer::isDrawnOverTerrain(jni::JNIEnv&) {
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return false;
+    }
+
+    return layer->isDrawnOverTerrain();
+}
+
+void Layer::setDrawnOverTerrain(jni::JNIEnv&, jni::jboolean on) {
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return;
+    }
+
+    layer->setDrawnOverTerrain(on);
+}
+
+jni::jboolean Layer::isHiddenByTerrain(jni::JNIEnv&) {
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return false;
+    }
+
+    return layer->isHiddenByTerrain();
+}
+
+void Layer::setHiddenByTerrain(jni::JNIEnv&, jni::jboolean on) {
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return;
+    }
+
+    layer->setHiddenByTerrain(on);
+}
+
 jni::Local<jni::Object<>> Layer::getVisibility(jni::JNIEnv& env) {
     using namespace mln::android::conversion;
 
@@ -235,6 +271,10 @@ void Layer::registerNative(jni::JNIEnv& env) {
         METHOD(&Layer::getMaxZoom, "nativeGetMaxZoom"),
         METHOD(&Layer::setMinZoom, "nativeSetMinZoom"),
         METHOD(&Layer::setMaxZoom, "nativeSetMaxZoom"),
+        METHOD(&Layer::isDrawnOverTerrain, "nativeIsDrawnOverTerrain"),
+        METHOD(&Layer::setDrawnOverTerrain, "nativeSetDrawnOverTerrain"),
+        METHOD(&Layer::isHiddenByTerrain, "nativeIsHiddenByTerrain"),
+        METHOD(&Layer::setHiddenByTerrain, "nativeSetHiddenByTerrain"),
         METHOD(&Layer::getVisibility, "nativeGetVisibility"),
         METHOD(&Layer::getVisibilityExpression, "nativeGetVisibilityExpression"));
 }

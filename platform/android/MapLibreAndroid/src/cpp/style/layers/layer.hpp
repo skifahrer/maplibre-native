@@ -49,6 +49,14 @@ public:
 
     void setMaxZoom(jni::JNIEnv&, jni::jfloat zoom);
 
+    jni::jboolean isDrawnOverTerrain(jni::JNIEnv&);
+
+    void setDrawnOverTerrain(jni::JNIEnv&, jni::jboolean on);
+
+    jni::jboolean isHiddenByTerrain(jni::JNIEnv&);
+
+    void setHiddenByTerrain(jni::JNIEnv&, jni::jboolean on);
+
     /* common properties, but not shared by all */
 
     void setFilter(jni::JNIEnv&, const jni::Array<jni::Object<>>&);
