@@ -117,6 +117,46 @@ public abstract class Layer {
     nativeSetMaxZoom(zoom);
   }
 
+  /**
+   * Whether the layer is drawn on the raised ground, rather than painted into the ground's picture.
+   *
+   * @return true if it is drawn over the terrain
+   */
+  public boolean isDrawnOverTerrain() {
+    checkThread();
+    return nativeIsDrawnOverTerrain();
+  }
+
+  /**
+   * Draws the layer on the raised ground, where a line keeps its sharp edge and its width.
+   *
+   * @param drawnOverTerrain false, as a style starts, paints it into the ground's picture
+   */
+  public void setDrawnOverTerrain(boolean drawnOverTerrain) {
+    checkThread();
+    nativeSetDrawnOverTerrain(drawnOverTerrain);
+  }
+
+  /**
+   * Whether ground in front hides a layer that is drawn over the terrain.
+   *
+   * @return true if the ground hides it
+   */
+  public boolean isHiddenByTerrain() {
+    checkThread();
+    return nativeIsHiddenByTerrain();
+  }
+
+  /**
+   * Hides a layer drawn over the terrain behind the ground in front of it.
+   *
+   * @param hiddenByTerrain false, as a style starts, shows it through the ground
+   */
+  public void setHiddenByTerrain(boolean hiddenByTerrain) {
+    checkThread();
+    nativeSetHiddenByTerrain(hiddenByTerrain);
+  }
+
   @Override
   @Keep
   protected native void finalize() throws Throwable;
@@ -168,6 +208,18 @@ public abstract class Layer {
 
   @Keep
   protected native void nativeSetMaxZoom(float zoom);
+
+  @Keep
+  protected native boolean nativeIsDrawnOverTerrain();
+
+  @Keep
+  protected native void nativeSetDrawnOverTerrain(boolean on);
+
+  @Keep
+  protected native boolean nativeIsHiddenByTerrain();
+
+  @Keep
+  protected native void nativeSetHiddenByTerrain(boolean on);
 
   public long getNativePtr() {
     return nativePtr;
