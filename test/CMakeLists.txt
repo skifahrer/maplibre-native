@@ -177,6 +177,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/util/hash.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/http_timeout.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/image.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/util/intersection_tests.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/ktx2_image.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/mapbox.test.cpp
     ${PROJECT_SOURCE_DIR}/test/util/mat3.test.cpp

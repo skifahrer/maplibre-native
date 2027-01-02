@@ -132,11 +132,34 @@ bool polygonIntersectsPolygon(const GeometryCoordinates& polygonA, const Geometr
     return lineIntersectsLine(polygonA, polygonB);
 }
 
-bool polygonIntersectsMultiPolygon(const GeometryCoordinates& polygon, const GeometryCollection& multiPolygon) {
-    for (auto& ring : multiPolygon) {
-        if (polygonIntersectsPolygon(polygon, ring)) return true;
+// A point of a hole lies in two rings, which leaves it outside.
+static bool areaContainsPoint(const GeometryCollection& polygon, const GeometryCoordinate& p) {
+    bool inside = false;
+    for (auto& ring : polygon) {
+        if (!ring.empty() && polygonContainsPoint(ring, p)) inside = !inside;
     }
+    return inside;
+}
 
+static bool polygonIntersectsArea(const GeometryCoordinates& polygon, const GeometryCollection& area) {
+    for (auto& p : polygon) {
+        if (areaContainsPoint(area, p)) return true;
+    }
+    for (auto& ring : area) {
+        for (auto& p : ring) {
+            if (polygonContainsPoint(polygon, p)) return true;
+        }
+        if (lineIntersectsLine(polygon, ring)) return true;
+    }
+    return false;
+}
+
+bool polygonIntersectsMultiPolygon(const GeometryCoordinates& polygon, const GeometryCollection& multiPolygon) {
+    if (polygon.empty()) return false;
+    // 368 each ring asked by itself found the area round a hole for a tap in the hole
+    for (auto& area : classifyRings(multiPolygon)) {
+        if (polygonIntersectsArea(polygon, area)) return true;
+    }
     return false;
 }
 
